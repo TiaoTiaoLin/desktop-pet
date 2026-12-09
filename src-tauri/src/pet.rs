@@ -1,0 +1,440 @@
+//! The pet's body: physics, behaviour state machine, dragging and click-through.
+//!
+//! The pet lives in a small transparent window. A background loop moves that
+//! window around the screen and tells the webview which animation to play.
+//! All positions here are physical pixels in screen space; speeds are given in
+//! logical pixels and multiplied by the monitor's scale factor.
+
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex, mpsc};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use rand::Rng;
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow};
+
+use crate::input;
+
+const TICK: Duration = Duration::from_millis(16);
+const GRAVITY: f64 = 2600.0; // logical px/s²
+const WALK_SPEED: f64 = 32.0; // logical px/s: a slow, heavy waddle
+const MAX_THROW: f64 = 3500.0; // logical px/s
+const BOUNCE_MIN: f64 = 900.0; // landing speed above which the pet bounces
+const DRAG_THRESHOLD: f64 = 5.0; // logical px of movement before a press counts as a drag
+
+/// A window-relative rectangle in logical pixels where the pet can be clicked.
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub struct Rect {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
+pub enum Cmd {
+    PointerDown,
+    PointerUp,
+    Sleep,
+    Wake,
+    Reset,
+    /// The webview (re)loaded and needs the current state.
+    Resync,
+}
+
+/// Managed Tauri state: how commands talk to the pet loop.
+pub struct PetHandle {
+    pub tx: mpsc::Sender<Cmd>,
+    pub hit_regions: Arc<Mutex<Vec<Rect>>>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum Anim {
+    Idle,
+    Walk,
+    Sit,
+    Sleep,
+    Fall,
+    Drag,
+    Happy,
+}
+
+#[derive(Clone, Copy, PartialEq, Serialize)]
+struct PetState {
+    anim: Anim,
+    facing: i8,
+}
+
+struct Drag {
+    /// Cursor position minus window position at grab time.
+    offset: (f64, f64),
+    start: (f64, f64),
+    moved: bool,
+    was_grounded: bool,
+    trail: VecDeque<(Instant, f64, f64)>,
+}
+
+enum Mode {
+    Grounded { anim: Anim, until: Instant },
+    Airborne,
+    Dragging(Drag),
+}
+
+#[derive(Clone, Copy)]
+struct Area {
+    left: f64,
+    top: f64,
+    right: f64,
+    bottom: f64,
+}
+
+struct Pet {
+    app: AppHandle,
+    win: WebviewWindow,
+    regions: Arc<Mutex<Vec<Rect>>>,
+    x: f64,
+    y: f64,
+    vx: f64,
+    vy: f64,
+    facing: i8,
+    w: f64,
+    h: f64,
+    scale: f64,
+    area: Area,
+    mode: Mode,
+    ticks: u64,
+    ignoring: Option<bool>,
+    last_pos: Option<(i32, i32)>,
+    last_sent: Option<PetState>,
+}
+
+pub fn spawn(app: &AppHandle) -> tauri::Result<PetHandle> {
+    let win = app
+        .get_webview_window("main")
+        .expect("the main window is declared in tauri.conf.json");
+    let (tx, rx) = mpsc::channel();
+    let regions = Arc::new(Mutex::new(Vec::new()));
+
+    let mut pet = Pet {
+        app: app.clone(),
+        win,
+        regions: regions.clone(),
+        x: 0.0,
+        y: 0.0,
+        vx: 0.0,
+        vy: 0.0,
+        facing: -1,
+        w: 160.0,
+        h: 160.0,
+        scale: 1.0,
+        area: Area { left: 0.0, top: 0.0, right: 1920.0, bottom: 1080.0 },
+        mode: Mode::Airborne,
+        ticks: 0,
+        ignoring: None,
+        last_pos: None,
+        last_sent: None,
+    };
+    pet.refresh_metrics();
+    pet.place_at_start();
+    pet.apply_position();
+    pet.win.show()?;
+
+    thread::Builder::new().name("pet-loop".into()).spawn(move || {
+        let mut last = Instant::now();
+        loop {
+            let frame_start = Instant::now();
+            let dt = frame_start.duration_since(last).as_secs_f64().min(0.05);
+            last = frame_start;
+
+            while let Ok(cmd) = rx.try_recv() {
+                pet.handle(cmd);
+            }
+            pet.tick(dt);
+
+            if let Some(rest) = TICK.checked_sub(frame_start.elapsed()) {
+                thread::sleep(rest);
+            }
+        }
+    })?;
+
+    Ok(PetHandle { tx, hit_regions: regions })
+}
+
+impl Pet {
+    fn cursor(&self) -> Option<(f64, f64)> {
+        self.app.cursor_position().ok().map(|p| (p.x, p.y))
+    }
+
+    fn ground(&self) -> f64 {
+        self.area.bottom - self.h
+    }
+
+    /// Re-reads scale factor, window size and the work area (screen minus taskbar).
+    fn refresh_metrics(&mut self) {
+        if let Ok(s) = self.win.scale_factor() {
+            self.scale = s;
+        }
+        if let Ok(size) = self.win.outer_size() {
+            self.w = size.width as f64;
+            self.h = size.height as f64;
+        }
+        let monitor = self
+            .win
+            .current_monitor()
+            .ok()
+            .flatten()
+            .or_else(|| self.win.primary_monitor().ok().flatten());
+        if let Some(m) = monitor {
+            let wa = m.work_area();
+            self.area = Area {
+                left: wa.position.x as f64,
+                top: wa.position.y as f64,
+                right: wa.position.x as f64 + wa.size.width as f64,
+                bottom: wa.position.y as f64 + wa.size.height as f64,
+            };
+        }
+    }
+
+    /// Drops the pet in from near the top right of the screen.
+    fn place_at_start(&mut self) {
+        self.x = self.area.right - self.w - 120.0 * self.scale;
+        self.y = self.area.top + 40.0 * self.scale;
+        self.vx = 0.0;
+        self.vy = 0.0;
+        self.mode = Mode::Airborne;
+    }
+
+    fn handle(&mut self, cmd: Cmd) {
+        match cmd {
+            Cmd::PointerDown => {
+                if let Some((cx, cy)) = self.cursor() {
+                    let was_grounded = matches!(self.mode, Mode::Grounded { .. });
+                    self.mode = Mode::Dragging(Drag {
+                        offset: (cx - self.x, cy - self.y),
+                        start: (cx, cy),
+                        moved: false,
+                        was_grounded,
+                        trail: VecDeque::new(),
+                    });
+                }
+            }
+            Cmd::PointerUp => {
+                if let Mode::Dragging(_) = self.mode {
+                    let Mode::Dragging(d) = std::mem::replace(&mut self.mode, Mode::Airborne) else {
+                        unreachable!()
+                    };
+                    self.mode = self.release(d);
+                }
+            }
+            Cmd::Sleep => {
+                if let Mode::Grounded { .. } = self.mode {
+                    self.mode = Mode::Grounded {
+                        anim: Anim::Sleep,
+                        until: Instant::now() + Duration::from_secs(600),
+                    };
+                }
+            }
+            Cmd::Wake => {
+                if let Mode::Grounded { anim: Anim::Sleep, .. } = self.mode {
+                    self.mode = self.happy();
+                }
+            }
+            Cmd::Reset => self.place_at_start(),
+            Cmd::Resync => self.last_sent = None,
+        }
+    }
+
+    fn tick(&mut self, dt: f64) {
+        self.ticks += 1;
+        if self.ticks % 30 == 0 {
+            self.refresh_metrics();
+        }
+        let cursor = self.cursor();
+
+        let mode = std::mem::replace(&mut self.mode, Mode::Airborne);
+        self.mode = match mode {
+            Mode::Dragging(d) => self.step_drag(d, cursor),
+            Mode::Airborne => self.step_air(dt),
+            Mode::Grounded { anim, until } => self.step_ground(anim, until, dt),
+        };
+
+        self.update_click_through(cursor);
+        self.apply_position();
+        self.emit_state();
+    }
+
+    fn step_drag(&mut self, mut d: Drag, cursor: Option<(f64, f64)>) -> Mode {
+        if let Some((cx, cy)) = cursor {
+            self.x = cx - d.offset.0;
+            self.y = cy - d.offset.1;
+            if !d.moved && (cx - d.start.0).hypot(cy - d.start.1) > DRAG_THRESHOLD * self.scale {
+                d.moved = true;
+            }
+            let now = Instant::now();
+            d.trail.push_back((now, cx, cy));
+            while d.trail.len() > 2 && now.duration_since(d.trail[0].0) > Duration::from_millis(100) {
+                d.trail.pop_front();
+            }
+        }
+        // The webview can miss the mouse-up when the cursor outruns the window,
+        // so the real button state decides when the drag ends.
+        if !input::left_button_down() {
+            return self.release(d);
+        }
+        Mode::Dragging(d)
+    }
+
+    fn release(&mut self, d: Drag) -> Mode {
+        if !d.moved {
+            // A click, not a drag: the pet reacts to being poked.
+            return if d.was_grounded { self.happy() } else { Mode::Airborne };
+        }
+        let (mut vx, mut vy) = (0.0, 0.0);
+        if let (Some(first), Some(last)) = (d.trail.front(), d.trail.back()) {
+            let span = last.0.duration_since(first.0).as_secs_f64();
+            if span > 0.005 {
+                vx = (last.1 - first.1) / span;
+                vy = (last.2 - first.2) / span;
+            }
+        }
+        let speed = vx.hypot(vy);
+        let max = MAX_THROW * self.scale;
+        if speed > max {
+            vx *= max / speed;
+            vy *= max / speed;
+        }
+        self.vx = vx;
+        self.vy = vy;
+        Mode::Airborne
+    }
+
+    fn step_air(&mut self, dt: f64) -> Mode {
+        self.vy += GRAVITY * self.scale * dt;
+        self.vx *= (1.0 - 0.3 * dt).max(0.0);
+        self.x += self.vx * dt;
+        self.y += self.vy * dt;
+        if self.vx.abs() > 30.0 * self.scale {
+            self.facing = self.vx.signum() as i8;
+        }
+
+        if self.x < self.area.left {
+            self.x = self.area.left;
+            self.vx = -self.vx * 0.5;
+        }
+        if self.x + self.w > self.area.right {
+            self.x = self.area.right - self.w;
+            self.vx = -self.vx * 0.5;
+        }
+        if self.y < self.area.top {
+            self.y = self.area.top;
+            if self.vy < 0.0 {
+                self.vy = -self.vy * 0.4;
+            }
+        }
+
+        let ground = self.ground();
+        if self.y < ground {
+            return Mode::Airborne;
+        }
+        self.y = ground;
+        if self.vy > BOUNCE_MIN * self.scale {
+            self.vy = -self.vy * 0.25;
+            self.vx *= 0.5;
+            return Mode::Airborne;
+        }
+        self.vx = 0.0;
+        self.vy = 0.0;
+        // Sit for a moment after landing.
+        Mode::Grounded { anim: Anim::Sit, until: Instant::now() + Duration::from_millis(1500) }
+    }
+
+    fn step_ground(&mut self, anim: Anim, until: Instant, dt: f64) -> Mode {
+        let ground = self.ground();
+        if self.y < ground - 2.0 {
+            // The floor moved away (taskbar hidden, monitor changed): fall.
+            return Mode::Airborne;
+        }
+        self.y = ground;
+
+        if anim == Anim::Walk {
+            self.x += self.facing as f64 * WALK_SPEED * self.scale * dt;
+            if self.x <= self.area.left {
+                self.x = self.area.left;
+                self.facing = 1;
+            }
+            if self.x + self.w >= self.area.right {
+                self.x = self.area.right - self.w;
+                self.facing = -1;
+            }
+        }
+
+        if Instant::now() >= until {
+            return self.next_action(anim);
+        }
+        Mode::Grounded { anim, until }
+    }
+
+    fn next_action(&mut self, previous: Anim) -> Mode {
+        let mut rng = rand::rng();
+        let (anim, secs) = if previous == Anim::Sleep {
+            (Anim::Idle, rng.random_range(2.0..4.0))
+        } else {
+            match rng.random_range(0..100) {
+                // Mostly sleepy: naps are common and long.
+                0..30 => (Anim::Idle, rng.random_range(3.0..7.0)),
+                30..50 => (Anim::Walk, rng.random_range(2.0..6.0)),
+                50..70 => (Anim::Sit, rng.random_range(5.0..12.0)),
+                _ => (Anim::Sleep, rng.random_range(40.0..120.0)),
+            }
+        };
+        if anim == Anim::Walk && rng.random_bool(0.5) {
+            self.facing = -self.facing;
+        }
+        Mode::Grounded { anim, until: Instant::now() + Duration::from_secs_f64(secs) }
+    }
+
+    fn happy(&self) -> Mode {
+        Mode::Grounded { anim: Anim::Happy, until: Instant::now() + Duration::from_millis(1000) }
+    }
+
+    /// Lets clicks pass through the window except over the pet itself.
+    fn update_click_through(&mut self, cursor: Option<(f64, f64)>) {
+        let over_pet = matches!(self.mode, Mode::Dragging(_))
+            || cursor.is_some_and(|(cx, cy)| {
+                let lx = (cx - self.x) / self.scale;
+                let ly = (cy - self.y) / self.scale;
+                self.regions
+                    .lock()
+                    .map(|r| r.iter().any(|r| lx >= r.x && lx <= r.x + r.w && ly >= r.y && ly <= r.y + r.h))
+                    .unwrap_or(false)
+            });
+        let ignore = !over_pet;
+        if self.ignoring != Some(ignore) && self.win.set_ignore_cursor_events(ignore).is_ok() {
+            self.ignoring = Some(ignore);
+        }
+    }
+
+    fn apply_position(&mut self) {
+        let pos = (self.x.round() as i32, self.y.round() as i32);
+        if self.last_pos != Some(pos) && self.win.set_position(PhysicalPosition::new(pos.0, pos.1)).is_ok() {
+            self.last_pos = Some(pos);
+        }
+    }
+
+    fn emit_state(&mut self) {
+        let anim = match &self.mode {
+            Mode::Grounded { anim, .. } => *anim,
+            Mode::Airborne => Anim::Fall,
+            Mode::Dragging(_) => Anim::Drag,
+        };
+        let state = PetState { anim, facing: self.facing };
+        if self.last_sent.map(|s| s.anim) != Some(anim) {
+            #[cfg(debug_assertions)]
+            eprintln!("[pet] {anim:?} at ({:.0}, {:.0}) area {:?}", self.x, self.y, (self.area.left, self.area.top, self.area.right, self.area.bottom));
+        }
+        if self.last_sent != Some(state) && self.app.emit("pet-state", state).is_ok() {
+            self.last_sent = Some(state);
+        }
+    }
+}
