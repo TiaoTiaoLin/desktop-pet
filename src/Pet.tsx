@@ -100,7 +100,7 @@ function Mouth({ anim }: { anim: Anim }) {
     return (
       <g>
         <path className="line-path" d="M51 57 Q 55 60 59 57" />
-        <circle className="bubble" cx="48" cy="52" r="3" />
+        <circle className="sleep-bubble" cx="48" cy="52" r="3" />
       </g>
     );
   }

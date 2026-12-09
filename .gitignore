@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Offline AI runtime and models (fetched by scripts/fetch-ai.ps1)
+/runtime
+/models

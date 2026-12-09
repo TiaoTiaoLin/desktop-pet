@@ -12,9 +12,10 @@ use std::time::{Duration, Instant};
 
 use rand::Rng;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow};
+use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewWindow};
 
 use crate::input;
+use crate::mood::SharedMood;
 
 const TICK: Duration = Duration::from_millis(16);
 const GRAVITY: f64 = 2600.0; // logical px/s²
@@ -22,6 +23,9 @@ const WALK_SPEED: f64 = 32.0; // logical px/s: a slow, heavy waddle
 const MAX_THROW: f64 = 3500.0; // logical px/s
 const BOUNCE_MIN: f64 = 900.0; // landing speed above which the pet bounces
 const DRAG_THRESHOLD: f64 = 5.0; // logical px of movement before a press counts as a drag
+/// Window sizes (logical px): just the pet, or the pet with the chat bubble above it.
+const PET_SIZE: (f64, f64) = (160.0, 160.0);
+const CHAT_SIZE: (f64, f64) = (300.0, 400.0);
 
 /// A window-relative rectangle in logical pixels where the pet can be clicked.
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -40,12 +44,20 @@ pub enum Cmd {
     Reset,
     /// The webview (re)loaded and needs the current state.
     Resync,
+    /// The chat bubble opened or closed.
+    ChatOpen(bool),
+    /// Someone is talking to the pet: wake up.
+    Attention,
+    /// An action chosen by the AI, such as a hop.
+    Act(Anim),
 }
 
 /// Managed Tauri state: how commands talk to the pet loop.
 pub struct PetHandle {
     pub tx: mpsc::Sender<Cmd>,
     pub hit_regions: Arc<Mutex<Vec<Rect>>>,
+    /// The pet window's native handle (0 if unknown), so Look can skip it.
+    pub own_hwnd: isize,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Debug)]
@@ -93,6 +105,9 @@ struct Pet {
     app: AppHandle,
     win: WebviewWindow,
     regions: Arc<Mutex<Vec<Rect>>>,
+    mood: SharedMood,
+    chat_open: bool,
+    own_hwnd: isize,
     x: f64,
     y: f64,
     vx: f64,
@@ -109,17 +124,24 @@ struct Pet {
     last_sent: Option<PetState>,
 }
 
-pub fn spawn(app: &AppHandle) -> tauri::Result<PetHandle> {
+pub fn spawn(app: &AppHandle, mood: SharedMood) -> tauri::Result<PetHandle> {
     let win = app
         .get_webview_window("main")
         .expect("the main window is declared in tauri.conf.json");
     let (tx, rx) = mpsc::channel();
     let regions = Arc::new(Mutex::new(Vec::new()));
+    #[cfg(windows)]
+    let own_hwnd = win.hwnd().map(|h| h.0 as isize).unwrap_or(0);
+    #[cfg(not(windows))]
+    let own_hwnd = 0;
 
     let mut pet = Pet {
         app: app.clone(),
         win,
         regions: regions.clone(),
+        mood,
+        chat_open: false,
+        own_hwnd,
         x: 0.0,
         y: 0.0,
         vx: 0.0,
@@ -158,7 +180,7 @@ pub fn spawn(app: &AppHandle) -> tauri::Result<PetHandle> {
         }
     })?;
 
-    Ok(PetHandle { tx, hit_regions: regions })
+    Ok(PetHandle { tx, hit_regions: regions, own_hwnd })
 }
 
 impl Pet {
@@ -242,6 +264,47 @@ impl Pet {
             }
             Cmd::Reset => self.place_at_start(),
             Cmd::Resync => self.last_sent = None,
+            Cmd::ChatOpen(open) => self.set_chat_open(open),
+            Cmd::Attention => {
+                if let Mode::Grounded { anim: Anim::Sleep, .. } = self.mode {
+                    self.mode = Mode::Grounded { anim: Anim::Idle, until: Instant::now() + Duration::from_secs(4) };
+                }
+            }
+            Cmd::Act(anim) => {
+                if let Mode::Grounded { .. } = self.mode {
+                    self.mode = match anim {
+                        Anim::Happy => self.happy(),
+                        Anim::Sit => Mode::Grounded { anim, until: Instant::now() + Duration::from_secs(5) },
+                        Anim::Sleep => Mode::Grounded { anim, until: Instant::now() + Duration::from_secs(40) },
+                        _ => return,
+                    };
+                }
+            }
+        }
+    }
+
+    /// Grows the window to make room for the chat bubble, keeping the pet's
+    /// feet where they are, and holds the pet still while chatting.
+    fn set_chat_open(&mut self, open: bool) {
+        if self.chat_open == open {
+            return;
+        }
+        self.chat_open = open;
+        let (lw, lh) = if open { CHAT_SIZE } else { PET_SIZE };
+        let (nw, nh) = (lw * self.scale, lh * self.scale);
+        self.x += (self.w - nw) / 2.0;
+        self.y += self.h - nh;
+        self.w = nw;
+        self.h = nh;
+        self.x = self.x.clamp(self.area.left, (self.area.right - nw).max(self.area.left));
+        self.y = self.y.max(self.area.top);
+        let _ = self.win.set_size(LogicalSize::new(lw, lh));
+        self.apply_position();
+        if open {
+            let _ = self.win.set_focus();
+            if let Mode::Grounded { anim: Anim::Walk | Anim::Sleep, .. } = self.mode {
+                self.mode = Mode::Grounded { anim: Anim::Idle, until: Instant::now() + Duration::from_secs(4) };
+            }
         }
     }
 
@@ -251,6 +314,11 @@ impl Pet {
             self.refresh_metrics();
         }
         let cursor = self.cursor();
+        crate::screen::note_foreground(self.own_hwnd);
+        let asleep = matches!(self.mode, Mode::Grounded { anim: Anim::Sleep, .. });
+        if let Ok(mut mood) = self.mood.lock() {
+            mood.tick(dt, asleep);
+        }
 
         let mode = std::mem::replace(&mut self.mode, Mode::Airborne);
         self.mode = match mode {
@@ -288,6 +356,9 @@ impl Pet {
     fn release(&mut self, d: Drag) -> Mode {
         if !d.moved {
             // A click, not a drag: the pet reacts to being poked.
+            if let Ok(mut mood) = self.mood.lock() {
+                mood.cheer(3.0);
+            }
             return if d.was_grounded { self.happy() } else { Mode::Airborne };
         }
         let (mut vx, mut vy) = (0.0, 0.0);
@@ -357,6 +428,9 @@ impl Pet {
         }
         self.y = ground;
 
+        if anim == Anim::Walk && self.chat_open {
+            return Mode::Grounded { anim: Anim::Idle, until };
+        }
         if anim == Anim::Walk {
             self.x += self.facing as f64 * WALK_SPEED * self.scale * dt;
             if self.x <= self.area.left {
@@ -377,16 +451,36 @@ impl Pet {
 
     fn next_action(&mut self, previous: Anim) -> Mode {
         let mut rng = rand::rng();
-        let (anim, secs) = if previous == Anim::Sleep {
-            (Anim::Idle, rng.random_range(2.0..4.0))
+        let energy = self.mood.lock().map(|m| m.energy).unwrap_or(70.0) / 100.0;
+        // Tired pets nap more and walk less; while chatting the pet stays put.
+        let mut weights = if self.chat_open {
+            [(Anim::Idle, 60.0), (Anim::Sit, 40.0), (Anim::Walk, 0.0), (Anim::Sleep, 0.0)]
         } else {
-            match rng.random_range(0..100) {
-                // Mostly sleepy: naps are common and long.
-                0..30 => (Anim::Idle, rng.random_range(3.0..7.0)),
-                30..50 => (Anim::Walk, rng.random_range(2.0..6.0)),
-                50..70 => (Anim::Sit, rng.random_range(5.0..12.0)),
-                _ => (Anim::Sleep, rng.random_range(40.0..120.0)),
+            [
+                (Anim::Idle, 30.0),
+                (Anim::Sit, 20.0),
+                (Anim::Walk, 25.0 * (0.3 + energy)),
+                (Anim::Sleep, 35.0 * (1.4 - energy)),
+            ]
+        };
+        if previous == Anim::Sleep {
+            weights[3].1 = 0.0; // stay awake for a bit after a nap
+        }
+        let total: f64 = weights.iter().map(|w| w.1).sum();
+        let mut roll = rng.random_range(0.0..total);
+        let mut anim = Anim::Idle;
+        for (a, w) in weights {
+            if roll < w {
+                anim = a;
+                break;
             }
+            roll -= w;
+        }
+        let secs = match anim {
+            Anim::Walk => rng.random_range(2.0..6.0),
+            Anim::Sit => rng.random_range(5.0..12.0),
+            Anim::Sleep => rng.random_range(40.0..120.0),
+            _ => rng.random_range(3.0..7.0),
         };
         if anim == Anim::Walk && rng.random_bool(0.5) {
             self.facing = -self.facing;
