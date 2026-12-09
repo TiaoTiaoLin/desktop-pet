@@ -1,8 +1,11 @@
 mod actions;
 mod brain;
+mod db;
+mod focus;
 mod input;
 mod llm;
 mod mood;
+mod notice;
 mod pet;
 mod screen;
 
@@ -10,11 +13,18 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use brain::{Brain, ChatEvent};
+use chrono::{Local, TimeZone};
+use db::Db;
+use focus::Focus;
+use notice::Notice;
 use pet::{Cmd, PetHandle, Rect};
+use serde::Serialize;
 use tauri::ipc::Channel;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder};
+
+// ---- the pet window ----
 
 #[tauri::command]
 fn pointer_down(pet: State<PetHandle>) {
@@ -31,7 +41,7 @@ fn pet_ready(pet: State<PetHandle>) {
     let _ = pet.tx.send(Cmd::Resync);
 }
 
-/// The webview reports where the pet and chat are drawn, so clicks elsewhere pass through.
+/// The webview reports where the pet and panel are drawn, so clicks elsewhere pass through.
 #[tauri::command]
 fn set_hit_regions(pet: State<PetHandle>, regions: Vec<Rect>) {
     if let Ok(mut r) = pet.hit_regions.lock() {
@@ -39,15 +49,20 @@ fn set_hit_regions(pet: State<PetHandle>, regions: Vec<Rect>) {
     }
 }
 
-/// Opening the chat also starts loading the model, so it is ready by the time you finish typing.
+/// Opens or closes the panel above the pet (chat and/or notices).
 #[tauri::command]
-fn chat_open(app: AppHandle, open: bool) {
-    let _ = app.state::<PetHandle>().tx.send(Cmd::ChatOpen(open));
-    if open {
-        tauri::async_runtime::spawn(async move {
-            let _ = app.state::<Brain>().llm.ensure_ready(&app).await;
-        });
-    }
+fn set_panel(pet: State<PetHandle>, open: bool, focus: bool) {
+    let _ = pet.tx.send(Cmd::Expand { open, focus });
+}
+
+// ---- chat ----
+
+/// Starts loading the model, so it is ready by the time you finish typing.
+#[tauri::command]
+fn warm_up(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let _ = app.state::<Brain>().llm.ensure_ready(&app).await;
+    });
 }
 
 #[tauri::command]
@@ -82,20 +97,173 @@ fn brain_status(brain: State<Brain>) -> llm::Status {
     brain.llm.status()
 }
 
+// ---- memory ----
+
+#[derive(Serialize)]
+struct Memories {
+    facts: Vec<db::Fact>,
+    reminders: Vec<db::Reminder>,
+    messages: i64,
+}
+
+#[tauri::command]
+fn memories_list(db: State<Arc<Db>>) -> Result<Memories, String> {
+    Ok(Memories { facts: db.facts()?, reminders: db.pending_reminders()?, messages: db.message_count() })
+}
+
+#[tauri::command]
+fn fact_add(app: AppHandle, db: State<Arc<Db>>, text: String) -> Result<(), String> {
+    db.add_fact(&text)?;
+    let _ = app.emit("memories-changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+fn fact_delete(app: AppHandle, db: State<Arc<Db>>, id: i64) -> Result<(), String> {
+    db.delete_fact(id)?;
+    let _ = app.emit("memories-changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+fn reminder_cancel(app: AppHandle, db: State<Arc<Db>>, id: i64) -> Result<(), String> {
+    db.delete_reminder(id)?;
+    let _ = app.emit("memories-changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+fn forget_everything(app: AppHandle, brain: State<Brain>) {
+    brain.forget_everything();
+    let _ = app.emit("memories-changed", ());
+}
+
+#[tauri::command]
+fn open_memories(app: AppHandle) {
+    show_memories_window(&app);
+}
+
+// ---- focus and notices ----
+
+#[tauri::command]
+fn focus_start(app: AppHandle, minutes: u32) {
+    app.state::<Focus>().start(&app, minutes.clamp(1, 180));
+}
+
+#[tauri::command]
+fn focus_stop(app: AppHandle) {
+    app.state::<Focus>().stop(&app);
+}
+
+#[tauri::command]
+fn focus_state(focus: State<Focus>) -> Option<focus::Session> {
+    focus.state()
+}
+
+/// A button on a notice was clicked.
+#[tauri::command]
+fn notice_action(app: AppHandle, action: String) -> Result<(), String> {
+    let parts: Vec<&str> = action.split(':').collect();
+    match parts.as_slice() {
+        ["snooze", id] => {
+            let id: i64 = id.parse().map_err(|_| "bad reminder id")?;
+            app.state::<Arc<Db>>().snooze_reminder(id, db::now() + 10 * 60)?;
+            let _ = app.emit("memories-changed", ());
+        }
+        ["focus", "start", minutes] => app.state::<Focus>().start(&app, minutes.parse().unwrap_or(25)),
+        ["focus", "stop"] => app.state::<Focus>().stop(&app),
+        ["nudge", "ok"] => app.state::<Focus>().nudge_answer(true),
+        ["nudge", "later"] => app.state::<Focus>().nudge_answer(false),
+        _ => {}
+    }
+    Ok(())
+}
+
+// ---- background clocks ----
+
+/// Fires due reminders, including ones that came due while the app was closed.
+fn spawn_reminder_clock(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        loop {
+            let db = app.state::<Arc<Db>>();
+            let now = db::now();
+            for r in db.take_due(now).unwrap_or_default() {
+                let mut text = r.text.clone();
+                if now - r.due_at > 120 {
+                    let due = Local.timestamp_opt(r.due_at, 0).single().map(|t| t.format("%a %H:%M").to_string());
+                    text = format!("{text}\n(This was due {}; I was asleep, sorry!)", due.unwrap_or_default());
+                }
+                notice::show(
+                    &app,
+                    Notice::new(format!("reminder-{}", r.id), "⏰", text)
+                        .button("dismiss", "Done")
+                        .button(format!("snooze:{}", r.id), "Snooze 10 min"),
+                );
+                let _ = app.emit("memories-changed", ());
+            }
+            tokio::time::sleep(Duration::from_secs(5)).await;
+        }
+    });
+}
+
+/// Saves mood every minute so it survives restarts.
+fn spawn_mood_saver(app: AppHandle, mood: mood::SharedMood) {
+    tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_secs(60)).await;
+            save_mood(&app, &mood);
+        }
+    });
+}
+
+fn save_mood(app: &AppHandle, mood: &mood::SharedMood) {
+    if let Ok(m) = mood.lock() {
+        let _ = app.state::<Arc<Db>>().set_state("mood", &m.to_json());
+    }
+}
+
+// ---- windows and tray ----
+
+fn show_memories_window(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("memories") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        return;
+    }
+    // Build off the main thread: creating a window from a menu handler can deadlock on Windows.
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let _ = WebviewWindowBuilder::new(&app, "memories", WebviewUrl::App("index.html?view=memories".into()))
+            .title("What Mochi remembers")
+            .inner_size(440.0, 560.0)
+            .min_inner_size(360.0, 400.0)
+            .build();
+    });
+}
+
 fn send(app: &AppHandle, cmd: Cmd) {
     let _ = app.state::<PetHandle>().tx.send(cmd);
 }
 
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
-    let talk = MenuItem::with_id(app, "talk", "Talk to Mochi", true, None::<&str>)?;
-    let sleep = MenuItem::with_id(app, "sleep", "Sleep", true, None::<&str>)?;
-    let wake = MenuItem::with_id(app, "wake", "Wake up", true, None::<&str>)?;
-    let reset = MenuItem::with_id(app, "reset", "Reset position", true, None::<&str>)?;
-    let forget = MenuItem::with_id(app, "forget", "Forget conversation", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+    let item = |id: &str, label: &str| MenuItem::with_id(app, id, label, true, None::<&str>);
+    let talk = item("talk", "Talk to Mochi")?;
+    let focus = item("focus", "Focus 25 min")?;
+    let focus_stop = item("focus_stop", "Stop focus timer")?;
+    let memories = item("memories", "What Mochi remembers…")?;
+    let sleep = item("sleep", "Sleep")?;
+    let wake = item("wake", "Wake up")?;
+    let reset = item("reset", "Reset position")?;
+    let forget = item("forget", "Forget conversation")?;
+    let quit = item("quit", "Quit")?;
     let sep1 = PredefinedMenuItem::separator(app)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&talk, &sep1, &sleep, &wake, &reset, &forget, &sep2, &quit])?;
+    let sep3 = PredefinedMenuItem::separator(app)?;
+    let menu = Menu::with_items(
+        app,
+        &[&talk, &memories, &sep1, &focus, &focus_stop, &sep2, &sleep, &wake, &reset, &forget, &sep3, &quit],
+    )?;
 
     let mut tray = TrayIconBuilder::with_id("pet-tray")
         .tooltip("Mochi")
@@ -104,10 +272,16 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             "talk" => {
                 let _ = app.emit("open-chat", ());
             }
+            "memories" => show_memories_window(app),
+            "focus" => app.state::<Focus>().start(app, 25),
+            "focus_stop" => app.state::<Focus>().stop(app),
             "sleep" => send(app, Cmd::Sleep),
             "wake" => send(app, Cmd::Wake),
             "reset" => send(app, Cmd::Reset),
-            "forget" => app.state::<Brain>().forget(),
+            "forget" => {
+                app.state::<Brain>().forget_conversation();
+                let _ = app.emit("memories-changed", ());
+            }
             "quit" => app.exit(0),
             _ => {}
         });
@@ -122,11 +296,21 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 pub fn run() {
     let app = tauri::Builder::default()
         .setup(|app| {
-            let mood = Arc::new(Mutex::new(mood::Mood::default()));
+            let data_dir = app.path().app_data_dir()?;
+            let db = Arc::new(Db::open(&data_dir.join("mochi.db")).map_err(|e| e.to_string())?);
+            let saved = db.get_state("mood");
+            let mood = Arc::new(Mutex::new(mood::Mood::restore(saved.as_deref())));
+
             let handle = pet::spawn(app.handle(), mood.clone())?;
             app.manage(handle);
-            app.manage(Brain::new(app.handle(), mood));
+            app.manage(db.clone());
+            app.manage(Brain::new(app.handle(), mood.clone(), db));
+            app.manage(Focus::default());
             build_tray(app.handle())?;
+
+            focus::spawn(app.handle().clone(), mood.clone());
+            spawn_reminder_clock(app.handle().clone());
+            spawn_mood_saver(app.handle().clone(), mood);
 
             // Free the GPU when nobody has chatted for a while.
             let app_handle = app.handle().clone();
@@ -143,18 +327,30 @@ pub fn run() {
             pointer_up,
             pet_ready,
             set_hit_regions,
-            chat_open,
+            set_panel,
+            warm_up,
             chat_send,
             brain_status,
             look,
             discard_look,
-            vision_available
+            vision_available,
+            memories_list,
+            fact_add,
+            fact_delete,
+            reminder_cancel,
+            forget_everything,
+            open_memories,
+            focus_start,
+            focus_stop,
+            focus_state,
+            notice_action
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
 
     app.run(|app, event| {
         if let RunEvent::Exit = event {
+            save_mood(app, &app.state::<Brain>().mood);
             app.state::<Brain>().llm.shutdown();
         }
     });

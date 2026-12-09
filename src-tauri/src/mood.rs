@@ -29,8 +29,30 @@ impl Mood {
         } else {
             self.energy -= dt * 100.0 / ENERGY_DRAIN_SECS;
         }
-        self.happiness += (HAPPINESS_NEUTRAL - self.happiness) * dt / HAPPINESS_DRIFT_SECS;
+        // Exponential drift: correct for a 16 ms tick and for a whole day away alike.
+        self.happiness = HAPPINESS_NEUTRAL + (self.happiness - HAPPINESS_NEUTRAL) * (-dt / HAPPINESS_DRIFT_SECS).exp();
         self.clamp();
+    }
+
+    pub fn to_json(&self) -> String {
+        serde_json::json!({ "energy": self.energy, "happiness": self.happiness, "saved_at": crate::db::now() })
+            .to_string()
+    }
+
+    /// Loads the saved mood. Time the app was closed counts as a nap.
+    pub fn restore(saved: Option<&str>) -> Mood {
+        let Some(v) = saved.and_then(|s| serde_json::from_str::<serde_json::Value>(s).ok()) else {
+            return Mood::default();
+        };
+        let defaults = Mood::default();
+        let mut mood = Mood {
+            energy: v["energy"].as_f64().unwrap_or(defaults.energy),
+            happiness: v["happiness"].as_f64().unwrap_or(defaults.happiness),
+        };
+        let now = crate::db::now();
+        let away = (now - v["saved_at"].as_i64().unwrap_or(now)).clamp(0, 86_400);
+        mood.tick(away as f64, true);
+        mood
     }
 
     pub fn cheer(&mut self, amount: f64) {
@@ -68,6 +90,18 @@ mod tests {
         let mut m = Mood { energy: 10.0, happiness: 50.0 };
         m.tick(ENERGY_REFILL_SECS, true);
         assert_eq!(m.energy, 100.0);
+    }
+
+    #[test]
+    fn restore_round_trips_and_naps_while_closed() {
+        let m = Mood { energy: 20.0, happiness: 90.0 };
+        let restored = Mood::restore(Some(&m.to_json()));
+        assert!((restored.energy - 20.0).abs() < 1.0);
+        let old = r#"{"energy": 20.0, "happiness": 90.0, "saved_at": 0}"#;
+        let after_a_day = Mood::restore(Some(old));
+        assert_eq!(after_a_day.energy, 100.0);
+        assert!((after_a_day.happiness - HAPPINESS_NEUTRAL).abs() < 1.0, "drifts to neutral, not past it");
+        assert_eq!(Mood::restore(Some("not json")).energy, Mood::default().energy);
     }
 
     #[test]

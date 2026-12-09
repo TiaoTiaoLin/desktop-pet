@@ -228,7 +228,8 @@ body,
 }
 
 /* ---------- Chat ---------- */
-.chat {
+/* The panel above Mochi holds notices and the chat. */
+.panel {
   position: absolute;
   left: 8px;
   right: 8px;
@@ -236,12 +237,21 @@ body,
   max-height: 280px;
   display: flex;
   flex-direction: column;
+  justify-content: flex-end;
   gap: 6px;
   font: 13px/1.45 system-ui, "Microsoft YaHei UI", sans-serif;
   color: #2d2438;
 }
+.chat {
+  position: relative;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
 .speech {
   position: relative;
+  min-height: 0;
   overflow-y: auto;
   padding: 10px 12px;
   background: #fffdfb;
@@ -392,4 +402,67 @@ body,
   font: 11px system-ui, sans-serif;
   color: #3b2f4a;
   cursor: pointer;
+}
+
+/* ---------- Notices ---------- */
+.notice {
+  flex: none;
+  padding: 9px 11px;
+  background: #fff8e8;
+  border: 2px solid #3b2f4a;
+  border-radius: 14px;
+  box-shadow: 0 3px 0 rgba(59, 47, 74, 0.25);
+  white-space: pre-wrap;
+  word-break: break-word;
+  animation: notice-in 0.25s ease-out;
+}
+.notice-icon {
+  margin-right: 5px;
+}
+.notice-buttons {
+  display: flex;
+  gap: 6px;
+  margin-top: 7px;
+}
+.notice-buttons button {
+  padding: 2px 10px;
+  border: 1.5px solid #3b2f4a;
+  border-radius: 999px;
+  background: #fff;
+  color: #3b2f4a;
+  font: 12px system-ui, "Microsoft YaHei UI", sans-serif;
+  cursor: pointer;
+}
+.notice-buttons button.primary {
+  background: #3b2f4a;
+  color: #fff;
+}
+.notice-buttons .notice-reply {
+  margin-left: auto;
+  border: none;
+  background: none;
+  padding: 0 2px;
+}
+@keyframes notice-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---------- Focus timer (Mochi holds it on its belly) ---------- */
+.focus-timer {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  padding: 1px 7px;
+  border: 1.5px solid #3b2f4a;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #3b2f4a;
+  font: 600 11px/1.4 ui-monospace, Consolas, monospace;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.focus-timer.break {
+  background: #e7f7e4;
 }

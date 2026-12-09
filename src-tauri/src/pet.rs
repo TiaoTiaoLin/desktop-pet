@@ -23,7 +23,7 @@ const WALK_SPEED: f64 = 32.0; // logical px/s: a slow, heavy waddle
 const MAX_THROW: f64 = 3500.0; // logical px/s
 const BOUNCE_MIN: f64 = 900.0; // landing speed above which the pet bounces
 const DRAG_THRESHOLD: f64 = 5.0; // logical px of movement before a press counts as a drag
-/// Window sizes (logical px): just the pet, or the pet with the chat bubble above it.
+/// Window sizes (logical px): just the pet, or the pet with a chat/notice panel above it.
 const PET_SIZE: (f64, f64) = (160.0, 160.0);
 const CHAT_SIZE: (f64, f64) = (300.0, 400.0);
 
@@ -44,8 +44,11 @@ pub enum Cmd {
     Reset,
     /// The webview (re)loaded and needs the current state.
     Resync,
-    /// The chat bubble opened or closed.
-    ChatOpen(bool),
+    /// The panel above the pet (chat or notices) opened or closed. `focus`
+    /// takes keyboard focus, which only the chat should do.
+    Expand { open: bool, focus: bool },
+    /// Stay quiet and put (during a focus session).
+    Calm(bool),
     /// Someone is talking to the pet: wake up.
     Attention,
     /// An action chosen by the AI, such as a hop.
@@ -106,7 +109,8 @@ struct Pet {
     win: WebviewWindow,
     regions: Arc<Mutex<Vec<Rect>>>,
     mood: SharedMood,
-    chat_open: bool,
+    expanded: bool,
+    calm: bool,
     own_hwnd: isize,
     x: f64,
     y: f64,
@@ -140,7 +144,8 @@ pub fn spawn(app: &AppHandle, mood: SharedMood) -> tauri::Result<PetHandle> {
         win,
         regions: regions.clone(),
         mood,
-        chat_open: false,
+        expanded: false,
+        calm: false,
         own_hwnd,
         x: 0.0,
         y: 0.0,
@@ -264,7 +269,15 @@ impl Pet {
             }
             Cmd::Reset => self.place_at_start(),
             Cmd::Resync => self.last_sent = None,
-            Cmd::ChatOpen(open) => self.set_chat_open(open),
+            Cmd::Expand { open, focus } => self.set_expanded(open, focus),
+            Cmd::Calm(calm) => {
+                self.calm = calm;
+                if calm {
+                    if let Mode::Grounded { anim: Anim::Walk, .. } = self.mode {
+                        self.mode = Mode::Grounded { anim: Anim::Sit, until: Instant::now() + Duration::from_secs(8) };
+                    }
+                }
+            }
             Cmd::Attention => {
                 if let Mode::Grounded { anim: Anim::Sleep, .. } = self.mode {
                     self.mode = Mode::Grounded { anim: Anim::Idle, until: Instant::now() + Duration::from_secs(4) };
@@ -283,13 +296,16 @@ impl Pet {
         }
     }
 
-    /// Grows the window to make room for the chat bubble, keeping the pet's
-    /// feet where they are, and holds the pet still while chatting.
-    fn set_chat_open(&mut self, open: bool) {
-        if self.chat_open == open {
+    /// Grows the window to make room for the panel, keeping the pet's feet
+    /// where they are, and holds the pet still while it is open.
+    fn set_expanded(&mut self, open: bool, focus: bool) {
+        if open && focus {
+            let _ = self.win.set_focus();
+        }
+        if self.expanded == open {
             return;
         }
-        self.chat_open = open;
+        self.expanded = open;
         let (lw, lh) = if open { CHAT_SIZE } else { PET_SIZE };
         let (nw, nh) = (lw * self.scale, lh * self.scale);
         self.x += (self.w - nw) / 2.0;
@@ -301,7 +317,6 @@ impl Pet {
         let _ = self.win.set_size(LogicalSize::new(lw, lh));
         self.apply_position();
         if open {
-            let _ = self.win.set_focus();
             if let Mode::Grounded { anim: Anim::Walk | Anim::Sleep, .. } = self.mode {
                 self.mode = Mode::Grounded { anim: Anim::Idle, until: Instant::now() + Duration::from_secs(4) };
             }
@@ -428,7 +443,7 @@ impl Pet {
         }
         self.y = ground;
 
-        if anim == Anim::Walk && self.chat_open {
+        if anim == Anim::Walk && (self.expanded || self.calm) {
             return Mode::Grounded { anim: Anim::Idle, until };
         }
         if anim == Anim::Walk {
@@ -452,9 +467,12 @@ impl Pet {
     fn next_action(&mut self, previous: Anim) -> Mode {
         let mut rng = rand::rng();
         let energy = self.mood.lock().map(|m| m.energy).unwrap_or(70.0) / 100.0;
-        // Tired pets nap more and walk less; while chatting the pet stays put.
-        let mut weights = if self.chat_open {
+        // Tired pets nap more and walk less; while chatting the pet stays put,
+        // and during a focus session it keeps quietly still or dozes.
+        let mut weights = if self.expanded {
             [(Anim::Idle, 60.0), (Anim::Sit, 40.0), (Anim::Walk, 0.0), (Anim::Sleep, 0.0)]
+        } else if self.calm {
+            [(Anim::Idle, 40.0), (Anim::Sit, 35.0), (Anim::Walk, 0.0), (Anim::Sleep, 25.0)]
         } else {
             [
                 (Anim::Idle, 30.0),

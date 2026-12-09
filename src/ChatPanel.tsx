@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
@@ -14,13 +14,7 @@ type ChatEvent =
 type Scope = "window" | "screen";
 type LookInfo = { title: string; thumbnail: string; text_chars: number };
 
-export default function ChatPanel({
-  panelRef,
-  onClose,
-}: {
-  panelRef: RefObject<HTMLDivElement | null>;
-  onClose: () => void;
-}) {
+export default function ChatPanel({ onClose }: { onClose: () => void }) {
   const [input, setInput] = useState("");
   const [asked, setAsked] = useState("");
   const [askedLook, setAskedLook] = useState<string | null>(null);
@@ -109,7 +103,6 @@ export default function ChatPanel({
 
   return (
     <div
-      ref={panelRef}
       className="chat"
       onKeyDown={(e) => e.key === "Escape" && onClose()}
       onPointerDown={(e) => e.stopPropagation()}

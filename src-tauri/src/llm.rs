@@ -240,6 +240,38 @@ impl Llm {
         Ok(full)
     }
 
+    /// A non-streamed completion whose output is forced to match a JSON schema.
+    pub async fn complete_json(&self, app: &AppHandle, messages: &[Message], schema: Value) -> Result<Value, String> {
+        self.busy.fetch_add(1, Ordering::SeqCst);
+        let _busy = BusyGuard(&self.busy);
+        let port = self.ensure_ready(app).await?;
+        let body = json!({
+            "messages": messages,
+            "stream": false,
+            "temperature": 0.2,
+            "max_tokens": 300,
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": { "name": "result", "schema": schema },
+            },
+        });
+        let resp = self
+            .client
+            .post(format!("http://127.0.0.1:{port}/v1/chat/completions"))
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| format!("cannot reach llama-server: {e}"))?;
+        if !resp.status().is_success() {
+            let code = resp.status();
+            return Err(format!("llama-server returned {code}: {}", resp.text().await.unwrap_or_default()));
+        }
+        let v: Value = resp.json().await.map_err(|e| e.to_string())?;
+        let text = v["choices"][0]["message"]["content"].as_str().unwrap_or("");
+        self.touch();
+        serde_json::from_str(text).map_err(|e| format!("model returned invalid JSON: {e}"))
+    }
+
     /// Stops the server when nobody has talked to the pet for a while.
     pub async fn unload_if_idle(&self, app: &AppHandle) {
         let idle = self.last_used.lock().map(|t| t.elapsed() >= IDLE_UNLOAD).unwrap_or(false);
