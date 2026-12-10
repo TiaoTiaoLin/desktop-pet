@@ -460,9 +460,22 @@ fn tidy_transcript(text: &str) -> String {
 /// What can be read aloud: no emoji, markdown symbols or action leftovers.
 fn speakable(text: &str) -> String {
     const KEEP: &str = ",.!?;:'\"-()%/$，。！？；：、“”‘’（）…—~";
-    let kept: String = text
-        .chars()
-        .map(|c| if c.is_alphanumeric() || c.is_whitespace() || KEEP.contains(c) { c } else { ' ' })
+    let chars: Vec<char> = text.chars().collect();
+    let kept: String = chars
+        .iter()
+        .enumerate()
+        .map(|(i, &c)| {
+            // The model writes "can’t" with a curly apostrophe, but the voice's
+            // dictionary only knows "can't": straighten it inside English words.
+            let inside_word = |j: Option<usize>| j.and_then(|j| chars.get(j)).is_some_and(|c| c.is_ascii_alphabetic());
+            if matches!(c, '’' | '‘') && inside_word(i.checked_sub(1)) && inside_word(Some(i + 1)) {
+                '\''
+            } else if c.is_alphanumeric() || c.is_whitespace() || KEEP.contains(c) {
+                c
+            } else {
+                ' '
+            }
+        })
         .collect();
     kept.split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -531,6 +544,13 @@ mod tests {
     fn speakable_drops_emoji_and_markdown() {
         assert_eq!(speakable("**Hi!** 🌙 ⏰ 15:30 · tea"), "Hi! 15:30 tea");
         assert_eq!(speakable("好的～ 我记住了 😊"), "好的 我记住了");
+    }
+
+    #[test]
+    fn curly_apostrophes_in_english_words_are_straightened() {
+        assert_eq!(speakable("I can’t see it, but I’ll try."), "I can't see it, but I'll try.");
+        // Curly quotes around Chinese text stay as they are.
+        assert_eq!(speakable("他说‘好’。"), "他说‘好’。");
     }
 
     #[test]
