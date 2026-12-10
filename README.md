@@ -1,7 +1,112 @@
-# Tauri + React + Typescript
+# Mochi, an offline desktop pet
 
-This template should help get you started developing with Tauri, React and Typescript in Vite.
+Mochi is a sleepy lavender creature that lives on your Windows desktop. It walks along the taskbar, climbs onto your windows, chats with you, listens and talks back, keeps your reminders and grows a little strawberry garden. Its AI runs entirely on your own computer: no account, no cloud, no data sent anywhere. The only exception is an optional weather forecast, which is off unless you turn it on.
 
-## Recommended IDE Setup
+Built with [Tauri 2](https://tauri.app/) (Rust) and React + TypeScript. Chat runs on a local [llama.cpp](https://github.com/ggml-org/llama.cpp) server, and speech on [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx).
 
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+## What Mochi does
+
+**Lives on your desktop**
+- Walks, sits, naps and yawns on its own, and is sleepier late at night.
+- Drag it around and throw it. A hard landing leaves it dizzy.
+- Stands on the tops of your windows, rides along when you move one, jumps up onto nearby windows and climbs the screen edges.
+- Its eyes follow your cursor. Rub the cursor back and forth over it to pet it.
+- Waves when you come back after a while away, and naps if you're gone long.
+- Its mood shows on its face: happy, content or a bit lonely, and heavy-eyed when tired.
+
+**Talks with you**
+- Chat in a bubble above Mochi (double-click it, or 💬 in the hover bar). It remembers facts about you and your recent conversations.
+- Sets reminders and focus timers when you ask in plain words ("remind me at 3 to call mum", "focus for 25 minutes").
+- Talk out loud with 🎤. It stops listening when you pause, and replies in its own voice.
+- Ask about your screen with 👁: it reads the text and looks at the picture, for translating, summarising or explaining.
+- Says good morning the first time you use the computer each day, with today's reminders.
+- Nudges you to take a break after a long stretch at the computer.
+
+**Plays**
+- Dances while music plays (Spotify, browsers and other players that use Windows' media controls), and shows the song with ⏮ ⏯ ⏭ buttons.
+- ⚽ A ball to chase and kick. You can throw it too.
+- 🍓 Strawberries: Mochi eats some and plants others along the bottom of the screen. They grow into bushes that bear more strawberries (about 15 minutes to the first one).
+- Optional weather: Mochi dresses for it (rain hat, scarf, sunglasses) and has little weather moments, like splashing in puddles or building a snowman.
+
+## Privacy and permissions
+
+- The AI, speech recognition and voice all run locally. Conversations, memories and the garden stay in a local database.
+- Mochi reads your screen or clipboard only when you ask (👁).
+- What's playing comes from Windows itself, locally.
+- Weather is the only internet use, and it is off by default. When you turn it on in Settings and type a city, Mochi asks [Open-Meteo](https://open-meteo.com/) for the forecast about once an hour, sending only that city's rough location. Mochi's AI never gets internet access.
+- Text on your screen is treated as content, never as instructions to Mochi.
+
+## Requirements
+
+- Windows 10 or 11 (64-bit).
+- An NVIDIA GPU for the chat model. It runs a CUDA build of llama.cpp and has been tested on an RTX 5070 Laptop GPU with 8 GB of video memory. Voice runs on the CPU.
+- About 4.5 GB of disk space for the AI runtime and models.
+- To build from source: [Rust](https://rustup.rs/), [Node.js](https://nodejs.org/) 20 or newer, and the [Tauri prerequisites for Windows](https://tauri.app/start/prerequisites/) (Microsoft C++ Build Tools and WebView2, which Windows 11 already has).
+
+## Getting started
+
+```powershell
+npm install
+
+# Download the AI runtime and models into runtime/ and models/ (about 4.3 GB).
+# Safe to re-run: finished downloads are checked and skipped, partial ones resume.
+powershell -ExecutionPolicy Bypass -File scripts/fetch-ai.ps1
+
+# Run Mochi
+npm run tauri dev
+```
+
+The first build compiles the Rust side and takes a few minutes. Later starts are quick.
+
+What `fetch-ai.ps1` downloads:
+
+| What | For | Size |
+|---|---|---|
+| llama.cpp server, CUDA 13.5 build | Running the chat model | ~810 MB |
+| Qwen3-VL 4B Instruct (Q4_K_M) + image encoder | Chat, and seeing your screen | ~2.8 GB |
+| SenseVoice (int8) + Silero VAD | Speech recognition and end-of-speech detection | ~240 MB |
+| Kokoro multi-lang v1.1 | Mochi's voice (English and Chinese) | ~400 MB |
+
+A packaged installer isn't set up yet, so for now Mochi runs in dev mode from the project folder.
+
+## Using Mochi
+
+- **Hover bar:** rest the cursor on Mochi for a moment, or right-click it to pin the bar open. Main row: 💬 chat, 🎤 talk, 👁 ask about the screen, 🍅 focus timer, 🧠 what Mochi remembers, and ⋯ for more: ⚽ ball, 🍓 strawberry, ↺ reset position, 🧹 forget the conversation, ⚙ settings, ⏻ quit.
+- **Tray icon:** the same main actions, plus "Clear Mochi's garden".
+- **Settings:**
+  - Language (Auto, 中文 or English). Picking one makes speech recognition more reliable with accents, and Mochi replies in it.
+  - Voice, cuteness (pitch) and speed.
+  - Weather on or off, with your city, and buttons to preview each kind of weather.
+- **Toys:** drag a toy to throw it. Double-click it, or press its button again, to put it away.
+- **Keys in the chat:** Enter sends. Esc stops listening, then stops speaking, then closes the chat.
+
+## Make it your own
+
+- **Personality:** Mochi's built-in persona is [src-tauri/persona.md](src-tauri/persona.md). To change it without rebuilding, put your own `persona.md` in `%APPDATA%\com.desktoppet.app\`.
+- **Art:** Mochi is drawn as SVG in [src/Pet.tsx](src/Pet.tsx), with its animations in [src/App.css](src/App.css).
+
+Mochi keeps its data in `%APPDATA%\com.desktoppet.app\mochi.db`: conversation history, remembered facts, reminders, mood, settings, the last weather forecast and the garden.
+
+## Project layout
+
+| Path | What's there |
+|---|---|
+| `src-tauri/src/pet.rs` | The pet's body: physics, behaviour, window climbing, toys and garden chores |
+| `src-tauri/src/brain.rs`, `llm.rs`, `actions.rs` | Chat, persona, memory, and the llama-server process |
+| `src-tauri/src/voice.rs`, `numbers.rs` | Listening and speaking |
+| `src-tauri/src/screen.rs` | Screen capture and Windows OCR for 👁 |
+| `src-tauri/src/platforms.rs` | Finding the window tops Mochi can stand on |
+| `src-tauri/src/focus.rs`, `greeting.rs`, `notice.rs` | Focus timer, break nudges, morning greeting and notices |
+| `src-tauri/src/weather.rs`, `media.rs`, `toy.rs`, `garden.rs` | Weather, music, toys and the strawberry garden |
+| `src-tauri/src/db.rs`, `settings.rs`, `mood.rs` | Storage, settings and mood |
+| `src/` | The React views: the pet, chat, hover bar, toy, garden, memories and settings windows |
+| `scripts/fetch-ai.ps1` | Downloads the AI runtime and models |
+
+## Tests
+
+```powershell
+cd src-tauri
+cargo test --lib
+```
+
+A few tests are marked `#[ignore]` because they need the downloaded models or the internet, for example the voice round trip and the live weather check. Run them with `cargo test --lib <name> -- --ignored --nocapture`.
