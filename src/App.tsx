@@ -7,6 +7,7 @@ import NoticeCard, { type Notice } from "./NoticeCard";
 import FocusTimer, { type FocusSession } from "./FocusTimer";
 import HoverBar, { type BarAction } from "./HoverBar";
 import type { VoiceStatus } from "./voice";
+import { lowFpsAnimations } from "./lowFps";
 import "./App.css";
 
 type PetState = { anim: Anim; facing: number; feel: Feel; tired: boolean };
@@ -35,6 +36,9 @@ export default function App() {
     setChatOpen(true);
     invoke("warm_up");
   }, []);
+
+  // Mochi moves slowly: 15 frames a second is plenty and far cheaper.
+  useEffect(() => lowFpsAnimations(15), []);
 
   // Events from Rust: animation state, tray "Talk", notices, focus timer.
   useEffect(() => {

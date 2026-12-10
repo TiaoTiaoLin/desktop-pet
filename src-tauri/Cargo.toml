@@ -53,6 +53,11 @@ windows = { version = "0.61", features = [
     "Win32_System_WinRT",
 ] }
 
+# Dev builds: keep debug info for our own code only. Full debug info for
+# every dependency added about 2 GB to target/debug (5.3 GB -> 3.4 GB).
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
 codegen-units = 1
 lto = true
