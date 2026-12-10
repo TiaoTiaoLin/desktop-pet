@@ -18,7 +18,7 @@ use crate::input;
 use crate::mood::SharedMood;
 use crate::platforms::{self, Platform};
 use crate::db::Db;
-use crate::garden::{self, Garden, PlantView};
+use crate::garden::{self, Garden, Kind, PlantView};
 use crate::toy::{self, Bounds, Toy, ToyKind};
 use crate::weather::Outfit;
 
@@ -56,6 +56,7 @@ const RUN_SPEED: f64 = 110.0;
 pub const GARDEN_HEIGHT: f64 = 60.0;
 /// Energy from eating a strawberry.
 const STRAWBERRY_ENERGY: f64 = 12.0;
+const BLUEBERRY_HAPPINESS: f64 = 12.0;
 /// Window sizes (logical px): the pet (with room above it for the hover bar,
 /// so showing the bar never resizes the window, which flickers), or the pet
 /// with a chat/notice panel above it.
@@ -100,13 +101,24 @@ pub enum Cmd {
     ToyAway,
     ToyPointerDown,
     ClearGarden,
+    /// Off on an adventure (true), or home again (false).
+    Explore(bool),
+    /// Wild strawberries brought home from an adventure.
+    Berries(u32),
+    /// Seeds brought home from an adventure, for the garden.
+    Seeds(Vec<Kind>),
+    /// These plants (sunflowers that cheered on a trip) wither away.
+    Wither(Vec<i64>),
+    /// Stir a pot: something's cooking.
+    Cook,
 }
 
 /// Something Mochi is on its way to do in the garden.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Task {
-    /// Carrying a strawberry to plant at this x (logical px from the screen's left).
-    Plant { x: f64 },
+    /// Carrying a strawberry or seed to plant at this x (logical px from the
+    /// screen's left), pulling up the plant `replace` there first.
+    Plant { x: f64, kind: Kind, replace: Option<i64> },
     /// Going to pick a strawberry from this plant.
     Harvest { id: i64 },
 }
@@ -181,6 +193,16 @@ pub enum Anim {
     Eat,
     /// Digging a strawberry into the ground.
     Dig,
+    /// Setting off on an adventure.
+    Depart,
+    /// Out exploring: a signpost stands where Mochi was.
+    Away,
+    /// Home from an adventure, showing off.
+    Return,
+    /// Tucking something from the garden into the backpack for the next trip.
+    Stash,
+    /// Stirring a little pot.
+    Cook,
 }
 
 impl Anim {
@@ -211,6 +233,8 @@ struct PetState {
     facing: i8,
     feel: Feel,
     tired: bool,
+    /// What's in Mochi's hands while carrying, eating, stashing or digging.
+    held: Option<Kind>,
 }
 
 /// Tracks the cursor rubbing back and forth over Mochi.
@@ -359,6 +383,12 @@ struct Pet {
     garden_geometry: Option<(i32, i32, u32, u32)>,
     garden_shown: Option<bool>,
     task: Option<Task>,
+    /// Out on an adventure.
+    exploring: bool,
+    /// Wild strawberries from an adventure, still to eat or plant.
+    berries: u32,
+    /// What Mochi is holding (see PetState::held).
+    held: Option<Kind>,
 }
 
 pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::Result<PetHandle> {
@@ -421,6 +451,9 @@ pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::R
         garden_geometry: None,
         garden_shown: None,
         task: None,
+        exploring: false,
+        berries: 0,
+        held: None,
     };
     pet.refresh_metrics();
     pet.place_at_start();
@@ -564,7 +597,8 @@ impl Pet {
             self.garden.save(&self.app.state::<Arc<Db>>());
             self.place_garden();
         }
-        let view = self.garden.view(garden::now());
+        let view = self.garden.view(garden::now(), garden::is_night());
+        self.app.state::<crate::adventure::Adventure>().garden_report(&self.app, view.clone(), self.garden.pouch.clone());
         if self.garden_sent.as_ref() != Some(&view) && self.app.emit_to("garden", "garden", &view).is_ok() {
             self.garden_sent = Some(view);
         }
@@ -590,6 +624,8 @@ impl Pet {
 
     fn handle(&mut self, cmd: Cmd) {
         match cmd {
+            // Nothing to act out while away exploring.
+            Cmd::Act(_) | Cmd::WeatherMoment if self.exploring => {}
             Cmd::PointerDown => {
                 if let Some((cx, cy)) = self.cursor() {
                     let was_grounded = matches!(self.mode, Mode::Grounded { .. });
@@ -673,6 +709,39 @@ impl Pet {
                         self.mode = m;
                     }
                 }
+            }
+            Cmd::Explore(true) => {
+                self.exploring = true;
+                self.put_toy_away();
+                self.task = None;
+                match self.mode {
+                    Mode::Climbing { side, .. } => self.mode = self.let_go(side),
+                    Mode::Grounded { .. } => {
+                        self.mode = Mode::Grounded { anim: Anim::Depart, until: Instant::now() + Duration::from_millis(1800) };
+                    }
+                    _ => {}
+                }
+            }
+            Cmd::Explore(false) => {
+                self.exploring = false;
+                if let Mode::Grounded { .. } = self.mode {
+                    self.mode = Mode::Grounded { anim: Anim::Return, until: Instant::now() + Duration::from_millis(2800) };
+                }
+            }
+            Cmd::Berries(n) => self.berries = (self.berries + n).min(garden::MAX_PLANTS as u32),
+            Cmd::Seeds(seeds) => {
+                self.garden.pouch.extend(seeds);
+                self.update_garden(true);
+            }
+            Cmd::Cook => {
+                if let (false, Mode::Grounded { .. }) = (self.exploring, &self.mode) {
+                    self.task = None;
+                    self.mode = Mode::Grounded { anim: Anim::Cook, until: Instant::now() + Duration::from_millis(3600) };
+                }
+            }
+            Cmd::Wither(ids) => {
+                self.garden.remove(&ids);
+                self.update_garden(true);
             }
             Cmd::Act(anim) => {
                 if let Mode::Grounded { .. } = self.mode {
@@ -767,6 +836,9 @@ impl Pet {
         let Mode::Grounded { anim, .. } = self.mode else {
             return;
         };
+        if self.exploring {
+            return;
+        }
         if anim != Anim::Sleep {
             self.lonely_nap = false;
         }
@@ -981,13 +1053,12 @@ impl Pet {
             }
         };
 
+        if self.exploring && !matches!(anim, Anim::Depart | Anim::Away) {
+            return Mode::Grounded { anim: Anim::Away, until: Instant::now() + Duration::from_secs(3600) };
+        }
         if matches!(anim, Anim::Walk | Anim::Chase | Anim::Fetch | Anim::Carry) && (self.expanded || self.bar || self.calm) {
-            // Interrupted while carrying a strawberry: eat it rather than drop it.
-            return if self.task.take().is_some_and(|t| matches!(t, Task::Plant { .. })) {
-                self.eat()
-            } else {
-                Mode::Grounded { anim: Anim::Idle, until }
-            };
+            // Interrupted while carrying something to plant.
+            return self.drop_task().unwrap_or(Mode::Grounded { anim: Anim::Idle, until });
         }
         if anim == Anim::Chase {
             return self.step_chase(until, min_x, max_x, dt);
@@ -1030,8 +1101,23 @@ impl Pet {
     }
 
     fn next_action(&mut self, previous: Anim) -> Mode {
+        if self.exploring {
+            return Mode::Grounded { anim: Anim::Away, until: Instant::now() + Duration::from_secs(3600) };
+        }
         if let Some(play) = self.play_with_toy() {
             return play;
+        }
+        let free = !(self.expanded || self.bar || self.calm) && self.surface == Surface::Floor;
+        // Seeds from an adventure: plant them, one at a time.
+        if free && !self.garden.pouch.is_empty() && rand::rng().random_bool(0.6) {
+            if let Some(plant) = self.plant_seed() {
+                return plant;
+            }
+        }
+        // Strawberries from an adventure: eat or plant them, one at a time.
+        if free && self.berries > 0 {
+            self.berries -= 1;
+            return self.eat_or_plant();
         }
         let mut rng = rand::rng();
         if let Some(harvest) = self.go_harvest() {
@@ -1207,15 +1293,96 @@ impl Pet {
         Some(Mode::Grounded { anim: Anim::Chase, until: now + Duration::from_secs(6) })
     }
 
-    fn eat(&self) -> Mode {
+    fn eat(&mut self) -> Mode {
+        self.eat_kind(Kind::Strawberry)
+    }
+
+    /// Eats something from the garden: strawberries give energy, blueberries
+    /// happiness, and a pumpkin is a feast.
+    fn eat_kind(&mut self, kind: Kind) -> Mode {
         if let Ok(mut mood) = self.mood.lock() {
-            mood.feed(STRAWBERRY_ENERGY);
+            match kind {
+                Kind::Blueberry => mood.cheer(BLUEBERRY_HAPPINESS),
+                Kind::Pumpkin => {
+                    mood.feed(100.0);
+                    mood.cheer(100.0);
+                }
+                _ => mood.feed(STRAWBERRY_ENERGY),
+            }
         }
-        Mode::Grounded { anim: Anim::Eat, until: Instant::now() + Duration::from_millis(2200) }
+        self.held = Some(kind);
+        let ms = if kind == Kind::Pumpkin { 3200 } else { 2200 };
+        Mode::Grounded { anim: Anim::Eat, until: Instant::now() + Duration::from_millis(ms) }
+    }
+
+    /// What to do with something just picked.
+    fn use_harvest(&mut self, kind: Kind) -> Mode {
+        let adventure = self.app.state::<crate::adventure::Adventure>();
+        match kind {
+            Kind::Strawberry => self.eat_or_plant(),
+            Kind::Mint | Kind::Moonflower => {
+                adventure.pack(&self.app, kind);
+                self.stash_anim(kind)
+            }
+            // A pumpkin is kept for cooking if there's room, else it's a feast.
+            Kind::Pumpkin if adventure.stash(&self.app, kind) => self.stash_anim(kind),
+            Kind::Pumpkin => {
+                adventure.pack(&self.app, kind);
+                self.eat_kind(kind)
+            }
+            _ => self.keep_or_eat(kind),
+        }
+    }
+
+    fn stash_anim(&mut self, kind: Kind) -> Mode {
+        self.held = Some(kind);
+        Mode::Grounded { anim: Anim::Stash, until: Instant::now() + Duration::from_millis(1600) }
+    }
+
+    /// Keeps a strawberry or blueberry in the pantry for cooking, unless Mochi
+    /// needs it now (tired for strawberries, glum for blueberries) or the
+    /// pantry is full; then eats it.
+    fn keep_or_eat(&mut self, kind: Kind) -> Mode {
+        let (energy, happiness) = self.mood.lock().map(|m| (m.energy, m.happiness)).unwrap_or((50.0, 50.0));
+        let spare = match kind {
+            Kind::Strawberry => energy >= 40.0,
+            Kind::Blueberry => happiness >= 50.0,
+            _ => false,
+        };
+        if spare && self.app.state::<crate::adventure::Adventure>().stash(&self.app, kind) {
+            return self.stash_anim(kind);
+        }
+        self.eat_kind(kind)
+    }
+
+    /// Takes the next seed from the pouch to plant, pulling up the oldest
+    /// strawberry plant if the garden is full.
+    fn plant_seed(&mut self) -> Option<Mode> {
+        let kind = *self.garden.pouch.first()?;
+        let width = (self.area.right - self.area.left) / self.scale;
+        let (x, replace) = self.garden.room_for_seed(self.garden_x(), width)?;
+        self.garden.pouch.remove(0);
+        self.task = Some(Task::Plant { x, kind, replace });
+        self.held = Some(kind);
+        Some(Mode::Grounded { anim: Anim::Carry, until: Instant::now() + Duration::from_secs(40) })
+    }
+
+    /// Gives up on the current task: a carried strawberry gets eaten, a seed
+    /// goes back in the pouch.
+    fn drop_task(&mut self) -> Option<Mode> {
+        match self.task.take()? {
+            Task::Plant { kind: Kind::Strawberry, .. } => Some(self.eat()),
+            Task::Plant { kind, .. } => {
+                self.garden.pouch.insert(0, kind);
+                None
+            }
+            Task::Harvest { .. } => None,
+        }
     }
 
     /// With a strawberry in hand: plant it (always the first one, then about
-    /// 40% of the time) if there's room on the ground, else eat it.
+    /// 40% of the time) if there's room on the ground, else keep it for
+    /// cooking or eat it.
     fn eat_or_plant(&mut self) -> Mode {
         let on_floor = self.surface == Surface::Floor;
         let width = (self.area.right - self.area.left) / self.scale;
@@ -1223,10 +1390,11 @@ impl Pet {
         let plant = self.garden.plants.is_empty() || rand::rng().random_bool(0.4);
         match spot {
             Some(x) if on_floor && plant => {
-                self.task = Some(Task::Plant { x });
+                self.task = Some(Task::Plant { x, kind: Kind::Strawberry, replace: None });
+                self.held = Some(Kind::Strawberry);
                 Mode::Grounded { anim: Anim::Carry, until: Instant::now() + Duration::from_secs(40) }
             }
-            _ => self.eat(),
+            _ => self.keep_or_eat(Kind::Strawberry),
         }
     }
 
@@ -1235,7 +1403,14 @@ impl Pet {
         if self.expanded || self.bar || self.calm || self.surface != Surface::Floor || !rand::rng().random_bool(0.35) {
             return None;
         }
-        let id = self.garden.nearest_ripe(self.garden_x(), garden::now())?.id;
+        // Mint and moonflower petals go in the backpack, so only while there's room.
+        let room = self.app.state::<crate::adventure::Adventure>().pack_room();
+        let wanted = |k: Kind| match k {
+            Kind::Sunflower => false,
+            Kind::Mint | Kind::Moonflower => room,
+            _ => true,
+        };
+        let id = self.garden.nearest_ripe(self.garden_x(), garden::now(), garden::is_night(), wanted)?.id;
         self.task = Some(Task::Harvest { id });
         Some(Mode::Grounded { anim: Anim::Fetch, until: Instant::now() + Duration::from_secs(40) })
     }
@@ -1243,30 +1418,46 @@ impl Pet {
     /// Walks to the task's spot, then picks or plants.
     fn step_task(&mut self, anim: Anim, until: Instant, min_x: f64, max_x: f64, dt: f64) -> Mode {
         let target = match self.task {
-            Some(Task::Plant { x }) => Some(x),
+            Some(Task::Plant { x, .. }) => Some(x),
             Some(Task::Harvest { id }) => self.garden.plants.iter().find(|p| p.id == id).map(|p| p.x),
             None => None,
         };
         let Some(target) = target.filter(|_| Instant::now() < until && self.surface == Surface::Floor) else {
-            let carrying = matches!(self.task.take(), Some(Task::Plant { .. }));
-            return if carrying { self.eat() } else { self.next_action(anim) };
+            return match self.drop_task() {
+                Some(mode) => mode,
+                None => self.next_action(anim),
+            };
         };
         let dx = (target - self.garden_x()) * self.scale;
         if dx.abs() < 4.0 * self.scale {
             return match self.task.take() {
-                Some(Task::Plant { x }) => {
-                    self.garden.plant(x, garden::now());
+                Some(Task::Plant { x, kind, replace }) => {
+                    if let Some(old) = replace {
+                        self.garden.remove(&[old]);
+                    }
+                    // The spot may have been taken meanwhile (a seed planted near it).
+                    let taken = self.garden.plants.iter().any(|p| (p.x - x).abs() < garden::SPACING) || self.garden.full();
+                    if taken {
+                        return match kind {
+                            Kind::Strawberry => self.eat(),
+                            _ => {
+                                self.garden.pouch.insert(0, kind);
+                                self.next_action(anim)
+                            }
+                        };
+                    }
+                    self.garden.plant(x, kind, garden::now());
                     self.update_garden(true);
+                    self.held = Some(kind);
                     Mode::Grounded { anim: Anim::Dig, until: Instant::now() + Duration::from_millis(1800) }
                 }
-                Some(Task::Harvest { id }) => {
-                    if self.garden.pick(id, garden::now()) {
+                Some(Task::Harvest { id }) => match self.garden.pick(id, garden::now(), garden::is_night()) {
+                    Some(kind) => {
                         self.update_garden(true);
-                        self.eat_or_plant()
-                    } else {
-                        self.next_action(anim)
+                        self.use_harvest(kind)
                     }
-                }
+                    None => self.next_action(anim),
+                },
                 None => self.next_action(anim),
             };
         }
@@ -1451,7 +1642,7 @@ impl Pet {
             self.petting.reset();
             return;
         };
-        let Some((cx, _)) = cursor.filter(|_| hovering && !self.expanded) else {
+        let Some((cx, _)) = cursor.filter(|_| hovering && !self.expanded && !self.exploring) else {
             self.petting.reset();
             return;
         };
@@ -1473,6 +1664,9 @@ impl Pet {
 
     fn emit_state(&mut self) {
         let anim = match &self.mode {
+            // While away, whatever happens to the signpost, it's still a signpost.
+            Mode::Grounded { anim: Anim::Depart, .. } => Anim::Depart,
+            _ if self.exploring => Anim::Away,
             Mode::Grounded { anim, .. } => *anim,
             Mode::Airborne if self.jumping => Anim::Jump,
             Mode::Airborne => Anim::Fall,
@@ -1492,7 +1686,8 @@ impl Pet {
                 (feel, m.energy < 25.0)
             })
             .unwrap_or((Feel::Content, false));
-        let state = PetState { anim, facing: self.facing, feel, tired };
+        let held = self.held.filter(|_| matches!(anim, Anim::Carry | Anim::Eat | Anim::Stash | Anim::Dig));
+        let state = PetState { anim, facing: self.facing, feel, tired, held };
         if self.last_sent.map(|s| s.anim) != Some(anim) {
             #[cfg(debug_assertions)]
             eprintln!("[pet] {anim:?} at ({:.0}, {:.0}) area {:?}", self.x, self.y, (self.area.left, self.area.top, self.area.right, self.area.bottom));

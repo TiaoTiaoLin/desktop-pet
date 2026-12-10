@@ -1,24 +1,75 @@
-//! Mochi's strawberry garden: strawberries Mochi plants grow (in real time,
-//! even while the app is closed) into bushes that bear more strawberries,
-//! which Mochi harvests, eating some and planting others. Plants sit along
-//! the bottom of the screen and are saved in the database.
+//! Mochi's garden: seeds Mochi plants grow (in real time, even while the app
+//! is closed) into plants that each give something different. Strawberries
+//! spread on their own; the other seeds come home from adventures. Plants sit
+//! along the bottom of the screen and are saved in the database.
 
+use chrono::Timelike;
 use serde::{Deserialize, Serialize};
 
 use crate::db::{self, Db};
 
-/// Seconds after planting for each stage.
-const SPROUT_AT: i64 = 2 * 60;
-const BUSH_AT: i64 = 6 * 60;
-const FLOWER_AT: i64 = 10 * 60;
-const FRUIT_AT: i64 = 15 * 60;
-/// After the first strawberry, another grows this often, up to MAX_FRUITS.
-const REGROW: i64 = 8 * 60;
-pub const MAX_FRUITS: u8 = 3;
-pub const MAX_PLANTS: usize = 5;
+pub const MAX_PLANTS: usize = 7;
 /// Plants keep at least this far apart (logical px).
 pub const SPACING: f64 = 70.0;
 const STATE_KEY: &str = "garden";
+const MIN: i64 = 60;
+
+/// What a plant is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    #[default]
+    Strawberry,
+    Blueberry,
+    Mint,
+    Sunflower,
+    Moonflower,
+    Pumpkin,
+}
+
+/// How a kind of plant grows, in seconds after planting.
+struct Growth {
+    sprout: i64,
+    bush: i64,
+    flower: i64,
+    /// Fruit (or full bloom) from this age.
+    fruit: i64,
+    /// After the first, another grows this often, up to `max`.
+    regrow: i64,
+    max: u8,
+}
+
+impl Kind {
+    fn growth(self) -> Growth {
+        let g = |sprout, bush, flower, fruit, regrow, max| Growth {
+            sprout: sprout * MIN,
+            bush: bush * MIN,
+            flower: flower * MIN,
+            fruit: fruit * MIN,
+            regrow: regrow * MIN,
+            max,
+        };
+        match self {
+            Kind::Strawberry => g(2, 6, 10, 15, 8, 3),
+            Kind::Blueberry => g(2, 6, 10, 16, 9, 3),
+            Kind::Mint => g(1, 4, 8, 12, 10, 2),
+            Kind::Sunflower => g(2, 6, 12, 18, 0, 0),
+            Kind::Moonflower => g(3, 8, 14, 20, 30, 1),
+            Kind::Pumpkin => g(3, 10, 25, 60, 0, 1),
+        }
+    }
+
+    /// Gives one thing and is gone.
+    fn once(self) -> bool {
+        self == Kind::Pumpkin
+    }
+}
+
+/// Moonflowers open after dark.
+pub fn is_night() -> bool {
+    let h = chrono::Local::now().hour();
+    h >= 19 || h < 6
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -36,40 +87,55 @@ pub struct Plant {
     /// Logical px from the screen's left edge.
     pub x: f64,
     pub planted_at: i64,
-    /// Strawberries picked from this plant so far.
+    /// Plants saved before there were kinds are strawberries.
+    #[serde(default)]
+    pub kind: Kind,
+    /// Fruits picked from this plant so far.
     #[serde(default)]
     picked: u32,
 }
 
 impl Plant {
     pub fn stage(&self, now: i64) -> Stage {
+        let g = self.kind.growth();
         match now - self.planted_at {
-            t if t >= FRUIT_AT => Stage::Fruit,
-            t if t >= FLOWER_AT => Stage::Flower,
-            t if t >= BUSH_AT => Stage::Bush,
-            t if t >= SPROUT_AT => Stage::Sprout,
+            t if t >= g.fruit => Stage::Fruit,
+            t if t >= g.flower => Stage::Flower,
+            t if t >= g.bush => Stage::Bush,
+            t if t >= g.sprout => Stage::Sprout,
             _ => Stage::Seed,
         }
     }
 
-    /// Ripe strawberries on the plant right now.
-    pub fn fruits(&self, now: i64) -> u8 {
+    /// Fruit grown so far, ignoring what was picked.
+    fn grown(&self, now: i64) -> i64 {
+        let g = self.kind.growth();
         let age = now - self.planted_at;
-        if age < FRUIT_AT {
+        match age {
+            _ if age < g.fruit || g.max == 0 => 0,
+            _ if g.regrow == 0 => 1,
+            _ => 1 + (age - g.fruit) / g.regrow,
+        }
+    }
+
+    /// Ready to pick right now (moonflowers only at night).
+    pub fn fruits(&self, now: i64, night: bool) -> u8 {
+        if self.kind == Kind::Moonflower && !night {
             return 0;
         }
-        let grown = 1 + (age - FRUIT_AT) / REGROW;
         // Picking makes room for more; a full plant waits until picked.
-        let picked = self.picked as i64;
-        (grown - picked).clamp(0, MAX_FRUITS as i64) as u8
+        (self.grown(now) - self.picked as i64).clamp(0, self.kind.growth().max as i64) as u8
     }
 
     fn pick(&mut self, now: i64) {
         // If the plant was full, the regrow clock restarts from now.
-        let age = now - self.planted_at;
-        let grown = 1 + (age - FRUIT_AT) / REGROW;
-        let excess = (grown - self.picked as i64 - MAX_FRUITS as i64).max(0);
+        let excess = (self.grown(now) - self.picked as i64 - self.kind.growth().max as i64).max(0);
         self.picked += 1 + excess as u32;
+    }
+
+    /// A sunflower in full bloom, ready to cheer on the next trip.
+    pub fn blooming(&self, now: i64) -> bool {
+        self.kind == Kind::Sunflower && self.stage(now) == Stage::Fruit
     }
 }
 
@@ -78,14 +144,20 @@ impl Plant {
 pub struct PlantView {
     pub id: i64,
     pub x: f64,
+    pub kind: Kind,
     pub stage: Stage,
     pub fruits: u8,
+    /// A moonflower showing its bloom (after dark).
+    pub open: bool,
 }
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Garden {
     pub plants: Vec<Plant>,
     next_id: i64,
+    /// Seeds from adventures, waiting to be planted.
+    #[serde(default)]
+    pub pouch: Vec<Kind>,
 }
 
 impl Garden {
@@ -99,8 +171,18 @@ impl Garden {
         }
     }
 
-    pub fn view(&self, now: i64) -> Vec<PlantView> {
-        self.plants.iter().map(|p| PlantView { id: p.id, x: p.x, stage: p.stage(now), fruits: p.fruits(now) }).collect()
+    pub fn view(&self, now: i64, night: bool) -> Vec<PlantView> {
+        self.plants
+            .iter()
+            .map(|p| PlantView {
+                id: p.id,
+                x: p.x,
+                kind: p.kind,
+                stage: p.stage(now),
+                fruits: p.fruits(now, night),
+                open: p.kind == Kind::Moonflower && night && p.stage(now) == Stage::Fruit,
+            })
+            .collect()
     }
 
     pub fn full(&self) -> bool {
@@ -120,26 +202,50 @@ impl Garden {
             .find(|&c| free(c))
     }
 
-    pub fn plant(&mut self, x: f64, now: i64) -> i64 {
+    /// Where a seed from an adventure can go: a free spot, or else the spot
+    /// of the oldest strawberry plant, which gets pulled up to make room.
+    pub fn room_for_seed(&self, x: f64, width: f64) -> Option<(f64, Option<i64>)> {
+        if let Some(spot) = self.free_spot(x, width) {
+            return Some((spot, None));
+        }
+        let oldest = self.plants.iter().filter(|p| p.kind == Kind::Strawberry).min_by_key(|p| p.planted_at)?;
+        Some((oldest.x, Some(oldest.id)))
+    }
+
+    pub fn plant(&mut self, x: f64, kind: Kind, now: i64) -> i64 {
         self.next_id += 1;
-        self.plants.push(Plant { id: self.next_id, x, planted_at: now, picked: 0 });
+        self.plants.push(Plant { id: self.next_id, x, planted_at: now, kind, picked: 0 });
         self.next_id
     }
 
-    /// The nearest plant with a ripe strawberry.
-    pub fn nearest_ripe(&self, x: f64, now: i64) -> Option<&Plant> {
-        self.plants.iter().filter(|p| p.fruits(now) > 0).min_by(|a, b| (a.x - x).abs().total_cmp(&(b.x - x).abs()))
+    pub fn remove(&mut self, ids: &[i64]) {
+        self.plants.retain(|p| !ids.contains(&p.id));
     }
 
-    /// Picks one strawberry; false if there was none.
-    pub fn pick(&mut self, id: i64, now: i64) -> bool {
-        match self.plants.iter_mut().find(|p| p.id == id && p.fruits(now) > 0) {
-            Some(p) => {
-                p.pick(now);
-                true
-            }
-            None => false,
+    /// The nearest plant with something ripe that `wanted` accepts.
+    pub fn nearest_ripe(&self, x: f64, now: i64, night: bool, wanted: impl Fn(Kind) -> bool) -> Option<&Plant> {
+        self.plants
+            .iter()
+            .filter(|p| wanted(p.kind) && p.fruits(now, night) > 0)
+            .min_by(|a, b| (a.x - x).abs().total_cmp(&(b.x - x).abs()))
+    }
+
+    /// Picks one thing; None if there was nothing ripe. A plant that gives
+    /// only once (a pumpkin) is gone afterwards.
+    pub fn pick(&mut self, id: i64, now: i64, night: bool) -> Option<Kind> {
+        let i = self.plants.iter().position(|p| p.id == id && p.fruits(now, night) > 0)?;
+        let kind = self.plants[i].kind;
+        if kind.once() {
+            self.plants.remove(i);
+        } else {
+            self.plants[i].pick(now);
         }
+        Some(kind)
+    }
+
+    /// Sunflowers in full bloom.
+    pub fn blooming_sunflowers(&self, now: i64) -> Vec<i64> {
+        self.plants.iter().filter(|p| p.blooming(now)).map(|p| p.id).collect()
     }
 
     pub fn clear(&mut self) {
@@ -157,37 +263,76 @@ mod tests {
 
     #[test]
     fn plants_grow_through_their_stages() {
-        let p = Plant { id: 1, x: 100.0, planted_at: 0, picked: 0 };
+        let p = Plant { id: 1, x: 100.0, planted_at: 0, kind: Kind::Strawberry, picked: 0 };
+        let g = Kind::Strawberry.growth();
         assert_eq!(p.stage(0), Stage::Seed);
-        assert_eq!(p.stage(SPROUT_AT), Stage::Sprout);
-        assert_eq!(p.stage(BUSH_AT + 1), Stage::Bush);
-        assert_eq!(p.stage(FLOWER_AT), Stage::Flower);
-        assert_eq!((p.stage(FRUIT_AT), p.fruits(FRUIT_AT)), (Stage::Fruit, 1));
-        assert_eq!(p.fruits(FRUIT_AT + REGROW), 2);
-        assert_eq!(p.fruits(FRUIT_AT + 10 * REGROW), MAX_FRUITS, "a full plant stops growing more");
+        assert_eq!(p.stage(g.sprout), Stage::Sprout);
+        assert_eq!(p.stage(g.bush + 1), Stage::Bush);
+        assert_eq!(p.stage(g.flower), Stage::Flower);
+        assert_eq!((p.stage(g.fruit), p.fruits(g.fruit, false)), (Stage::Fruit, 1));
+        assert_eq!(p.fruits(g.fruit + g.regrow, false), 2);
+        assert_eq!(p.fruits(g.fruit + 10 * g.regrow, false), g.max, "a full plant stops growing more");
     }
 
     #[test]
     fn picking_takes_one_and_a_full_plant_regrows_from_then() {
         let mut g = Garden::default();
-        let id = g.plant(100.0, 0);
-        let late = FRUIT_AT + 10 * REGROW;
-        assert!(g.pick(id, late));
-        assert_eq!(g.plants[0].fruits(late), MAX_FRUITS - 1);
-        assert_eq!(g.plants[0].fruits(late + REGROW), MAX_FRUITS);
-        assert!(!g.pick(id, 0), "nothing ripe yet");
+        let id = g.plant(100.0, Kind::Strawberry, 0);
+        let growth = Kind::Strawberry.growth();
+        let late = growth.fruit + 10 * growth.regrow;
+        assert_eq!(g.pick(id, late, false), Some(Kind::Strawberry));
+        assert_eq!(g.plants[0].fruits(late, false), growth.max - 1);
+        assert_eq!(g.plants[0].fruits(late + growth.regrow, false), growth.max);
+        assert_eq!(g.pick(id, 0, false), None, "nothing ripe yet");
     }
 
     #[test]
     fn free_spots_keep_plants_apart_and_on_screen() {
         let mut g = Garden::default();
-        g.plant(500.0, 0);
+        g.plant(500.0, Kind::Strawberry, 0);
         let spot = g.free_spot(510.0, 1000.0).unwrap();
         assert!((spot - 500.0).abs() >= SPACING);
         assert!(g.free_spot(0.0, 1000.0).unwrap() >= SPACING / 2.0);
-        for i in 0..4 {
-            g.plant(100.0 + i as f64 * 200.0, 0);
+        for i in 0..MAX_PLANTS - 1 {
+            g.plant(100.0 + i as f64 * 140.0, Kind::Strawberry, 0);
         }
         assert!(g.full() && g.free_spot(300.0, 1000.0).is_none());
+    }
+
+    #[test]
+    fn a_full_garden_makes_room_by_pulling_the_oldest_strawberry() {
+        let mut g = Garden::default();
+        g.plant(100.0, Kind::Mint, 0);
+        g.plant(200.0, Kind::Strawberry, 50);
+        let oldest = g.plant(300.0, Kind::Strawberry, 10);
+        for i in 0..MAX_PLANTS - 3 {
+            g.plant(400.0 + i as f64 * 100.0, Kind::Blueberry, 0);
+        }
+        assert_eq!(g.room_for_seed(0.0, 2000.0), Some((300.0, Some(oldest))));
+        g.plants.retain(|p| p.kind != Kind::Strawberry);
+        g.plant(200.0, Kind::Sunflower, 0);
+        g.plant(300.0, Kind::Sunflower, 0);
+        assert_eq!(g.room_for_seed(0.0, 2000.0), None, "only strawberries get pulled up");
+    }
+
+    #[test]
+    fn moonflowers_give_petals_only_at_night() {
+        let p = Plant { id: 1, x: 0.0, planted_at: 0, kind: Kind::Moonflower, picked: 0 };
+        let ripe = Kind::Moonflower.growth().fruit;
+        assert_eq!(p.fruits(ripe, false), 0);
+        assert_eq!(p.fruits(ripe, true), 1);
+    }
+
+    #[test]
+    fn a_pumpkin_is_picked_once_and_sunflowers_bloom_without_fruit() {
+        let mut g = Garden::default();
+        let pumpkin = g.plant(100.0, Kind::Pumpkin, 0);
+        let sunflower = g.plant(300.0, Kind::Sunflower, 0);
+        let late = 10 * 3600;
+        assert_eq!(g.plants[1].fruits(late, true), 0);
+        assert_eq!(g.blooming_sunflowers(late), vec![sunflower]);
+        assert_eq!(g.blooming_sunflowers(60), Vec::<i64>::new());
+        assert_eq!(g.pick(pumpkin, late, false), Some(Kind::Pumpkin));
+        assert_eq!(g.plants.len(), 1, "the pumpkin is gone");
     }
 }

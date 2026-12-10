@@ -1,7 +1,8 @@
 //! Focus sessions (pomodoro) and break nudges.
 //!
-//! Focus: Mochi stays calm and shows a timer; when time is up it starts a
-//! short break, and when the break ends it offers another round.
+//! Focus: Mochi heads off on an adventure while a signpost shows the timer;
+//! when time is up it comes home with what it found and a short break starts,
+//! and when the break ends it offers another round.
 //! Break nudges: after a long stretch of continuous keyboard/mouse activity
 //! (no pause of 5 minutes or more), Mochi suggests getting up for a bit.
 
@@ -12,6 +13,7 @@ use chrono::{Local, NaiveDate};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::adventure::{Adventure, TripKind};
 use crate::db;
 use crate::input;
 use crate::mood::SharedMood;
@@ -76,6 +78,7 @@ impl Focus {
             app,
             Some(Session { phase: Phase::Focus, ends_at: db::now() + minutes as i64 * 60, focus_minutes: minutes }),
         );
+        app.state::<Adventure>().start(app, TripKind::Focus, minutes);
     }
 
     /// Counts a finished round and returns today's total.
@@ -90,8 +93,11 @@ impl Focus {
         count
     }
 
+    /// Ends the session; stopped mid-focus, Mochi comes home early with what
+    /// it found so far.
     pub fn stop(&self, app: &AppHandle) {
         self.set(app, None);
+        app.state::<Adventure>().finish(app, TripKind::Focus);
     }
 
     /// Ends a nudge: "ok" counts as taking a break, "later" snoozes.
@@ -131,6 +137,7 @@ impl Focus {
                             app,
                             Notice::new("focus", "🍅", text).button("dismiss", "OK").button("focus:stop", "Stop timer"),
                         );
+                        app.state::<Adventure>().finish(app, TripKind::Focus);
                     }
                     Phase::Break => {
                         self.set(app, None);

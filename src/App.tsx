@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import Pet, { type Anim, type Feel, type Gaze, type Outfit } from "./Pet";
+import type { Kind } from "./HeldItem";
 import ChatPanel from "./ChatPanel";
 import NoticeCard, { type Notice } from "./NoticeCard";
 import FocusTimer, { type FocusSession } from "./FocusTimer";
@@ -10,17 +11,19 @@ import type { VoiceStatus } from "./voice";
 import { lowFpsAnimations } from "./lowFps";
 import "./App.css";
 
-type PetState = { anim: Anim; facing: number; feel: Feel; tired: boolean };
+type PetState = { anim: Anim; facing: number; feel: Feel; tired: boolean; held: Kind | null };
 
 /** Rest the cursor this long on Mochi to show the bar; it hides this long after you leave. */
 const BAR_SHOW_MS = 400;
 const BAR_HIDE_MS = 600;
 
 export default function App() {
-  const [state, setState] = useState<PetState>({ anim: "fall", facing: -1, feel: "content", tired: false });
+  const [state, setState] = useState<PetState>({ anim: "fall", facing: -1, feel: "content", tired: false, held: null });
   const [gaze, setGaze] = useState<Gaze>([0, 0]);
   const [outfit, setOutfit] = useState<Outfit | null>(null);
   const [nowPlaying, setNowPlaying] = useState<NowPlaying | null>(null);
+  const [weapon, setWeapon] = useState<string | null>(null);
+  const [badge, setBadge] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [notices, setNotices] = useState<Notice[]>([]);
   const [focus, setFocus] = useState<FocusSession | null>(null);
@@ -54,14 +57,28 @@ export default function App() {
       // A newer notice with the same id (e.g. the focus timer) replaces the old one.
       listen<Notice>("notice", (e) => setNotices((n) => [...n.filter((x) => x.id !== e.payload.id), e.payload])),
       listen<FocusSession | null>("focus-state", (e) => setFocus(e.payload)),
+      listen<{ weapon: string | null; badge: boolean }>("adventure-changed", (e) => {
+        setWeapon(e.payload.weapon);
+        setBadge(e.payload.badge);
+      }),
     ];
     offs[0].then(() => invoke("pet_ready"));
     invoke<FocusSession | null>("focus_state").then(setFocus);
     invoke<Outfit | null>("weather_outfit").then(setOutfit);
     invoke<NowPlaying | null>("media_now").then(setNowPlaying);
+    invoke<{ weapon: string | null; badge: boolean }>("adventure_view").then((v) => {
+      setWeapon(v.weapon);
+      setBadge(v.badge);
+    });
     invoke<VoiceStatus>("voice_status").then((v) => setCanTalk(v.listen));
     return () => offs.forEach((off) => off.then((f) => f()));
   }, [openChat]);
+
+  // Keep the newest notice in view when they don't all fit.
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (panel) panel.scrollTop = panel.scrollHeight;
+  }, [notices]);
 
   // Grow the window while the chat or a notice is showing. Only the chat
   // takes keyboard focus, so a reminder never interrupts your typing.
@@ -104,6 +121,8 @@ export default function App() {
         return invoke("focus_stop");
       case "memories":
         return invoke("open_memories");
+      case "journal":
+        return invoke("open_journal");
       case "settings":
         return invoke("open_settings");
       case "ball":
@@ -163,7 +182,7 @@ export default function App() {
         onDoubleClick={() => openChat()}
         onContextMenu={() => (pinned ? closeBar() : setPinned(true))}
       >
-        <Pet anim={state.anim} facing={state.facing} feel={state.feel} tired={state.tired} gaze={gaze} outfit={outfit} />
+        <Pet anim={state.anim} facing={state.facing} feel={state.feel} tired={state.tired} gaze={gaze} outfit={outfit} weapon={weapon} held={state.held} badge={badge} />
         {focus && <FocusTimer session={focus} />}
       </div>
     </div>

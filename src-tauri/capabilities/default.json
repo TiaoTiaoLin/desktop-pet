@@ -8,7 +8,8 @@
     "settings",
     "toy",
     "garden",
-    "setup"
+    "setup",
+    "journal"
   ],
   "permissions": [
     "core:default",

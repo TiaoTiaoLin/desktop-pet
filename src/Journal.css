@@ -1,0 +1,268 @@
+.journal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.journal .power {
+  flex: none;
+  padding: 3px 10px;
+  border: 1px solid #cbbfdd;
+  border-radius: 999px;
+  background: #fff;
+  font-weight: 600;
+  color: #6b5a86;
+  cursor: default;
+}
+
+.journal .trip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  background: #fff;
+  border: 1px solid #e4dcef;
+  border-radius: 12px;
+}
+.journal .trip.out {
+  background: #f3edfa;
+  border-color: #cbbfdd;
+}
+.journal .trip-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.journal button {
+  flex: none;
+  padding: 6px 12px;
+  border: 1px solid #3b2f4a;
+  border-radius: 8px;
+  background: #fff;
+  color: #2d2438;
+  cursor: pointer;
+}
+.journal button:hover {
+  background: #f3edfa;
+}
+
+.journal .tabs {
+  display: flex;
+  gap: 4px;
+  margin: 18px 0 12px;
+  border-bottom: 1px solid #e4dcef;
+}
+.journal .tabs button {
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  padding: 6px 10px;
+  color: #8a7f99;
+}
+.journal .tabs button.on {
+  border-bottom-color: #6b5a86;
+  color: #2d2438;
+  font-weight: 600;
+}
+
+.journal .stories li {
+  display: block;
+}
+.journal .story {
+  margin: 2px 0 0;
+}
+.journal .loot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+.journal .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #f3edfa;
+  font-size: 12px;
+}
+.journal .chip.rare {
+  background: #fff4d1;
+}
+.journal .chip.gear {
+  background: #e6f4e2;
+}
+
+.journal .finds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.journal .finds li {
+  margin: 0;
+  align-items: center;
+}
+.journal .finds li.rare {
+  background: #fffaf0;
+  border-color: #ecd9a0;
+}
+.journal .finds li.unfound {
+  color: #b5abc4;
+  border-style: dashed;
+}
+.journal .find-icon {
+  width: 22px;
+  text-align: center;
+  font: 18px "Segoe UI Emoji", system-ui, sans-serif;
+}
+.journal .find-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.journal .gear li {
+  align-items: center;
+}
+.journal .gear li.on {
+  border-color: #6b5a86;
+  box-shadow: inset 0 0 0 1px #6b5a86;
+}
+.journal .gear svg,
+.journal .emoji-icon {
+  flex: none;
+  width: 28px;
+  text-align: center;
+  font-family: "Segoe UI Emoji", system-ui, sans-serif;
+}
+.journal .gear-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.journal .gear-name {
+  font-weight: 600;
+}
+.journal .level {
+  color: #4e8a45;
+}
+.journal section h2 {
+  margin-bottom: 2px;
+}
+.journal section .hint {
+  margin-bottom: 8px;
+}
+
+.journal .packed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+}
+.journal .chip.seed {
+  background: #eef6df;
+}
+.journal .chip.seed.rare {
+  background: #fff4d1;
+}
+.journal .chip.boost {
+  background: #fdf0e1;
+}
+.journal .growing li {
+  align-items: center;
+}
+
+.journal .goals li {
+  align-items: center;
+}
+.journal .goals li.done {
+  background: #f6fbef;
+  border-color: #cfe5bf;
+}
+.journal .goals li.unfound {
+  color: #b5abc4;
+  border-style: dashed;
+}
+.journal .unlock {
+  margin: 4px 0 0;
+  font-weight: 600;
+  color: #4e8a45;
+}
+
+.journal .well {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 10px 14px;
+  background: #fff;
+  border: 1px dashed #cbbfdd;
+  border-radius: 12px;
+}
+.journal .well-icon {
+  font: 18px "Segoe UI Emoji", system-ui, sans-serif;
+  line-height: 1.4;
+}
+.journal .wishes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+.journal .wishes button,
+.journal button.polish {
+  padding: 3px 9px;
+  border-color: #cbbfdd;
+  font-size: 12px;
+}
+.journal button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.journal button:disabled:hover {
+  background: #fff;
+}
+.journal .gear li button + button {
+  margin-left: -4px;
+}
+
+/* Buttons inside list rows (Memories.css styles those as small delete icons). */
+.journal li button {
+  padding: 5px 12px;
+  border: 1px solid #3b2f4a;
+  border-radius: 8px;
+  background: #fff;
+  color: #2d2438;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.journal li button:hover {
+  color: #2d2438;
+  background: #f3edfa;
+}
+.journal li button.polish {
+  border-color: #cbbfdd;
+}
+
+.journal .ingredients {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 3px 0;
+}
+.journal .chip.short {
+  background: #f4f0f8;
+  color: #a79bb8;
+}
+.journal .recipes li.unfound {
+  color: #b5abc4;
+  border-style: dashed;
+}
+.journal .tabs button {
+  padding: 6px 8px;
+}

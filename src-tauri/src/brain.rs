@@ -44,6 +44,8 @@ rule does not apply; still write plain text without markdown, though line breaks
 /// The daily hello (see greeting.rs).
 const GREET_RULES: &str = "This message is not from your human: it tells you they just sat down at the computer for the first time today. Greet them in one or two short sentences, warm and in character, fitting the time of day. If they have reminders today, mention them briefly. If the weather is given and matters (rain, snow, very cold or hot), add a short caring tip. If something from your memories or recent chats deserves a gentle follow-up (a plan, an event, how something went), you may ask about one thing. Don't recite everything you know, and don't use action tags.";
 
+const STORY_RULES: &str = "This message is not from your human: you just got home from a little adventure. Tell your human about it in two or three short sentences, in the first person, cozy, playful and in character. Mention where you went and everything you found. If you had a weapon, you used it only for something harmless and silly: nobody gets hurt, and there is no real fighting. Don't use action tags.";
+
 /// Earlier chats newer than this can be followed up in the daily hello.
 const GREET_LOOKBACK_SECS: i64 = 3 * 24 * 3600;
 
@@ -222,11 +224,13 @@ impl Brain {
         let settings = app.state::<SettingsStore>().get();
         let weather = weather_line(app);
         let music = app.state::<crate::media::Media>().now().filter(|n| n.playing).map(|n| n.describe());
+        let adventure = app.state::<crate::adventure::Adventure>().chat_line();
         let rules: Vec<&str> = settings
             .reply_rule()
             .into_iter()
             .chain(weather.as_deref())
             .chain(music.as_deref())
+            .chain(adventure.as_deref())
             .chain(spoken.then_some(VOICE_RULES))
             .collect();
 
@@ -285,6 +289,42 @@ impl Brain {
 
     /// The daily hello: an icon and a short greeting. Falls back to a plain
     /// one if the model can't be used.
+    /// Mochi's account of a trip, from the AI; None if it couldn't answer.
+    /// `keepsake` lists treasures Mochi already keeps at home, so the story can
+    /// mention one now and then.
+    pub async fn trip_story(
+        &self,
+        app: &AppHandle,
+        place: &str,
+        minutes: u32,
+        weapon: Option<&str>,
+        found: &[String],
+        keepsake: Option<&str>,
+    ) -> Option<String> {
+        let settings = app.state::<SettingsStore>().get();
+        let rules: Vec<&str> = settings.reply_rule().into_iter().chain([STORY_RULES]).collect();
+        let last_chat_at = self.last_chat_at.lock().ok().and_then(|t| *t);
+        let found = if found.is_empty() { "nothing much, just fresh air".to_string() } else { found.join(", ") };
+        let weapon = weapon.map_or_else(|| "nothing in particular".to_string(), |w| format!("your {w}"));
+        let messages = vec![
+            Message::new("system", self.system_prompt(last_chat_at, &rules)),
+            Message::new(
+                "user",
+                format!(
+                    "[You spent {minutes} minutes exploring {place}, carrying {weapon}. You found: {found}.{}]",
+                    keepsake.map_or_else(String::new, |k| format!(
+                        " At home you keep these treasures from earlier trips: {k}. You may bring one of them into the story in a small, playful way."
+                    ))
+                ),
+            ),
+        ];
+        let reply = self.llm.stream_chat(app, &messages, |_| {}).await.ok()?;
+        let mut parser = ActionParser::default();
+        let (mut text, _) = parser.push(&reply);
+        text.push_str(&parser.finish());
+        Some(text.trim().to_string()).filter(|t| !t.is_empty())
+    }
+
     pub async fn greet(&self, app: &AppHandle) -> (&'static str, String) {
         let now = Local::now();
         let icon = match now.hour() {

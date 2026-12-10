@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
-import Strawberry from "./Strawberry";
+import HeldItem, { type Kind } from "./HeldItem";
+import { WeaponArt } from "./Weapon";
 
 export type Anim =
   | "idle"
@@ -34,7 +35,13 @@ export type Anim =
   | "fetch"
   | "carry"
   | "eat"
-  | "dig";
+  | "dig"
+  // Adventures
+  | "depart"
+  | "away"
+  | "return"
+  | "stash"
+  | "cook";
 
 /** How Mochi feels, from its mood: shown in its face and sprout. */
 export type Feel = "happy" | "content" | "lonely";
@@ -45,13 +52,27 @@ export type Outfit = "rain" | "snow" | "cold" | "hot" | "sunny";
 /** Where the eyes look, in tenths: x and y in -10..=10 (screen directions). */
 export type Gaze = [number, number];
 
-type Props = { anim: Anim; facing: number; feel: Feel; tired: boolean; gaze: Gaze; outfit: Outfit | null };
+type Props = {
+  anim: Anim;
+  facing: number;
+  feel: Feel;
+  tired: boolean;
+  gaze: Gaze;
+  outfit: Outfit | null;
+  /** The equipped weapon, shown when Mochi sets off and comes home. */
+  weapon: string | null;
+  /** What Mochi has in its hands from the garden. */
+  held: Kind | null;
+  /** Every treasure found: Mochi wears its explorer's badge. */
+  badge: boolean;
+};
 
 /**
  * "Mochi": an original, chubby, always-sleepy creature, drawn facing left.
  * Placeholder art; swap for your own later.
  */
-export default function Pet({ anim, facing, feel, tired, gaze, outfit }: Props) {
+export default function Pet({ anim, facing, feel, tired, gaze, outfit, weapon, held, badge }: Props) {
+  if (anim === "away") return <Signpost />;
   const warm = outfit === "cold" || outfit === "snow";
   const eyesShut = ["sleep", "yawn", "dizzy", "shake", "melt"].includes(anim);
   // The art is mirrored when facing right, so flip the horizontal gaze to match.
@@ -120,6 +141,18 @@ export default function Pet({ anim, facing, feel, tired, gaze, outfit }: Props) 
                 <path className="scarf-stripe" d="M86 77 L 93 75 M 88 83 L 94 81" />
               </g>
             )}
+            {badge && (
+              <g className="badge" transform="translate(36 78)">
+                <path className="ribbon" d="M-3 -2 L -5 6 L -1 4 L 1 6 Z M 3 -2 L 5 6 L 1 4 L -1 6 Z" />
+                <circle className="medal" r="4.6" />
+                <path className="medal-star" d="M0.00 -3.20 L 0.82 -1.13 L 3.04 -0.99 L 1.33 0.43 L 1.88 2.59 L 0.00 1.40 L -1.88 2.59 L -1.33 0.43 L -3.04 -0.99 L -0.82 -1.13 Z" />
+              </g>
+            )}
+            {weapon && (anim === "depart" || anim === "return") && (
+              <g className="held-weapon" transform="translate(13 66) rotate(-18)">
+                <WeaponArt id={weapon} />
+              </g>
+            )}
             {/* Stubby arms */}
             <ellipse className="skin arm arm-l" cx="15" cy="64" rx="7" ry="11" />
             <ellipse className="skin arm arm-r" cx="105" cy="64" rx="7" ry="11" />
@@ -130,10 +163,17 @@ export default function Pet({ anim, facing, feel, tired, gaze, outfit }: Props) 
             <ellipse className="blush" cx="78" cy="54" rx="6" ry="3" />
             <Mouth anim={anim} feel={feel} />
             {anim === "catch_snow" && <ellipse className="tongue" cx="55" cy="61" rx="2.6" ry="2.2" />}
-            {anim === "carry" && <Strawberry x={10} y={50} scale={0.9} />}
+            {anim === "carry" && (
+              <HeldItem kind={held ?? "strawberry"} seed={held !== null && held !== "strawberry"} x={10} y={50} scale={0.9} />
+            )}
             {anim === "eat" && (
               <g className="munch">
-                <Strawberry x={55} y={62} scale={0.8} />
+                <HeldItem kind={held ?? "strawberry"} x={55} y={62} scale={held === "pumpkin" ? 1 : 0.8} />
+              </g>
+            )}
+            {anim === "stash" && (
+              <g className="stash">
+                <HeldItem kind={held ?? "mint"} x={60} y={6} scale={0.9} />
               </g>
             )}
             {warm && (
@@ -159,6 +199,24 @@ export default function Pet({ anim, facing, feel, tired, gaze, outfit }: Props) 
             )}
             {outfit === "hot" && <path className="sweat" d="M92 30 Q 95 36 92 38 Q 89 36 92 30 Z" />}
           </g>
+          {anim === "cook" && (
+            <g className="cooking">
+              <g className="steam">
+                <path d="M34 74 q -3 -5 0 -9 q 3 -4 0 -8" />
+                <path d="M42 72 q -3 -5 0 -9 q 3 -4 0 -8" />
+                <path d="M50 74 q -3 -5 0 -9 q 3 -4 0 -8" />
+              </g>
+              {/* The spoon goes in behind the pot's front, so only the handle shows. */}
+              <g className="stir">
+                <g transform="translate(27 58) rotate(144)">
+                  <WeaponArt id="wooden_spoon" />
+                </g>
+              </g>
+              <ellipse className="pot" cx="42" cy="89" rx="16" ry="9" />
+              <ellipse className="pot-rim" cx="42" cy="81" rx="16" ry="3.5" />
+              <ellipse className="soup" cx="42" cy="81" rx="13" ry="2.2" />
+            </g>
+          )}
         </g>
         {anim === "eat" && (
           <text className="nom" x="78" y="40">
@@ -235,11 +293,47 @@ export default function Pet({ anim, facing, feel, tired, gaze, outfit }: Props) 
             <text x="56" y="8">✦</text>
           </g>
         )}
+        {anim === "return" && (
+          <g className="sparkles">
+            <text x="18" y="22">✦</text>
+            <text x="96" y="30">✦</text>
+            <text x="64" y="6">✦</text>
+          </g>
+        )}
         {anim === "wave" && (
           <text className="hello" x="92" y="20">
             !
           </text>
         )}
+      </svg>
+    </div>
+  );
+}
+
+/** Stands where Mochi was while it's out exploring. */
+function Signpost() {
+  return (
+    <div className="pet anim-away">
+      <svg viewBox="0 0 120 100" className="pet-svg" aria-hidden>
+        <ellipse className="shadow" cx="60" cy="97" rx="30" ry="3.5" />
+        <g className="footprints">
+          {[
+            [24, 95],
+            [14, 92],
+            [5, 95],
+          ].map(([x, y]) => (
+            <ellipse key={x} cx={x} cy={y} rx="3" ry="1.6" />
+          ))}
+        </g>
+        <rect className="post" x="56" y="44" width="8" height="52" rx="2" />
+        <g className="board">
+          <path d="M20 26 H 96 L 104 38 L 96 50 H 20 Q 16 50 16 46 V 30 Q 16 26 20 26 Z" />
+          <text x="58" y="42">exploring!</text>
+        </g>
+        <g className="sprout sign-sprout">
+          <path className="stem" d="M28 26 Q 27 18 22 13" />
+          <path className="leaf" d="M22 14 C 14 8, 6 12, 6 16 C 12 20, 20 19, 22 14 Z" />
+        </g>
       </svg>
     </div>
   );
@@ -286,6 +380,10 @@ function Eyes({ anim }: { anim: Anim }) {
     case "fetch":
     case "carry":
     case "eat":
+    case "depart":
+    case "return":
+    case "stash":
+    case "cook":
       return (
         <g className="line">
           <path d="M35 48 Q 41 41 47 48" />
@@ -356,6 +454,10 @@ function Mouth({ anim, feel }: { anim: Anim; feel: Feel }) {
     case "kick":
     case "fetch":
     case "carry":
+    case "depart":
+    case "return":
+    case "stash":
+    case "cook":
       // Open, beaming smile.
       return <path className="mouth-open" d="M49 55 Q 55 55 61 55 Q 60 62 55 62 Q 50 62 49 55 Z" />;
   }

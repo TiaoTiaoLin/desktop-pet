@@ -8,6 +8,7 @@ export type BarAction =
   | "focus"
   | "focus-stop"
   | "memories"
+  | "journal"
   | "ball"
   | "strawberry"
   | "reset"
@@ -41,8 +42,9 @@ const HoverBar = forwardRef<HTMLDivElement, Props>(function HoverBar(
     { action: "look", icon: "👁", label: "Ask about my screen" },
     focusing
       ? { action: "focus-stop", icon: "⏹", label: "Stop focus timer" }
-      : { action: "focus", icon: "🍅", label: "Focus 25 min" },
+      : { action: "focus", icon: "🍅", label: "Focus 25 min (Mochi goes exploring)" },
     { action: "memories", icon: "🧠", label: "What Mochi remembers" },
+    { action: "journal", icon: "🗺", label: "Adventure journal" },
   ];
   const extra: Item[] = [
     { action: "ball", icon: "⚽", label: "Play ball (again to put it away)" },

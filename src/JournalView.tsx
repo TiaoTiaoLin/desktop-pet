@@ -1,0 +1,648 @@
+import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { WeaponIcon } from "./Weapon";
+import type { Kind } from "./HeldItem";
+import "./Memories.css";
+import "./Journal.css";
+
+type Slot = "weapon" | "charm";
+type Perk = "none" | "extra_find" | "more_berries" | "rarer";
+type Item = { id: string; slot: Slot; name: string; icon: string; power: number; perk: Perk; note: string; level: number };
+type Find = { id: string; name: string; icon: string; rare: boolean; count: number };
+type Loot =
+  | { kind: "treasure"; id: string }
+  | { kind: "gear"; id: string; level: number }
+  | { kind: "berries"; count: number }
+  | { kind: "seed"; seed: Kind };
+type Entry = {
+  at: number;
+  minutes: number;
+  place: string;
+  story: string;
+  loot: Loot[];
+  power: number;
+  boosts: Kind[];
+  unlocks: string[];
+  lucky: boolean;
+  treats: Recipe[];
+};
+type Place = { name: string; treasure: string; unlocked: boolean; good_for: string };
+type SeedInfo = { kind: Kind; name: string; icon: string; found: boolean; rare: boolean; benefit: string };
+type GrowingPlant = { id: number; kind: Kind; stage: "seed" | "sprout" | "bush" | "flower" | "fruit"; fruits: number; open: boolean };
+type Trip = { kind: "focus" | "explore"; started_at: number; ends_at: number; place: string };
+type View = {
+  power: number;
+  gear_power: number;
+  mood_power: number;
+  weapon: string | null;
+  charm: string | null;
+  owned: Item[];
+  items_total: number;
+  finds: Find[];
+  journal: Entry[];
+  trip: Trip | null;
+  explore_minutes: number;
+  max_level: number;
+  sunflower_power: number;
+  pack: Kind[];
+  pack_limit: number;
+  garden: GrowingPlant[];
+  pouch: Kind[];
+  seeds: SeedInfo[];
+  places: Place[];
+  badge: boolean;
+  satchel: boolean;
+  spare_common: number;
+  spare_rare: number;
+  polish_cost: number[];
+  wish: Wish | null;
+  pantry: [Kind, number, number][];
+  treats: Recipe[];
+  treat_limit: number;
+  recipes: RecipeView[];
+};
+type Recipe = "acorn_cake" | "forest_soup" | "blueberry_pie" | "pumpkin_feast" | "cookies";
+type RecipeView = {
+  recipe: Recipe;
+  name: string;
+  icon: string;
+  treasures: [string, number][];
+  produce: [Kind, number][];
+  effect: string;
+  for_trip: boolean;
+  known: boolean;
+  blocked: string | null;
+};
+type Wish = { kind: "luck" } | { kind: "place"; treasure: string };
+
+/** What each trip treat does. */
+const TREATS: Partial<Record<Recipe, string>> = {
+  acorn_cake: "+2 finds",
+  blueberry_pie: "rarer finds",
+  pumpkin_feast: "+3 finds, rarer",
+};
+
+/** What each garden helper does for a trip. */
+const BOOSTS: Partial<Record<Kind, string>> = {
+  mint: "+1 find",
+  moonflower: "rarer finds",
+  pumpkin: "+2 finds",
+  sunflower: "+1 power",
+};
+
+const PERKS: Record<Perk, string> = {
+  none: "",
+  extra_find: "+1 find every trip",
+  more_berries: "More wild strawberries",
+  rarer: "Rare finds more likely",
+};
+
+type Tab = "stories" | "finds" | "gear" | "garden" | "kitchen";
+
+/** Mochi's adventures: where it went, what it found, and what it carries. */
+export default function JournalView() {
+  const [view, setView] = useState<View | null>(null);
+  const [tab, setTab] = useState<Tab>("stories");
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    invoke<View>("adventure_view").then(setView);
+    const off = listen<View>("adventure-changed", (e) => setView(e.payload));
+    return () => {
+      off.then((f) => f());
+    };
+  }, []);
+
+  if (!view) return <main className="mem journal">Loading…</main>;
+
+  async function run(cmd: string, args?: Record<string, unknown>) {
+    setError(null);
+    try {
+      await invoke(cmd, args);
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+
+  const found = view.finds.filter((f) => f.count > 0).length;
+
+  return (
+    <main className="mem journal">
+      <header className="journal-head">
+        <h1>Mochi's adventures</h1>
+        <span
+          className="power"
+          title={`Gear ${view.gear_power} + happy Mochi ${view.mood_power}${view.sunflower_power ? ` + sunflowers ${view.sunflower_power}` : ""}`}
+        >
+          ✦ Power {view.power}
+        </span>
+      </header>
+      <p className="hint">Power only makes finds better. Trips never fail, and nothing is lost while you're away.</p>
+
+      <TripCard view={view} onExplore={() => run("adventure_explore")} onRecall={() => run("adventure_recall")} />
+      <WishingWell view={view} onWish={(wish) => run("adventure_wish", { wish })} />
+      {error && <p className="error">{error}</p>}
+
+      <nav className="tabs" role="tablist">
+        {(
+          [
+            ["stories", "Stories"],
+            ["finds", `Finds ${found}/${view.finds.length}`],
+            ["gear", `Gear ${view.owned.length}/${view.items_total}`],
+            ["garden", "Garden"],
+            ["kitchen", "Kitchen"],
+          ] as const
+        ).map(([id, label]) => (
+          <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}>
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      {tab === "stories" && <Stories view={view} />}
+      {tab === "finds" && <Finds view={view} />}
+      {tab === "gear" && (
+        <Gear view={view} onEquip={(slot, id) => run("adventure_equip", { slot, id })} onPolish={(id) => run("adventure_polish", { id })} />
+      )}
+      {tab === "garden" && <Garden view={view} />}
+      {tab === "kitchen" && <Kitchen view={view} onCook={(recipe) => run("adventure_cook", { recipe })} />}
+    </main>
+  );
+}
+
+function TripCard({ view, onExplore, onRecall }: { view: View; onExplore: () => void; onRecall: () => void }) {
+  const [now, setNow] = useState(() => Date.now() / 1000);
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now() / 1000), 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  const trip = view.trip;
+  const helpers: Kind[] = [...view.pack, ...Array<Kind>(view.sunflower_power).fill("sunflower")];
+  const packed = (helpers.length > 0 || view.treats.length > 0) && (
+    <span className="meta packed">
+      For the next trip:{" "}
+      {helpers.map((k, i) => (
+        <span key={i} className="chip">
+          {seedIcon(view, k)} {BOOSTS[k]}
+        </span>
+      ))}
+      {view.treats.map((r, i) => (
+        <span key={`t${i}`} className="chip boost">
+          {recipeIcon(view, r)} {TREATS[r]}
+        </span>
+      ))}
+    </span>
+  );
+  if (!trip) {
+    return (
+      <section className="trip">
+        <div className="trip-text">
+          <strong>Mochi is home.</strong>
+          <span className="meta">Start a focus session and Mochi explores while you work: the longer, the more it finds.</span>
+          {packed}
+        </div>
+        <button onClick={onExplore}>Go exploring · {view.explore_minutes} min</button>
+      </section>
+    );
+  }
+  const left = Math.max(0, Math.round(trip.ends_at - now));
+  const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+  return (
+    <section className="trip out">
+      <div className="trip-text">
+        <strong>🥾 Exploring {trip.place}</strong>
+        <span className="meta">
+          {trip.kind === "focus" ? `Home when your focus session ends (${clock}).` : `Back in ${clock}.`}
+        </span>
+        {packed}
+      </div>
+      {trip.kind === "explore" && <button onClick={onRecall}>Call Mochi home</button>}
+    </section>
+  );
+}
+
+/** Toss a spare treasure in to choose the next trip's place, or for luck. */
+function WishingWell({ view, onWish }: { view: View; onWish: (wish: Wish | null) => void }) {
+  const spares = view.spare_common + view.spare_rare;
+  const total = view.finds.reduce((n, f) => n + f.count, 0);
+  const places = view.places.filter((p) => p.unlocked);
+  const wished = view.wish;
+  const describe = (w: Wish) =>
+    w.kind === "luck" ? "luck: rare finds more likely" : `a trip to ${view.places.find((p) => p.treasure === w.treasure)?.name ?? "somewhere special"}`;
+  return (
+    <section className="well">
+      <span className="well-icon">🌠</span>
+      <div className="trip-text">
+        <strong>Wishing well</strong>
+        {wished ? (
+          <span className="meta">Mochi wished for {describe(wished)}. It comes true on the next trip.</span>
+        ) : (
+          <span className="meta">
+            Toss in an extra treasure to wish for the next trip. {spareLine(total, spares)}
+          </span>
+        )}
+        {!wished && (
+          <div className="wishes">
+            <button disabled={spares === 0} onClick={() => onWish({ kind: "luck" })}>
+              🍀 Luck
+            </button>
+            {places.map((p) => (
+              <button key={p.treasure} disabled={spares === 0} onClick={() => onWish({ kind: "place", treasure: p.treasure })}>
+                {view.finds.find((f) => f.id === p.treasure)?.icon} {capitalize(p.name.replace(/^the /, ""))}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      {wished && <button onClick={() => onWish(null)}>Take it back</button>}
+    </section>
+  );
+}
+
+function Stories({ view }: { view: View }) {
+  if (view.journal.length === 0) {
+    return <p className="empty">No adventures yet. Send Mochi exploring, or start a focus session.</p>;
+  }
+  return (
+    <ul className="stories">
+      {view.journal.map((e) => (
+        <li key={e.at}>
+          <div className="story-head">
+            <span className="meta">
+              {formatWhen(e.at)} · {e.minutes} min · power {e.power}
+            </span>
+          </div>
+          <p className="story">{e.story}</p>
+          {e.lucky && <p className="unlock">🌠 A lucky wish came along.</p>}
+          {e.treats?.length > 0 && (
+            <div className="loot">
+              <span className="meta">Snacks</span>
+              {e.treats.map((r, i) => (
+                <span key={i} className="chip boost">
+                  {recipeIcon(view, r)} {TREATS[r]}
+                </span>
+              ))}
+            </div>
+          )}
+          {e.unlocks?.map((line) => (
+            <p key={line} className="unlock">
+              {line}
+            </p>
+          ))}
+          {e.boosts?.length > 0 && (
+            <div className="loot">
+              <span className="meta">Helped by</span>
+              {e.boosts.map((k, i) => (
+                <span key={i} className="chip boost">
+                  {seedIcon(view, k)} {BOOSTS[k]}
+                </span>
+              ))}
+            </div>
+          )}
+          {e.loot.length > 0 && (
+            <div className="loot">
+              {e.loot.map((l, i) => (
+                <LootChip key={i} loot={l} view={view} />
+              ))}
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function LootChip({ loot, view }: { loot: Loot; view: View }) {
+  if (loot.kind === "berries") return <span className="chip">🍓 ×{loot.count}</span>;
+  if (loot.kind === "seed") {
+    const seed = view.seeds.find((x) => x.kind === loot.seed);
+    return <span className={seed?.rare ? "chip seed rare" : "chip seed"}>{seed ? `${seed.icon} ${seed.name} seed` : loot.seed}</span>;
+  }
+  if (loot.kind === "treasure") {
+    const t = view.finds.find((f) => f.id === loot.id);
+    return <span className={t?.rare ? "chip rare" : "chip"}>{t ? `${t.icon} ${t.name}` : loot.id}</span>;
+  }
+  const item = view.owned.find((o) => o.id === loot.id);
+  if (!item) return <span className="chip">{loot.id}</span>;
+  return (
+    <span className="chip gear">
+      <ItemIcon item={item} size={16} /> {item.name} {loot.level === 0 ? "(new!)" : `+${loot.level}`}
+    </span>
+  );
+}
+
+function Finds({ view }: { view: View }) {
+  const common = view.finds.filter((f) => !f.rare);
+  const commonFound = common.filter((f) => f.count > 0).length;
+  const allFound = view.finds.filter((f) => f.count > 0).length;
+  return (
+    <>
+      <ul className="goals">
+        <li className={view.satchel ? "done" : ""}>
+          <span className="find-icon">🎒</span>
+          <div className="gear-text">
+            <span className="gear-name">Explorer's satchel</span>
+            <span className="meta">
+              {view.satchel ? "Earned! A charm with +1 find." : `Find all ${common.length} common treasures (${commonFound}/${common.length}).`}
+            </span>
+          </div>
+        </li>
+        <li className={view.badge ? "done" : ""}>
+          <span className="find-icon">🏅</span>
+          <div className="gear-text">
+            <span className="gear-name">Explorer's badge</span>
+            <span className="meta">
+              {view.badge ? "Earned! Mochi wears it everywhere." : `Find every treasure (${allFound}/${view.finds.length}).`}
+            </span>
+          </div>
+        </li>
+      </ul>
+
+      <h2>Places</h2>
+      <p className="hint">Each rare treasure opens a new place. Mochi heads there now and then.</p>
+      <ul className="goals">
+        {view.places.map((p) => {
+          const t = view.finds.find((f) => f.id === p.treasure);
+          return p.unlocked ? (
+            <li key={p.name} className="done">
+              <span className="find-icon">{t?.icon ?? "🗺"}</span>
+              <div className="gear-text">
+                <span className="gear-name">{capitalize(p.name)}</span>
+                <span className="meta">{p.good_for}</span>
+              </div>
+            </li>
+          ) : (
+            <li key={p.name} className="unfound">
+              <span className="find-icon">🔒</span>
+              <div className="gear-text">
+                <span className="gear-name">A hidden place</span>
+                <span className="meta">Find a rare treasure to open it.</span>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+
+      <h2>Treasures</h2>
+      <ul className="finds">
+      {view.finds.map((f) =>
+        f.count > 0 ? (
+          <li key={f.id} className={f.rare ? "rare" : ""} title={f.rare ? "Rare find" : undefined}>
+            <span className="find-icon">{f.icon}</span>
+            <span className="find-name">{f.name}</span>
+            <span className="meta">×{f.count}</span>
+          </li>
+        ) : (
+          <li key={f.id} className="unfound" title={f.rare ? "A rare find, not found yet" : "Not found yet"}>
+            <span className="find-icon">?</span>
+            <span className="find-name">{f.rare ? "Something rare" : "Not found yet"}</span>
+          </li>
+        ),
+      )}
+      </ul>
+    </>
+  );
+}
+
+/** "2 treasures, but no extras yet: Mochi keeps the first of each kind." */
+function spareLine(total: number, spares: number) {
+  if (spares > 0) return `Extras to spend: ${spares}.`;
+  if (total === 0) return "No treasures yet.";
+  return `You have ${total} treasure${total === 1 ? "" : "s"}, but no extras yet: Mochi keeps the first of each kind, and copies after that can be spent.`;
+}
+
+function capitalize(text: string) {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function Gear({
+  view,
+  onEquip,
+  onPolish,
+}: {
+  view: View;
+  onEquip: (slot: Slot, id: string | null) => void;
+  onPolish: (id: string) => void;
+}) {
+  const slots: { slot: Slot; title: string; equipped: string | null; hint: string }[] = [
+    { slot: "weapon", title: "Weapon", equipped: view.weapon, hint: "Mochi shows it off when it sets out and comes home." },
+    { slot: "charm", title: "Charm", equipped: view.charm, hint: "Tucked away for luck." },
+  ];
+  return (
+    <>
+      {slots.map(({ slot, title, equipped, hint }) => {
+        const items = view.owned.filter((o) => o.slot === slot);
+        return (
+          <section key={slot}>
+            <h2>{title}</h2>
+            <p className="hint">{hint}</p>
+            <ul className="gear">
+              {items.map((item) => {
+                const on = equipped === item.id;
+                return (
+                  <li key={item.id} className={on ? "on" : ""}>
+                    <ItemIcon item={item} size={28} />
+                    <div className="gear-text">
+                      <span className="gear-name">
+                        {item.name}
+                        {item.level > 0 && <span className="level"> +{item.level}</span>}
+                        <span className="meta"> · power {item.power + item.level}</span>
+                      </span>
+                      <span className="meta">{[PERKS[item.perk], item.note].filter(Boolean).join(" · ")}</span>
+                    </div>
+                    {item.level < view.max_level && (
+                      <button
+                        className="polish"
+                        disabled={view.spare_common < view.polish_cost[item.level]}
+                        title={`Polish to +${item.level + 1} with ${view.polish_cost[item.level]} extra common treasures (you have ${view.spare_common})`}
+                        onClick={() => onPolish(item.id)}
+                      >
+                        🧽 {view.polish_cost[item.level]}
+                      </button>
+                    )}
+                    <button onClick={() => onEquip(slot, on ? null : item.id)}>{on ? "Unequip" : "Equip"}</button>
+                  </li>
+                );
+              })}
+              {items.length === 0 && <p className="empty">None yet. Mochi might find one out there.</p>}
+            </ul>
+          </section>
+        );
+      })}
+      <p className="hint">
+        Finding something again makes it stronger, up to +{view.max_level}. So does polishing it 🧽 with extra common treasures:
+        Mochi keeps the first of each kind for its collection, and only copies after that can be spent. Extra common treasures
+        now: {view.spare_common}.
+      </p>
+    </>
+  );
+}
+
+function Garden({ view }: { view: View }) {
+  const name = (k: Kind) => view.seeds.find((x) => x.kind === k)?.name ?? k;
+  const pouch = new Map<Kind, number>();
+  view.pouch.forEach((k) => pouch.set(k, (pouch.get(k) ?? 0) + 1));
+  return (
+    <>
+      <h2>Growing</h2>
+      {view.garden.length === 0 ? (
+        <p className="empty">Nothing planted yet. Give Mochi a 🍓, or bring seeds home from an adventure.</p>
+      ) : (
+        <ul className="growing">
+          {view.garden.map((p) => (
+            <li key={p.id}>
+              <span className="find-icon">{seedIcon(view, p.kind)}</span>
+              <span className="find-name">{name(p.kind)}</span>
+              <span className="meta">{growth(p)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <h2>Seed pouch</h2>
+      {pouch.size === 0 ? (
+        <p className="empty">Empty. Mochi plants seeds from adventures as soon as there's room.</p>
+      ) : (
+        <div className="loot">
+          {[...pouch].map(([k, n]) => (
+            <span key={k} className="chip seed">
+              {seedIcon(view, k)} {name(k)} ×{n}
+            </span>
+          ))}
+        </div>
+      )}
+      <p className="hint">When the garden is full, Mochi pulls up its oldest strawberry plant to make room for a new seed.</p>
+
+      <h2>Seeds</h2>
+      <ul className="gear">
+        {view.seeds.map((seed) => (
+          <li key={seed.kind}>
+            <span className="emoji-icon" style={{ fontSize: 22 }}>
+              {seed.icon}
+            </span>
+            <div className="gear-text">
+              <span className="gear-name">
+                {seed.name}
+                <span className="meta"> · {seed.found ? (seed.rare ? "rare find" : "found on adventures") : "spreads on its own"}</span>
+              </span>
+              <span className="meta">{seed.benefit}</span>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <p className="hint">
+        Mochi packs up to {view.pack_limit} things for the next trip. They're used up only by a trip long enough to find something.
+      </p>
+    </>
+  );
+}
+
+function growth(p: GrowingPlant) {
+  switch (p.stage) {
+    case "seed":
+      return "just planted";
+    case "sprout":
+      return "sprouting";
+    case "bush":
+      return "growing";
+    case "flower":
+      return "flowering";
+  }
+  if (p.kind === "sunflower") return "in bloom: +1 power next trip";
+  if (p.kind === "moonflower" && !p.open) return "opens after dark";
+  if (p.kind === "pumpkin") return "ripe!";
+  return p.fruits > 0 ? `${p.fruits} ready` : "regrowing";
+}
+
+function Kitchen({ view, onCook }: { view: View; onCook: (recipe: Recipe) => void }) {
+  const treasure = (id: string) => view.finds.find((f) => f.id === id);
+  const extra = (id: string) => Math.max(0, (treasure(id)?.count ?? 0) - 1);
+  const stocked = (k: Kind) => view.pantry.find(([kind]) => kind === k)?.[1] ?? 0;
+  return (
+    <>
+      <h2>Pantry</h2>
+      <div className="loot">
+        {view.pantry.map(([k, have, cap]) => (
+          <span key={k} className="chip seed">
+            {seedIcon(view, k)} {have}/{cap}
+          </span>
+        ))}
+        <span className="chip boost">
+          🎒 treats {view.treats.length}/{view.treat_limit}
+        </span>
+      </div>
+      <p className="hint">
+        When Mochi harvests, it keeps some fruit here for cooking: strawberries unless it's tired, blueberries unless it's
+        feeling low, and a pumpkin if there's room.
+      </p>
+
+      <h2>Recipes</h2>
+      <ul className="gear recipes">
+        {view.recipes.map((r) =>
+          r.known ? (
+            <li key={r.recipe}>
+              <span className="emoji-icon" style={{ fontSize: 22 }}>
+                {r.icon}
+              </span>
+              <div className="gear-text">
+                <span className="gear-name">{r.name}</span>
+                <span className="ingredients">
+                  {r.treasures.map(([id, n]) => (
+                    <span key={id} className={extra(id) >= n ? "chip" : "chip short"}>
+                      {treasure(id)?.icon} {extra(id)}/{n}
+                    </span>
+                  ))}
+                  {r.produce.map(([k, n]) => (
+                    <span key={k} className={stocked(k) >= n ? "chip seed" : "chip short"}>
+                      {seedIcon(view, k)} {stocked(k)}/{n}
+                    </span>
+                  ))}
+                </span>
+                <span className="meta">{r.effect}</span>
+              </div>
+              <button disabled={r.blocked !== null} title={r.blocked ?? `Cook ${r.name.toLowerCase()}`} onClick={() => onCook(r.recipe)}>
+                Cook
+              </button>
+            </li>
+          ) : (
+            <li key={r.recipe} className="unfound">
+              <span className="find-icon">🔒</span>
+              <div className="gear-text">
+                <span className="gear-name">A recipe Mochi hasn't thought of yet</span>
+                <span className="meta">Find more kinds of treasure to discover it.</span>
+              </div>
+            </li>
+          ),
+        )}
+      </ul>
+      <p className="hint">Recipes use extra treasures only: the first of each kind stays in the collection.</p>
+    </>
+  );
+}
+
+function recipeIcon(view: View, recipe: Recipe) {
+  return view.recipes.find((r) => r.recipe === recipe)?.icon ?? "🍽";
+}
+
+function seedIcon(view: View, kind: Kind) {
+  return view.seeds.find((x) => x.kind === kind)?.icon ?? "🌱";
+}
+
+function ItemIcon({ item, size }: { item: Item; size: number }) {
+  if (item.slot === "weapon") return <WeaponIcon id={item.id} size={size} />;
+  return (
+    <span className="emoji-icon" style={{ fontSize: size * 0.8 }}>
+      {item.icon}
+    </span>
+  );
+}
+
+function formatWhen(at: number) {
+  const d = new Date(at * 1000);
+  const today = new Date();
+  const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  if (d.toDateString() === today.toDateString()) return `Today ${time}`;
+  return `${d.toLocaleDateString([], { month: "short", day: "numeric" })} ${time}`;
+}

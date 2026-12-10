@@ -855,8 +855,11 @@ body,
   max-height: 280px;
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
   gap: 6px;
+  /* Too many notices scroll rather than getting cut off at the top. */
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #cbbfdd transparent;
   font: 13px/1.45 system-ui, "Microsoft YaHei UI", sans-serif;
   color: #2d2438;
 }
@@ -1146,4 +1149,147 @@ body,
 @keyframes bar-in {
   from { opacity: 0; transform: translateY(4px) scale(0.96); }
   to { opacity: 1; transform: none; }
+}
+
+/* Adventures: setting off, the signpost while away, and coming home. */
+.anim-depart .body-group {
+  animation: depart 1.8s ease-in forwards;
+}
+.anim-depart .shadow {
+  animation: fade-away 1.8s ease-in forwards;
+}
+@keyframes depart {
+  0% { transform: none; opacity: 1; }
+  20% { transform: translateY(-14px) scale(0.96, 1.05); opacity: 1; }
+  40% { transform: translateY(0) scale(1.06, 0.94); opacity: 1; }
+  100% { transform: translateX(-80px); opacity: 0; }
+}
+@keyframes fade-away {
+  to { opacity: 0; }
+}
+.anim-return .body-group {
+  animation: arrive 0.7s ease-out, hop 0.6s ease-out 0.7s 2;
+}
+@keyframes arrive {
+  from { transform: translateX(-80px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.sparkles text {
+  font: 11px system-ui, sans-serif;
+  fill: #f5c542;
+  stroke: #3b2f4a;
+  stroke-width: 0.6;
+  animation: twinkle 0.9s ease-in-out infinite;
+}
+.sparkles text:nth-child(2) {
+  animation-delay: 0.3s;
+}
+.sparkles text:nth-child(3) {
+  animation-delay: 0.6s;
+}
+
+.anim-away .post {
+  fill: #b98a5e;
+  stroke: #3b2f4a;
+  stroke-width: 2.5;
+}
+.anim-away .board path {
+  fill: #e8c89a;
+  stroke: #3b2f4a;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+.anim-away .board text {
+  font: bold 12px system-ui, sans-serif;
+  fill: #3b2f4a;
+  text-anchor: middle;
+}
+.anim-away .sign-sprout {
+  transform-origin: 28px 26px;
+}
+.anim-away .footprints ellipse {
+  fill: #9d89c0;
+  opacity: 0.55;
+}
+
+/* Packing a sprig or petal from the garden for the next trip. */
+.stash {
+  transform-box: view-box;
+  transform-origin: 60px 40px;
+  animation: stash 1.6s ease-in forwards;
+}
+@keyframes stash {
+  0% { transform: translateY(10px) scale(0.6); opacity: 0; }
+  25% { transform: translateY(0) scale(1.1); opacity: 1; }
+  55% { transform: translateY(-4px) scale(1); opacity: 1; }
+  100% { transform: translate(30px, 40px) scale(0.2); opacity: 0; }
+}
+.anim-stash .body-group {
+  animation: hop 0.6s ease-out 0.9s;
+}
+
+/* Stack from the bottom while everything fits. */
+.panel > :first-child {
+  margin-top: auto;
+}
+
+/* The explorer's badge, for finding every treasure. */
+.badge .ribbon {
+  fill: #e8645a;
+  stroke: #3b2f4a;
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+.badge .medal {
+  fill: #f5c542;
+  stroke: #3b2f4a;
+  stroke-width: 1.4;
+}
+.badge .medal-star {
+  fill: #fff6d0;
+}
+
+/* Cooking: a little pot, steam, and a stirring spoon. */
+.cooking .pot {
+  fill: #6b5a86;
+  stroke: #3b2f4a;
+  stroke-width: 2.2;
+}
+.cooking .pot-rim {
+  fill: #8a77a8;
+  stroke: #3b2f4a;
+  stroke-width: 2;
+}
+.cooking .soup {
+  fill: #f2b26b;
+}
+.cooking .steam path {
+  fill: none;
+  stroke: #cfc6dc;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  animation: steam 1.6s ease-out infinite;
+}
+.cooking .steam path:nth-child(2) {
+  animation-delay: 0.5s;
+}
+.cooking .steam path:nth-child(3) {
+  animation-delay: 1s;
+}
+@keyframes steam {
+  0% { opacity: 0; transform: translateY(4px); }
+  40% { opacity: 0.9; }
+  100% { opacity: 0; transform: translateY(-8px); }
+}
+.cooking .stir {
+  transform-box: view-box;
+  transform-origin: 42px 81px;
+  animation: stir 0.8s ease-in-out infinite;
+}
+@keyframes stir {
+  0%, 100% { transform: rotate(-12deg); }
+  50% { transform: rotate(12deg); }
+}
+.anim-cook .arm-l {
+  animation: arm-wave 0.8s ease-in-out infinite;
 }

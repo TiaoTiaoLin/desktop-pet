@@ -1,4 +1,5 @@
 mod actions;
+mod adventure;
 mod brain;
 mod db;
 mod focus;
@@ -214,6 +215,58 @@ fn open_memories(app: AppHandle) {
     show_memories_window(&app);
 }
 
+// ---- adventures ----
+
+#[tauri::command]
+fn open_journal(app: AppHandle) {
+    show_journal_window(&app);
+}
+
+#[tauri::command]
+fn adventure_view(adventure: State<adventure::Adventure>) -> adventure::View {
+    adventure.view()
+}
+
+/// Sends Mochi on a short walk (not during a focus session: it's already out).
+#[tauri::command]
+fn adventure_explore(app: AppHandle) -> Result<(), String> {
+    let adventure = app.state::<adventure::Adventure>();
+    if adventure.trip().is_some() {
+        return Err("Mochi is already out exploring".into());
+    }
+    adventure.start(&app, adventure::TripKind::Explore, adventure::EXPLORE_MINUTES);
+    Ok(())
+}
+
+/// Calls Mochi home early from a walk; it keeps what it found so far.
+#[tauri::command]
+fn adventure_recall(app: AppHandle) {
+    app.state::<adventure::Adventure>().finish(&app, adventure::TripKind::Explore);
+}
+
+/// Mochi cooks a recipe from the pantry and extra treasures.
+#[tauri::command]
+fn adventure_cook(app: AppHandle, recipe: adventure::Recipe) -> Result<(), String> {
+    app.state::<adventure::Adventure>().cook(&app, recipe)
+}
+
+/// Polishes gear with spare treasures.
+#[tauri::command]
+fn adventure_polish(app: AppHandle, id: String) -> Result<(), String> {
+    app.state::<adventure::Adventure>().polish(&app, &id)
+}
+
+/// Makes a wish at the wishing well for the next trip, or takes it back with None.
+#[tauri::command]
+fn adventure_wish(app: AppHandle, wish: Option<adventure::Wish>) -> Result<(), String> {
+    app.state::<adventure::Adventure>().wish(&app, wish)
+}
+
+#[tauri::command]
+fn adventure_equip(app: AppHandle, slot: adventure::Slot, id: Option<String>) -> Result<(), String> {
+    app.state::<adventure::Adventure>().equip(&app, slot, id)
+}
+
 // ---- settings ----
 
 #[tauri::command]
@@ -331,6 +384,7 @@ fn notice_action(app: AppHandle, action: String) -> Result<(), String> {
         }
         ["focus", "start", minutes] => app.state::<Focus>().start(&app, minutes.parse().unwrap_or(25)),
         ["focus", "stop"] => app.state::<Focus>().stop(&app),
+        ["journal", "open"] => show_journal_window(&app),
         ["nudge", "ok"] => app.state::<Focus>().nudge_answer(true),
         ["nudge", "later"] => app.state::<Focus>().nudge_answer(false),
         _ => {}
@@ -385,6 +439,10 @@ fn save_mood(app: &AppHandle, mood: &mood::SharedMood) {
 
 fn show_memories_window(app: &AppHandle) {
     show_window(app, "memories", "What Mochi remembers", (440.0, 560.0));
+}
+
+fn show_journal_window(app: &AppHandle) {
+    show_window(app, "journal", "Mochi's adventure journal", (440.0, 580.0));
 }
 
 fn show_settings_window(app: &AppHandle) {
@@ -477,6 +535,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let focus = item("focus", "Focus 25 min")?;
     let focus_stop = item("focus_stop", "Stop focus timer")?;
     let memories = item("memories", "What Mochi remembers…")?;
+    let journal = item("journal", "Adventure journal…")?;
     let settings = item("settings", "Settings…")?;
     let setup = item("setup", "Download AI files…")?;
     let reset = item("reset", "Reset position")?;
@@ -488,7 +547,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let sep3 = PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(
         app,
-        &[&talk, &memories, &settings, &setup, &sep1, &focus, &focus_stop, &sep2, &reset, &forget, &clear_garden, &sep3, &quit],
+        &[&talk, &journal, &memories, &settings, &setup, &sep1, &focus, &focus_stop, &sep2, &reset, &forget, &clear_garden, &sep3, &quit],
     )?;
 
     let mut tray = TrayIconBuilder::with_id("pet-tray")
@@ -499,6 +558,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                 let _ = app.emit("open-chat", ());
             }
             "memories" => show_memories_window(app),
+            "journal" => show_journal_window(app),
             "settings" => show_settings_window(app),
             "setup" => show_setup_window(app),
             "focus" => app.state::<Focus>().start(app, 25),
@@ -535,6 +595,7 @@ pub fn run() {
             app.manage(hits.clone());
             let saved = db.get_state("mood");
             let mood = Arc::new(Mutex::new(mood::Mood::restore(saved.as_deref())));
+            app.manage(adventure::Adventure::load(db.clone(), mood.clone()));
             app.manage(Brain::new(app.handle(), mood.clone(), db.clone()));
 
             // The toy's own little window (hidden until a toy comes out).
@@ -572,6 +633,7 @@ pub fn run() {
             focus::spawn(app.handle().clone(), mood.clone());
             spawn_reminder_clock(app.handle().clone());
             greeting::spawn(app.handle().clone());
+            adventure::spawn(app.handle().clone());
             weather::spawn(app.handle().clone());
             media::spawn(app.handle().clone());
 
@@ -614,6 +676,14 @@ pub fn run() {
             reminder_cancel,
             forget_everything,
             open_memories,
+            open_journal,
+            adventure_view,
+            adventure_explore,
+            adventure_recall,
+            adventure_equip,
+            adventure_polish,
+            adventure_cook,
+            adventure_wish,
             settings_get,
             settings_set,
             open_settings,

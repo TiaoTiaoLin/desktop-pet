@@ -1,0 +1,56 @@
+/* What Mochi holds from the garden (HeldItem.tsx). Prefixed so it never
+   clashes with Mochi's own sprout classes. */
+.gi-seed {
+  stroke: #3b2f4a;
+  stroke-width: 1.6;
+}
+.gi-stripe {
+  stroke: #d9d4c7;
+  stroke-width: 0.9;
+  fill: none;
+}
+.gi-glint {
+  fill: #fff;
+}
+.gi-blueberry {
+  fill: #5b6fd6;
+  stroke: #3b2f4a;
+  stroke-width: 1.5;
+}
+.gi-crown {
+  fill: none;
+  stroke: #2e3a7a;
+  stroke-width: 1;
+  stroke-linecap: round;
+}
+.gi-stem {
+  fill: none;
+  stroke: #3b2f4a;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.gi-mint {
+  fill: #a8e6a0;
+  stroke: #3b2f4a;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+.gi-glow {
+  fill: #fffbe6;
+  opacity: 0.5;
+}
+.gi-petal {
+  fill: #fdfcff;
+  stroke: #3b2f4a;
+  stroke-width: 1.4;
+}
+.gi-pumpkin {
+  fill: #f39a3d;
+  stroke: #3b2f4a;
+  stroke-width: 1.8;
+}
+.gi-ridge {
+  fill: none;
+  stroke: #c86b1f;
+  stroke-width: 1.2;
+}

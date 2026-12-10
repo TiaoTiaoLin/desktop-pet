@@ -1,6 +1,6 @@
 # Mochi, an offline desktop pet
 
-Mochi is a sleepy lavender creature that lives on your Windows desktop. It walks along the taskbar, climbs onto your windows, chats with you, listens and talks back, keeps your reminders and grows a little strawberry garden. Its AI runs entirely on your own computer: no account, no cloud, no data sent anywhere. The only exception is an optional weather forecast, which is off unless you turn it on.
+Mochi is a sleepy lavender creature that lives on your Windows desktop. It walks along the taskbar, climbs onto your windows, chats with you, listens and talks back, keeps your reminders, goes on little adventures while you focus, and tends a garden. Its AI runs entirely on your own computer: no account, no cloud, no data sent anywhere. The only exception is an optional weather forecast, which is off unless you turn it on.
 
 Built with [Tauri 2](https://tauri.app/) (Rust) and React + TypeScript. Chat runs on a local [llama.cpp](https://github.com/ggml-org/llama.cpp) server, and speech on [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx).
 
@@ -25,8 +25,37 @@ Built with [Tauri 2](https://tauri.app/) (Rust) and React + TypeScript. Chat run
 **Plays**
 - Dances while music plays (Spotify, browsers and other players that use Windows' media controls), and shows the song with ⏮ ⏯ ⏭ buttons.
 - ⚽ A ball to chase and kick. You can throw it too.
-- 🍓 Strawberries: Mochi eats some and plants others along the bottom of the screen. They grow into bushes that bear more strawberries (about 15 minutes to the first one).
 - Optional weather: Mochi dresses for it (rain hat, scarf, sunglasses) and has little weather moments, like splashing in puddles or building a snowman.
+
+**Goes on adventures**
+
+A light, cozy idle game. Power only makes finds better, trips never fail, and nothing is lost while you're away.
+
+- **Trips:** start a focus session and Mochi sets off exploring, leaving a signpost with your timer where it stood. It comes home when the session ends, or early if you stop it. You can also send it on a 10-minute walk from the journal (🗺).
+- **Finds:** one per 5 minutes away. They can be treasures for the collection, gear, seeds, or wild strawberries. The local AI writes a short story of each trip, and Mochi remembers its adventures in chat.
+- **Gear:** a weapon (twig sword, wooden spoon, bubble wand and more), which Mochi shows off when it sets out and comes home, and a charm. Gear gets stronger, up to +3, when found again or polished 🧽.
+- **Power:** equipped gear, plus a bit for a happy Mochi. It makes rare finds and gear more likely.
+- **Collection:**
+  - All six common treasures earn the Explorer's satchel.
+  - Each rare treasure opens a new place, like the crystal caves or the moonlit pond, and each place leans toward certain finds.
+  - Every treasure together earns a badge Mochi wears.
+- **Spending extras:** Mochi keeps the first of each treasure for its collection. Extra copies can polish gear, buy a wish at the wishing well 🌠 (luck, or a chosen place for the next trip), or go into cooking.
+
+**Tends a garden**
+
+Plants grow along the bottom of the screen in real time, even while Mochi is closed.
+
+| Plant | Where it comes from | What it gives |
+|---|---|---|
+| 🍓 Strawberry | 🍓 in the hover bar, and it spreads on its own | Energy |
+| 🫐 Blueberry | Adventures | Happiness |
+| 🌿 Mint | Adventures | A sprig for the next trip: +1 find |
+| 🌻 Sunflower | Adventures | In bloom: +1 power on the next trip, then it withers |
+| 🌙 Moonflower | Rare, from adventures | Opens after dark. A petal for the next trip: rarer finds |
+| 🎃 Pumpkin | Rare, from adventures | Ripens in about an hour. Used for cooking, or eaten as a feast |
+
+- **Planting:** seeds wait in a pouch until there's room. If the garden is full, Mochi pulls up its oldest strawberry plant to make room.
+- **Cooking:** Mochi keeps some harvests in a pantry. It cooks them with extra treasures into treats, like acorn cake (+2 finds next trip) or forest soup (full energy).
 
 ## Privacy and permissions
 
@@ -91,8 +120,14 @@ It lands in `src-tauri/target/release/bundle/nsis/`. The installed app downloads
 
 ## Using Mochi
 
-- **Hover bar:** rest the cursor on Mochi for a moment, or right-click it to pin the bar open. Main row: 💬 chat, 🎤 talk, 👁 ask about the screen, 🍅 focus timer, 🧠 what Mochi remembers, and ⋯ for more: ⚽ ball, 🍓 strawberry, ↺ reset position, 🧹 forget the conversation, ⚙ settings, ⏻ quit.
+- **Hover bar:** rest the cursor on Mochi for a moment, or right-click it to pin the bar open. Main row: 💬 chat, 🎤 talk, 👁 ask about the screen, 🍅 focus timer (Mochi goes exploring), 🧠 what Mochi remembers, 🗺 the adventure journal, and ⋯ for more: ⚽ ball, 🍓 strawberry, ↺ reset position, 🧹 forget the conversation, ⚙ settings, ⏻ quit.
 - **Tray icon:** the same main actions, plus "Clear Mochi's garden".
+- **Adventure journal (🗺):** the current trip and the wishing well, plus five tabs:
+  - **Stories:** every trip, with what Mochi found.
+  - **Finds:** the collection, its rewards and places.
+  - **Gear:** equipping and polishing.
+  - **Garden:** what's growing, the seed pouch and a seed guide.
+  - **Kitchen:** the pantry and recipes.
 - **Settings:**
   - Language (Auto, 中文 or English). Picking one makes speech recognition more reliable with accents, and Mochi replies in it.
   - Voice, cuteness (pitch) and speed.
@@ -105,7 +140,7 @@ It lands in `src-tauri/target/release/bundle/nsis/`. The installed app downloads
 - **Personality:** Mochi's built-in persona is [src-tauri/persona.md](src-tauri/persona.md). To change it without rebuilding, put your own `persona.md` in `%APPDATA%\com.desktoppet.app\`.
 - **Art:** Mochi is drawn as SVG in [src/Pet.tsx](src/Pet.tsx), with its animations in [src/App.css](src/App.css).
 
-Mochi keeps its data in `%APPDATA%\com.desktoppet.app\mochi.db`: conversation history, remembered facts, reminders, mood, settings, the last weather forecast and the garden.
+Mochi keeps its data in `%APPDATA%\com.desktoppet.app\mochi.db`: conversation history, remembered facts, reminders, mood, settings, the last weather forecast, the garden and Mochi's adventures (journal, gear, collection and pantry).
 
 ## Project layout
 
@@ -117,9 +152,10 @@ Mochi keeps its data in `%APPDATA%\com.desktoppet.app\mochi.db`: conversation hi
 | `src-tauri/src/screen.rs` | Screen capture and Windows OCR for 👁 |
 | `src-tauri/src/platforms.rs` | Finding the window tops Mochi can stand on |
 | `src-tauri/src/focus.rs`, `greeting.rs`, `notice.rs` | Focus timer, break nudges, morning greeting and notices |
-| `src-tauri/src/weather.rs`, `media.rs`, `toy.rs`, `garden.rs` | Weather, music, toys and the strawberry garden |
+| `src-tauri/src/weather.rs`, `media.rs`, `toy.rs` | Weather, music and toys |
+| `src-tauri/src/adventure.rs`, `garden.rs` | Adventures, gear, collection, wishes and cooking; the garden and its plants |
 | `src-tauri/src/db.rs`, `settings.rs`, `mood.rs` | Storage, settings and mood |
-| `src/` | The React views: the pet, chat, hover bar, toy, garden, memories and settings windows |
+| `src/` | The React views: the pet, chat, hover bar, toy, garden, journal, memories and settings windows |
 | `src-tauri/src/setup.rs` | The installed app's AI file downloader |
 | `scripts/fetch-ai.ps1` | Downloads the AI runtime and models for dev mode |
 
