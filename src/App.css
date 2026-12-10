@@ -466,3 +466,53 @@ body,
 .focus-timer.break {
   background: #e7f7e4;
 }
+
+/* ---------- Hover bar ---------- */
+/* Sits just above Mochi's head. The zone's bottom padding bridges the gap to
+   the pet, so moving the cursor up to the icons never counts as leaving. */
+.bar-zone {
+  position: absolute;
+  left: 50%;
+  bottom: 92px;
+  transform: translateX(-50%);
+  padding: 4px 4px 10px;
+}
+.bar {
+  display: flex;
+  gap: 2px;
+  padding: 3px 5px;
+  background: rgba(255, 253, 251, 0.96);
+  border: 2px solid #3b2f4a;
+  border-radius: 999px;
+  box-shadow: 0 3px 0 rgba(59, 47, 74, 0.25);
+  animation: bar-in 0.16s ease-out;
+}
+.bar-btn {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  font: 14px/26px "Segoe UI Emoji", system-ui, sans-serif;
+  color: #3b2f4a;
+  cursor: pointer;
+  transition: background 0.12s, transform 0.12s;
+}
+.bar-btn:hover {
+  background: #efe7f7;
+  transform: translateY(-1px);
+}
+.bar-btn:active {
+  transform: translateY(1px);
+}
+.bar-btn.more {
+  font-weight: 700;
+}
+.bar-btn.danger:hover {
+  background: #fde0e0;
+}
+@keyframes bar-in {
+  from { opacity: 0; transform: translateY(4px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}

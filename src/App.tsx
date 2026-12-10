@@ -5,19 +5,30 @@ import Pet, { type Anim } from "./Pet";
 import ChatPanel from "./ChatPanel";
 import NoticeCard, { type Notice } from "./NoticeCard";
 import FocusTimer, { type FocusSession } from "./FocusTimer";
+import HoverBar, { type BarAction } from "./HoverBar";
 import "./App.css";
 
 type PetState = { anim: Anim; facing: number };
+
+/** Rest the cursor this long on Mochi to show the bar; it hides this long after you leave. */
+const BAR_SHOW_MS = 400;
+const BAR_HIDE_MS = 600;
 
 export default function App() {
   const [state, setState] = useState<PetState>({ anim: "fall", facing: -1 });
   const [chatOpen, setChatOpen] = useState(false);
   const [notices, setNotices] = useState<Notice[]>([]);
   const [focus, setFocus] = useState<FocusSession | null>(null);
+  const [lookFirst, setLookFirst] = useState(false);
+  const [hover, setHover] = useState(false);
+  const [barOpen, setBarOpen] = useState(false);
+  const [pinned, setPinned] = useState(false);
   const hitRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
 
-  const openChat = useCallback(() => {
+  const openChat = useCallback((look = false) => {
+    setLookFirst(look);
     setChatOpen(true);
     invoke("warm_up");
   }, []);
@@ -26,7 +37,8 @@ export default function App() {
   useEffect(() => {
     const offs = [
       listen<PetState>("pet-state", (e) => setState(e.payload)),
-      listen("open-chat", openChat),
+      listen("open-chat", () => openChat()),
+      listen<boolean>("pet-hover", (e) => setHover(e.payload)),
       // A newer notice with the same id (e.g. the focus timer) replaces the old one.
       listen<Notice>("notice", (e) => setNotices((n) => [...n.filter((x) => x.id !== e.payload.id), e.payload])),
       listen<FocusSession | null>("focus-state", (e) => setFocus(e.payload)),
@@ -43,9 +55,48 @@ export default function App() {
     invoke("set_panel", { open: expanded, focus: chatOpen });
   }, [expanded, chatOpen]);
 
-  // Tell Rust where the pet and panel are, so clicks anywhere else pass through.
+  // The hover bar: show it once the cursor has rested on Mochi for a moment,
+  // hide it a little after the cursor leaves, unless it was pinned open with
+  // a right-click.
   useEffect(() => {
-    const elements = [hitRef.current, panelRef.current].filter((el): el is HTMLDivElement => !!el);
+    const t = setTimeout(() => setBarOpen(hover), hover ? BAR_SHOW_MS : BAR_HIDE_MS);
+    return () => clearTimeout(t);
+  }, [hover]);
+  const barWanted = (barOpen || pinned) && !expanded;
+  useEffect(() => {
+    invoke("set_bar", { show: barWanted });
+  }, [barWanted]);
+  // Out of the way while Mochi is being dragged or is flying.
+  const barShown = barWanted && state.anim !== "drag" && state.anim !== "fall";
+
+  function closeBar() {
+    setBarOpen(false);
+    setPinned(false);
+  }
+
+  function barAction(action: BarAction) {
+    closeBar();
+    switch (action) {
+      case "chat":
+        return openChat();
+      case "look":
+        return openChat(true);
+      case "focus":
+        return invoke("focus_start", { minutes: 25 });
+      case "focus-stop":
+        return invoke("focus_stop");
+      case "memories":
+        return invoke("open_memories");
+      default:
+        return invoke("pet_command", { name: action });
+    }
+  }
+
+  // Tell Rust where the pet, bar and panel are, so clicks anywhere else pass through.
+  useEffect(() => {
+    const elements = [hitRef.current, barRef.current, panelRef.current].filter(
+      (el): el is HTMLDivElement => !!el,
+    );
     const report = () => {
       const regions = elements.map((el) => {
         const r = el.getBoundingClientRect();
@@ -61,7 +112,7 @@ export default function App() {
       observer.disconnect();
       window.removeEventListener("resize", report);
     };
-  }, [expanded]);
+  }, [expanded, barShown]);
 
   function answerNotice(notice: Notice, action: string) {
     setNotices((n) => n.filter((x) => x.id !== notice.id));
@@ -76,16 +127,19 @@ export default function App() {
           {notices.map((n) => (
             <NoticeCard key={n.id} notice={n} onAction={(a) => answerNotice(n, a)} />
           ))}
-          {chatOpen && <ChatPanel onClose={() => setChatOpen(false)} />}
+          {chatOpen && <ChatPanel lookFirst={lookFirst} onClose={() => setChatOpen(false)} />}
         </div>
+      )}
+      {barShown && (
+        <HoverBar ref={barRef} asleep={state.anim === "sleep"} focusing={focus !== null} onAction={barAction} />
       )}
       <div
         ref={hitRef}
         className="hitbox"
-        title="Double-click to talk"
         onPointerDown={(e) => e.button === 0 && invoke("pointer_down")}
         onPointerUp={(e) => e.button === 0 && invoke("pointer_up")}
-        onDoubleClick={openChat}
+        onDoubleClick={() => openChat()}
+        onContextMenu={() => (pinned ? closeBar() : setPinned(true))}
       >
         <Pet anim={state.anim} facing={state.facing} />
         {focus && <FocusTimer session={focus} />}

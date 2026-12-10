@@ -23,8 +23,10 @@ const WALK_SPEED: f64 = 32.0; // logical px/s: a slow, heavy waddle
 const MAX_THROW: f64 = 3500.0; // logical px/s
 const BOUNCE_MIN: f64 = 900.0; // landing speed above which the pet bounces
 const DRAG_THRESHOLD: f64 = 5.0; // logical px of movement before a press counts as a drag
-/// Window sizes (logical px): just the pet, or the pet with a chat/notice panel above it.
-const PET_SIZE: (f64, f64) = (160.0, 160.0);
+/// Window sizes (logical px): the pet (with room above it for the hover bar,
+/// so showing the bar never resizes the window, which flickers), or the pet
+/// with a chat/notice panel above it.
+const PET_SIZE: (f64, f64) = (200.0, 160.0);
 const CHAT_SIZE: (f64, f64) = (300.0, 400.0);
 
 /// A window-relative rectangle in logical pixels where the pet can be clicked.
@@ -47,6 +49,8 @@ pub enum Cmd {
     /// The panel above the pet (chat or notices) opened or closed. `focus`
     /// takes keyboard focus, which only the chat should do.
     Expand { open: bool, focus: bool },
+    /// The hover bar of icons above the pet showed or hid: the pet holds still.
+    Bar(bool),
     /// Stay quiet and put (during a focus session).
     Calm(bool),
     /// Someone is talking to the pet: wake up.
@@ -110,6 +114,7 @@ struct Pet {
     regions: Arc<Mutex<Vec<Rect>>>,
     mood: SharedMood,
     expanded: bool,
+    bar: bool,
     calm: bool,
     own_hwnd: isize,
     x: f64,
@@ -124,6 +129,7 @@ struct Pet {
     mode: Mode,
     ticks: u64,
     ignoring: Option<bool>,
+    hovering: Option<bool>,
     last_pos: Option<(i32, i32)>,
     last_sent: Option<PetState>,
 }
@@ -145,6 +151,7 @@ pub fn spawn(app: &AppHandle, mood: SharedMood) -> tauri::Result<PetHandle> {
         regions: regions.clone(),
         mood,
         expanded: false,
+        bar: false,
         calm: false,
         own_hwnd,
         x: 0.0,
@@ -159,6 +166,7 @@ pub fn spawn(app: &AppHandle, mood: SharedMood) -> tauri::Result<PetHandle> {
         mode: Mode::Airborne,
         ticks: 0,
         ignoring: None,
+        hovering: None,
         last_pos: None,
         last_sent: None,
     };
@@ -268,8 +276,12 @@ impl Pet {
                 }
             }
             Cmd::Reset => self.place_at_start(),
-            Cmd::Resync => self.last_sent = None,
+            Cmd::Resync => {
+                self.last_sent = None;
+                self.hovering = None;
+            }
             Cmd::Expand { open, focus } => self.set_expanded(open, focus),
+            Cmd::Bar(show) => self.bar = show,
             Cmd::Calm(calm) => {
                 self.calm = calm;
                 if calm {
@@ -306,7 +318,17 @@ impl Pet {
             return;
         }
         self.expanded = open;
-        let (lw, lh) = if open { CHAT_SIZE } else { PET_SIZE };
+        self.resize();
+        if open {
+            if let Mode::Grounded { anim: Anim::Walk | Anim::Sleep, .. } = self.mode {
+                self.mode = Mode::Grounded { anim: Anim::Idle, until: Instant::now() + Duration::from_secs(4) };
+            }
+        }
+    }
+
+    /// Sizes the window for what is showing, keeping the pet's feet in place.
+    fn resize(&mut self) {
+        let (lw, lh) = if self.expanded { CHAT_SIZE } else { PET_SIZE };
         let (nw, nh) = (lw * self.scale, lh * self.scale);
         self.x += (self.w - nw) / 2.0;
         self.y += self.h - nh;
@@ -316,11 +338,6 @@ impl Pet {
         self.y = self.y.max(self.area.top);
         let _ = self.win.set_size(LogicalSize::new(lw, lh));
         self.apply_position();
-        if open {
-            if let Mode::Grounded { anim: Anim::Walk | Anim::Sleep, .. } = self.mode {
-                self.mode = Mode::Grounded { anim: Anim::Idle, until: Instant::now() + Duration::from_secs(4) };
-            }
-        }
     }
 
     fn tick(&mut self, dt: f64) {
@@ -443,7 +460,7 @@ impl Pet {
         }
         self.y = ground;
 
-        if anim == Anim::Walk && (self.expanded || self.calm) {
+        if anim == Anim::Walk && (self.expanded || self.bar || self.calm) {
             return Mode::Grounded { anim: Anim::Idle, until };
         }
         if anim == Anim::Walk {
@@ -469,7 +486,7 @@ impl Pet {
         let energy = self.mood.lock().map(|m| m.energy).unwrap_or(70.0) / 100.0;
         // Tired pets nap more and walk less; while chatting the pet stays put,
         // and during a focus session it keeps quietly still or dozes.
-        let mut weights = if self.expanded {
+        let mut weights = if self.expanded || self.bar {
             [(Anim::Idle, 60.0), (Anim::Sit, 40.0), (Anim::Walk, 0.0), (Anim::Sleep, 0.0)]
         } else if self.calm {
             [(Anim::Idle, 40.0), (Anim::Sit, 35.0), (Anim::Walk, 0.0), (Anim::Sleep, 25.0)]
@@ -510,18 +527,23 @@ impl Pet {
         Mode::Grounded { anim: Anim::Happy, until: Instant::now() + Duration::from_millis(1000) }
     }
 
-    /// Lets clicks pass through the window except over the pet itself.
+    /// Lets clicks pass through the window except over the pet itself, and
+    /// tells the webview when the cursor rests on the pet (for the hover bar).
+    /// The webview can't tell this itself: a click-through window gets no
+    /// mouse-leave when the cursor slips off it.
     fn update_click_through(&mut self, cursor: Option<(f64, f64)>) {
-        let over_pet = matches!(self.mode, Mode::Dragging(_))
-            || cursor.is_some_and(|(cx, cy)| {
-                let lx = (cx - self.x) / self.scale;
-                let ly = (cy - self.y) / self.scale;
-                self.regions
-                    .lock()
-                    .map(|r| r.iter().any(|r| lx >= r.x && lx <= r.x + r.w && ly >= r.y && ly <= r.y + r.h))
-                    .unwrap_or(false)
-            });
-        let ignore = !over_pet;
+        let hovering = cursor.is_some_and(|(cx, cy)| {
+            let lx = (cx - self.x) / self.scale;
+            let ly = (cy - self.y) / self.scale;
+            self.regions
+                .lock()
+                .map(|r| r.iter().any(|r| lx >= r.x && lx <= r.x + r.w && ly >= r.y && ly <= r.y + r.h))
+                .unwrap_or(false)
+        });
+        if self.hovering != Some(hovering) && self.app.emit("pet-hover", hovering).is_ok() {
+            self.hovering = Some(hovering);
+        }
+        let ignore = !(hovering || matches!(self.mode, Mode::Dragging(_)));
         if self.ignoring != Some(ignore) && self.win.set_ignore_cursor_events(ignore).is_ok() {
             self.ignoring = Some(ignore);
         }

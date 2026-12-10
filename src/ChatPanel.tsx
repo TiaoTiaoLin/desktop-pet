@@ -14,7 +14,7 @@ type ChatEvent =
 type Scope = "window" | "screen";
 type LookInfo = { title: string; thumbnail: string; text_chars: number };
 
-export default function ChatPanel({ onClose }: { onClose: () => void }) {
+export default function ChatPanel({ lookFirst = false, onClose }: { lookFirst?: boolean; onClose: () => void }) {
   const [input, setInput] = useState("");
   const [asked, setAsked] = useState("");
   const [askedLook, setAskedLook] = useState<string | null>(null);
@@ -33,6 +33,8 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
     invoke<BrainStatus>("brain_status").then(setStatus);
     const unlisten = listen<BrainStatus>("brain-status", (e) => setStatus(e.payload));
     inputRef.current?.focus();
+    // Opened from the bar's 👁: look at the window you were using right away.
+    if (lookFirst) takeLook("window");
     return () => {
       unlisten.then((off) => off());
       invoke("discard_look");

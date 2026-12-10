@@ -55,6 +55,31 @@ fn set_panel(pet: State<PetHandle>, open: bool, focus: bool) {
     let _ = pet.tx.send(Cmd::Expand { open, focus });
 }
 
+/// Shows or hides the hover bar of icons above the pet.
+#[tauri::command]
+fn set_bar(pet: State<PetHandle>, show: bool) {
+    let _ = pet.tx.send(Cmd::Bar(show));
+}
+
+/// The hover bar's buttons that the tray menu also has.
+#[tauri::command]
+fn pet_command(app: AppHandle, name: String) -> Result<(), String> {
+    match name.as_str() {
+        "sleep" => send(&app, Cmd::Sleep),
+        "wake" => send(&app, Cmd::Wake),
+        "reset" => send(&app, Cmd::Reset),
+        "forget" => forget_conversation(&app),
+        "quit" => app.exit(0),
+        _ => return Err(format!("unknown pet command: {name}")),
+    }
+    Ok(())
+}
+
+fn forget_conversation(app: &AppHandle) {
+    app.state::<Brain>().forget_conversation();
+    let _ = app.emit("memories-changed", ());
+}
+
 // ---- chat ----
 
 /// Starts loading the model, so it is ready by the time you finish typing.
@@ -278,10 +303,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             "sleep" => send(app, Cmd::Sleep),
             "wake" => send(app, Cmd::Wake),
             "reset" => send(app, Cmd::Reset),
-            "forget" => {
-                app.state::<Brain>().forget_conversation();
-                let _ = app.emit("memories-changed", ());
-            }
+            "forget" => forget_conversation(app),
             "quit" => app.exit(0),
             _ => {}
         });
@@ -328,6 +350,8 @@ pub fn run() {
             pet_ready,
             set_hit_regions,
             set_panel,
+            set_bar,
+            pet_command,
             warm_up,
             chat_send,
             brain_status,
