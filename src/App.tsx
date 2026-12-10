@@ -75,8 +75,8 @@ export default function App() {
   useEffect(() => {
     invoke("set_bar", { show: barWanted });
   }, [barWanted]);
-  // Out of the way while Mochi is being dragged, flying or petted.
-  const barShown = barWanted && !["drag", "fall", "loved"].includes(state.anim);
+  // Out of the way while Mochi is being dragged, flying, jumping or petted.
+  const barShown = barWanted && !["drag", "fall", "jump", "loved"].includes(state.anim);
 
   function closeBar() {
     setBarOpen(false);

@@ -337,6 +337,42 @@ body,
   animation-delay: 1s;
 }
 
+.anim-climb .body-group {
+  animation: climb-bob 0.8s ease-in-out infinite;
+}
+.anim-climb .arm-l {
+  animation: climb-arm 0.8s ease-in-out infinite;
+}
+.anim-climb .arm-r {
+  animation: climb-arm 0.8s ease-in-out infinite reverse;
+}
+.anim-hang .arm {
+  transform: rotate(165deg);
+}
+.anim-hang .body-group {
+  transform-origin: 60px 30px;
+  animation: swing 2.4s ease-in-out infinite;
+}
+.anim-jump .body-group {
+  transform: scale(0.94, 1.08);
+}
+.anim-jump .arm {
+  transform: rotate(150deg);
+}
+.anim-climb .shadow,
+.anim-hang .shadow,
+.anim-jump .shadow {
+  opacity: 0;
+}
+
+@keyframes climb-bob {
+  0%, 100% { transform: translateY(0) rotate(-2deg); }
+  50% { transform: translateY(-3px) rotate(2deg); }
+}
+@keyframes climb-arm {
+  0%, 100% { transform: rotate(120deg); }
+  50% { transform: rotate(170deg); }
+}
 @keyframes droop {
   0%, 100% { transform: rotate(20deg); }
   50% { transform: rotate(26deg); }

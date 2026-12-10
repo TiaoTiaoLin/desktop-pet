@@ -12,7 +12,10 @@ export type Anim =
   | "look_around"
   | "wave"
   | "dizzy"
-  | "loved";
+  | "loved"
+  | "climb"
+  | "hang"
+  | "jump";
 
 /** How Mochi feels, from its mood: shown in its face and sprout. */
 export type Feel = "happy" | "content" | "lonely";
@@ -127,6 +130,7 @@ function Eyes({ anim }: { anim: Anim }) {
     case "happy":
     case "wave":
     case "loved":
+    case "jump":
       return (
         <g className="line">
           <path d="M35 48 Q 41 41 47 48" />
@@ -185,6 +189,7 @@ function Mouth({ anim, feel }: { anim: Anim; feel: Feel }) {
     case "happy":
     case "wave":
     case "loved":
+    case "jump":
       // Open, beaming smile.
       return <path className="mouth-open" d="M49 55 Q 55 55 61 55 Q 60 62 55 62 Q 50 62 49 55 Z" />;
   }

@@ -1,0 +1,65 @@
+//! The daily hello: the first time you use the computer each day, Mochi waves
+//! and greets you, mentions today's reminders, and may ask about something
+//! from the last few days.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use chrono::{DateTime, Local};
+use tauri::{AppHandle, Manager};
+
+use crate::brain::Brain;
+use crate::db::Db;
+use crate::focus::Focus;
+use crate::input;
+use crate::notice::{self, Notice};
+use crate::pet::{Anim, Cmd, PetHandle};
+
+/// A "day" runs from 5 am to 5 am, so a late night still counts as yesterday.
+const DAY_STARTS_HOUR: i64 = 5;
+const STATE_KEY: &str = "greeted_on";
+
+/// Which day `now` belongs to, as YYYY-MM-DD.
+pub fn day_key(now: DateTime<Local>) -> String {
+    (now - chrono::Duration::hours(DAY_STARTS_HOUR)).format("%Y-%m-%d").to_string()
+}
+
+/// Watches for the first activity of the day, for the life of the app.
+pub fn spawn(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            check(&app).await;
+        }
+    });
+}
+
+async fn check(app: &AppHandle) {
+    let db = app.state::<Arc<Db>>();
+    let today = day_key(Local::now());
+    if db.get_state(STATE_KEY).as_deref() == Some(today.as_str()) {
+        return;
+    }
+    // Wait until you're actually at the computer, and out of a focus session.
+    if input::idle_seconds() > 2 || app.state::<Focus>().state().is_some() {
+        return;
+    }
+    let _ = db.set_state(STATE_KEY, &today);
+    let _ = app.state::<PetHandle>().tx.send(Cmd::Act(Anim::Wave));
+    let (icon, text) = app.state::<Brain>().greet(app).await;
+    notice::show(app, Notice::new("greeting", icon, text).button("dismiss", "👋"));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    #[test]
+    fn late_nights_belong_to_the_day_before() {
+        let at = |h| Local.with_ymd_and_hms(2026, 12, 10, h, 30, 0).unwrap();
+        assert_eq!(day_key(at(2)), "2026-12-09");
+        assert_eq!(day_key(at(5)), "2026-12-10");
+        assert_eq!(day_key(at(23)), "2026-12-10");
+    }
+}

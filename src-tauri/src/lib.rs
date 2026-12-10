@@ -2,12 +2,14 @@ mod actions;
 mod brain;
 mod db;
 mod focus;
+mod greeting;
 mod input;
 mod llm;
 mod mood;
 mod notice;
 mod numbers;
 mod pet;
+mod platforms;
 mod screen;
 mod settings;
 mod voice;
@@ -420,6 +422,7 @@ pub fn run() {
 
             focus::spawn(app.handle().clone(), mood.clone());
             spawn_reminder_clock(app.handle().clone());
+            greeting::spawn(app.handle().clone());
             spawn_mood_saver(app.handle().clone(), mood);
 
             // Free the GPU when nobody has chatted for a while.

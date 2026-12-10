@@ -40,6 +40,12 @@ human is writing in, unless they name another language. When asked to summarise,
 complete summary. For translations, summaries and explanations of what is on screen, the short-reply \
 rule does not apply; still write plain text without markdown, though line breaks are fine.";
 
+/// The daily hello (see greeting.rs).
+const GREET_RULES: &str = "This message is not from your human: it tells you they just sat down at the computer for the first time today. Greet them in one or two short sentences, warm and in character, fitting the time of day. If they have reminders today, mention them briefly. If something from your memories or recent chats deserves a gentle follow-up (a plan, an event, how something went), you may ask about one thing. Don't recite everything you know, and don't use action tags.";
+
+/// Earlier chats newer than this can be followed up in the daily hello.
+const GREET_LOOKBACK_SECS: i64 = 3 * 24 * 3600;
+
 const LEARN_PROMPT: &str = "\
 You keep a small long-term memory about a person for their desktop pet. Read what the person just said \
 and pick out durable facts worth remembering for weeks: their name, preferences, important people, \
@@ -268,6 +274,67 @@ impl Brain {
         }
     }
 
+    /// The daily hello: an icon and a short greeting. Falls back to a plain
+    /// one if the model can't be used.
+    pub async fn greet(&self, app: &AppHandle) -> (&'static str, String) {
+        let now = Local::now();
+        let icon = match now.hour() {
+            5..=11 => "☀️",
+            12..=17 => "🌤️",
+            _ => "🌙",
+        };
+        let settings = app.state::<SettingsStore>().get();
+        let chinese = settings.language == crate::settings::Language::Zh;
+
+        // Reminders before the next day starts (5 am).
+        let day_end = (now - chrono::Duration::hours(5)).date_naive().succ_opt().and_then(|d| d.and_hms_opt(5, 0, 0));
+        let day_end = day_end.and_then(|t| Local.from_local_datetime(&t).earliest()).map_or(i64::MAX, |t| t.timestamp());
+        let today: Vec<String> = self
+            .db
+            .pending_reminders()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|r| r.due_at < day_end)
+            .map(|r| {
+                let at = Local.timestamp_opt(r.due_at, 0).single().unwrap_or(now);
+                format!("{} {}", at.format("%H:%M"), r.text)
+            })
+            .collect();
+
+        let last_chat_at = self.last_chat_at.lock().ok().and_then(|t| *t);
+        let rules: Vec<&str> = settings.reply_rule().into_iter().chain([GREET_RULES]).collect();
+        let mut messages = vec![Message::new("system", self.system_prompt(last_chat_at, &rules))];
+        // Recent chats, so it can follow up on something.
+        let since = db::now() - GREET_LOOKBACK_SECS;
+        for m in self.db.recent_messages(8).unwrap_or_default().into_iter().filter(|m| m.created_at >= since) {
+            messages.push(Message::new(&m.role, m.text));
+        }
+        let reminders = if today.is_empty() { "none".to_string() } else { today.join("; ") };
+        messages.push(Message::new(
+            "user",
+            format!("[Your human just sat down at the computer for the first time today. Today's reminders: {reminders}.]"),
+        ));
+
+        let reply = self.llm.stream_chat(app, &messages, |_| {}).await.ok().map(|r| {
+            let mut parser = ActionParser::default();
+            let (mut text, _) = parser.push(&r);
+            text.push_str(&parser.finish());
+            text.trim().to_string()
+        });
+        let text = match reply.filter(|t| !t.is_empty()) {
+            Some(text) => {
+                // Keep it in the conversation, so replying to it makes sense.
+                let _ = self.db.add_message("assistant", &text, None);
+                if let Ok(mut history) = self.history.lock() {
+                    history.push(Turn { role: "assistant".into(), text: text.clone(), seen: None });
+                }
+                text
+            }
+            None => fallback_greeting(now.hour(), chinese, &today),
+        };
+        (icon, text)
+    }
+
     fn act(&self, app: &AppHandle, pet_tx: &std::sync::mpsc::Sender<Cmd>, action: Action, events: &Channel<ChatEvent>) {
         match action {
             Action::Anim(anim) => {
@@ -331,5 +398,22 @@ impl Brain {
     pub fn forget_everything(&self) {
         self.forget_conversation();
         let _ = self.db.clear_facts();
+    }
+}
+
+/// A plain hello for when the model isn't available.
+fn fallback_greeting(hour: u32, chinese: bool, today: &[String]) -> String {
+    let hello = match (hour, chinese) {
+        (5..=11, false) => "Good morning!",
+        (12..=17, false) => "Good afternoon!",
+        (_, false) => "Good evening!",
+        (5..=11, true) => "早上好！",
+        (12..=17, true) => "下午好！",
+        (_, true) => "晚上好！",
+    };
+    match (today.is_empty(), chinese) {
+        (true, _) => hello.to_string(),
+        (false, false) => format!("{hello} Today: {}.", today.join("; ")),
+        (false, true) => format!("{hello} 今天的提醒：{}。", today.join("；")),
     }
 }

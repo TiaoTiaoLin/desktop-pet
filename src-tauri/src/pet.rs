@@ -16,6 +16,7 @@ use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewW
 
 use crate::input;
 use crate::mood::SharedMood;
+use crate::platforms::{self, Platform};
 
 const TICK: Duration = Duration::from_millis(16);
 const GRAVITY: f64 = 2600.0; // logical px/s²
@@ -36,6 +37,15 @@ const GAZE_RANGE: f64 = 260.0;
 const STROKES_NEEDED: usize = 4;
 const STROKE_MIN: f64 = 10.0;
 const PET_WINDOW: Duration = Duration::from_millis(1600);
+/// Mochi's body (the hit box) is this wide, centred in its window (logical px).
+const BODY_W: f64 = 120.0;
+/// Window tops narrower than this aren't worth standing on (logical px).
+const MIN_PLATFORM: f64 = 90.0;
+/// How high Mochi can jump onto a window, and how far sideways (logical px).
+const JUMP_UP: (f64, f64) = (40.0, 230.0);
+const JUMP_REACH: f64 = 260.0;
+/// Climbing speed up a screen edge (logical px/s).
+const CLIMB_SPEED: f64 = 45.0;
 /// Window sizes (logical px): the pet (with room above it for the hover bar,
 /// so showing the bar never resizes the window, which flickers), or the pet
 /// with a chat/notice panel above it.
@@ -100,6 +110,12 @@ pub enum Anim {
     Dizzy,
     /// Being petted.
     Loved,
+    /// Climbing up a screen edge.
+    Climb,
+    /// Hanging on a screen edge.
+    Hang,
+    /// Jumping up onto a window.
+    Jump,
 }
 
 /// How Mochi feels, shown on its face.
@@ -185,6 +201,19 @@ enum Mode {
     Grounded { anim: Anim, until: Instant },
     Airborne,
     Dragging(Drag),
+    /// Climbing a screen edge (`side` -1 left, 1 right) up to `target` (window
+    /// y), then hanging there until `hang_until`.
+    Climbing { side: i8, target: f64, hang_until: Option<Instant> },
+}
+
+/// What Mochi stands on.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Surface {
+    /// The bottom of the work area (the taskbar's top).
+    Floor,
+    /// A window's top edge; `left`/`top` are where that window was last seen,
+    /// so Mochi can ride along when it moves.
+    Window { hwnd: isize, left: f64, top: f64 },
 }
 
 #[derive(Clone, Copy)]
@@ -229,6 +258,11 @@ struct Pet {
     lonely_nap: bool,
     petting: Petting,
     last_gaze: Option<(i8, i8)>,
+    surface: Surface,
+    /// Window tops in view, refreshed a few times a second.
+    platforms: Vec<Platform>,
+    /// In the air on purpose (a jump), not falling.
+    jumping: bool,
 }
 
 pub fn spawn(app: &AppHandle, mood: SharedMood) -> tauri::Result<PetHandle> {
@@ -272,6 +306,9 @@ pub fn spawn(app: &AppHandle, mood: SharedMood) -> tauri::Result<PetHandle> {
         lonely_nap: false,
         petting: Petting::default(),
         last_gaze: None,
+        surface: Surface::Floor,
+        platforms: Vec::new(),
+        jumping: false,
     };
     pet.refresh_metrics();
     pet.place_at_start();
@@ -304,8 +341,52 @@ impl Pet {
         self.app.cursor_position().ok().map(|p| (p.x, p.y))
     }
 
+    /// The window y at which Mochi stands on the floor.
     fn ground(&self) -> f64 {
         self.area.bottom - self.h
+    }
+
+    /// Transparent space each side of Mochi's body inside its window.
+    fn side_margin(&self) -> f64 {
+        ((self.w - BODY_W * self.scale) / 2.0).max(0.0)
+    }
+
+    /// Mochi's horizontal centre, where its feet are.
+    fn feet_x(&self) -> f64 {
+        self.x + self.w / 2.0
+    }
+
+    /// Re-reads which window tops are visible, and drops Mochi if the one it
+    /// stands on is gone or now covered.
+    fn refresh_platforms(&mut self) {
+        let min = MIN_PLATFORM * self.scale;
+        // Tops too close to the screen's top would push Mochi off screen.
+        let lowest = self.area.top + self.h;
+        self.platforms = platforms::visible_tops(&platforms::scan(), min)
+            .into_iter()
+            .filter(|p| p.y >= lowest && p.y < self.area.bottom - 20.0 * self.scale)
+            .collect();
+        if let (Surface::Window { hwnd, .. }, Mode::Grounded { .. }) = (self.surface, &self.mode) {
+            if self.platform_under(hwnd).is_none() {
+                self.fall();
+            }
+        }
+    }
+
+    /// The visible part of this window's top under Mochi's feet.
+    fn platform_under(&self, hwnd: isize) -> Option<Platform> {
+        let fx = self.feet_x();
+        let feet = self.y + self.h;
+        self.platforms
+            .iter()
+            .find(|p| p.hwnd == hwnd && fx >= p.left && fx <= p.right && (p.y - feet).abs() < 4.0)
+            .copied()
+    }
+
+    /// Steps off whatever Mochi stands on.
+    fn fall(&mut self) {
+        self.surface = Surface::Floor;
+        self.mode = Mode::Airborne;
     }
 
     /// Re-reads scale factor, window size and the work area (screen minus taskbar).
@@ -342,6 +423,8 @@ impl Pet {
         self.vy = 0.0;
         self.thrown = false;
         self.hard_landing = false;
+        self.jumping = false;
+        self.surface = Surface::Floor;
         self.mode = Mode::Airborne;
     }
 
@@ -351,6 +434,8 @@ impl Pet {
                 if let Some((cx, cy)) = self.cursor() {
                     let was_grounded = matches!(self.mode, Mode::Grounded { .. });
                     self.hard_landing = false;
+                    self.jumping = false;
+                    self.surface = Surface::Floor;
                     self.mode = Mode::Dragging(Drag {
                         offset: (cx - self.x, cy - self.y),
                         start: (cx, cy),
@@ -406,6 +491,7 @@ impl Pet {
                 if let Mode::Grounded { .. } = self.mode {
                     self.mode = match anim {
                         Anim::Happy => self.happy(),
+                        Anim::Wave => Mode::Grounded { anim, until: Instant::now() + Duration::from_millis(2400) },
                         Anim::Sit => Mode::Grounded { anim, until: Instant::now() + Duration::from_secs(5) },
                         Anim::Sleep => Mode::Grounded { anim, until: Instant::now() + Duration::from_secs(40) },
                         _ => return,
@@ -427,6 +513,9 @@ impl Pet {
         self.expanded = open;
         self.resize();
         if open {
+            if let Mode::Climbing { side, .. } = self.mode {
+                self.mode = self.let_go(side);
+            }
             if let Mode::Grounded { anim: Anim::Walk | Anim::Sleep, .. } = self.mode {
                 self.mode = Mode::Grounded { anim: Anim::Idle, until: Instant::now() + Duration::from_secs(4) };
             }
@@ -457,6 +546,9 @@ impl Pet {
         if self.ticks % 30 == 0 {
             self.watch_presence();
         }
+        if self.ticks % 15 == 0 {
+            self.refresh_platforms();
+        }
         let asleep = matches!(self.mode, Mode::Grounded { anim: Anim::Sleep, .. });
         if let Ok(mut mood) = self.mood.lock() {
             mood.tick(dt, asleep);
@@ -467,6 +559,7 @@ impl Pet {
             Mode::Dragging(d) => self.step_drag(d, cursor),
             Mode::Airborne => self.step_air(dt),
             Mode::Grounded { anim, until } => self.step_ground(anim, until, dt),
+            Mode::Climbing { side, target, hang_until } => self.step_climb(side, target, hang_until, dt),
         };
 
         self.update_click_through(cursor);
@@ -594,6 +687,7 @@ impl Pet {
     }
 
     fn step_air(&mut self, dt: f64) -> Mode {
+        let prev_feet = self.y + self.h;
         self.vy += GRAVITY * self.scale * dt;
         self.vx *= (1.0 - 0.3 * dt).max(0.0);
         self.x += self.vx * dt;
@@ -602,12 +696,14 @@ impl Pet {
             self.facing = self.vx.signum() as i8;
         }
 
-        if self.x < self.area.left {
-            self.x = self.area.left;
+        // Walls: Mochi's body, not its wider window, touches the screen edge.
+        let m = self.side_margin();
+        if self.x < self.area.left - m {
+            self.x = self.area.left - m;
             self.vx = -self.vx * 0.5;
         }
-        if self.x + self.w > self.area.right {
-            self.x = self.area.right - self.w;
+        if self.x + self.w > self.area.right + m {
+            self.x = self.area.right + m - self.w;
             self.vx = -self.vx * 0.5;
         }
         if self.y < self.area.top {
@@ -617,11 +713,28 @@ impl Pet {
             }
         }
 
-        let ground = self.ground();
-        if self.y < ground {
-            return Mode::Airborne;
-        }
+        // Land on the first window top crossed on the way down, else the floor.
+        let feet = self.y + self.h;
+        let fx = self.feet_x();
+        let on_window = if self.vy > 0.0 {
+            self.platforms
+                .iter()
+                .filter(|p| p.y >= prev_feet - 1.0 && p.y <= feet && fx >= p.left && fx <= p.right)
+                .min_by(|a, b| a.y.total_cmp(&b.y))
+                .copied()
+        } else {
+            None
+        };
+        let (ground, surface) = match on_window {
+            Some(p) => {
+                let left = platforms::rect(p.hwnd).map_or(p.left, |r| r.left);
+                (p.y - self.h, Surface::Window { hwnd: p.hwnd, left, top: p.y })
+            }
+            None if self.y >= self.ground() => (self.ground(), Surface::Floor),
+            None => return Mode::Airborne,
+        };
         self.y = ground;
+        self.surface = surface;
         if self.thrown && (self.vy > DIZZY_SPEED * self.scale || self.vx.abs() > 2.0 * DIZZY_SPEED * self.scale) {
             self.hard_landing = true;
         }
@@ -633,6 +746,9 @@ impl Pet {
         self.vx = 0.0;
         self.vy = 0.0;
         self.thrown = false;
+        if std::mem::take(&mut self.jumping) {
+            return Mode::Grounded { anim: Anim::Happy, until: Instant::now() + Duration::from_millis(900) };
+        }
         if std::mem::take(&mut self.hard_landing) {
             return Mode::Grounded { anim: Anim::Dizzy, until: Instant::now() + Duration::from_millis(2600) };
         }
@@ -641,12 +757,38 @@ impl Pet {
     }
 
     fn step_ground(&mut self, anim: Anim, until: Instant, dt: f64) -> Mode {
-        let ground = self.ground();
-        if self.y < ground - 2.0 {
-            // The floor moved away (taskbar hidden, monitor changed): fall.
-            return Mode::Airborne;
-        }
-        self.y = ground;
+        // Where Mochi may walk: the floor's width, or the window top's.
+        let m = self.side_margin();
+        let (min_x, max_x) = match self.surface {
+            Surface::Floor => {
+                let ground = self.ground();
+                if self.y < ground - 2.0 {
+                    // The floor moved away (taskbar hidden, monitor changed): fall.
+                    return Mode::Airborne;
+                }
+                self.y = ground;
+                (self.area.left - m, self.area.right + m - self.w)
+            }
+            Surface::Window { hwnd, left, top } => {
+                // Ride along when the window moves; fall when it's gone.
+                match platforms::rect(hwnd) {
+                    Some(r) if r.top - self.h >= self.area.top => {
+                        self.x += r.left - left;
+                        self.y += r.top - top;
+                        self.surface = Surface::Window { hwnd, left: r.left, top: r.top };
+                        // Keep the feet within the part of the top Mochi was on.
+                        match self.platform_under(hwnd).or_else(|| self.platforms.iter().find(|p| p.hwnd == hwnd).copied()) {
+                            Some(p) => (p.left - self.w / 2.0, p.right - self.w / 2.0),
+                            None => (r.left - self.w / 2.0, r.right - self.w / 2.0),
+                        }
+                    }
+                    _ => {
+                        self.surface = Surface::Floor;
+                        return Mode::Airborne;
+                    }
+                }
+            }
+        };
 
         if anim == Anim::Walk && (self.expanded || self.bar || self.calm) {
             return Mode::Grounded { anim: Anim::Idle, until };
@@ -655,13 +797,27 @@ impl Pet {
             let energy = self.mood.lock().map(|m| m.energy).unwrap_or(70.0) / 100.0;
             let speed = WALK_SPEED * (0.7 + 0.5 * energy);
             self.x += self.facing as f64 * speed * self.scale * dt;
-            if self.x <= self.area.left {
-                self.x = self.area.left;
-                self.facing = 1;
-            }
-            if self.x + self.w >= self.area.right {
-                self.x = self.area.right - self.w;
-                self.facing = -1;
+            if self.x <= min_x || self.x >= max_x {
+                let side: i8 = if self.x <= min_x { -1 } else { 1 };
+                self.x = self.x.clamp(min_x, max_x);
+                let mut rng = rand::rng();
+                match self.surface {
+                    // At a window's edge: sometimes hop off, else turn back.
+                    Surface::Window { .. } if rng.random_bool(0.35) => {
+                        self.vx = side as f64 * WALK_SPEED * 2.0 * self.scale;
+                        self.vy = -250.0 * self.scale;
+                        self.jumping = true;
+                        self.surface = Surface::Floor;
+                        return Mode::Airborne;
+                    }
+                    // At the screen's edge: sometimes climb it.
+                    Surface::Floor if energy > 0.3 && rng.random_bool(0.3) => {
+                        let height = self.area.bottom - self.area.top - self.h;
+                        let target = self.ground() - height * rng.random_range(0.25..0.6);
+                        return Mode::Climbing { side, target, hang_until: None };
+                    }
+                    _ => self.facing = -side,
+                }
             }
         }
 
@@ -700,6 +856,12 @@ impl Pet {
             weights[4].1 = 0.0; // don't repeat the little extras back to back
             weights[5].1 = 0.0;
         }
+        // Now and then, hop up onto a window within reach.
+        if !(self.expanded || self.bar || self.calm) && rng.random_bool((0.12 * energy).clamp(0.0, 1.0)) {
+            if let Some(jump) = self.jump_up() {
+                return jump;
+            }
+        }
         let total: f64 = weights.iter().map(|w| w.1).sum();
         let mut roll = rng.random_range(0.0..total);
         let mut anim = Anim::Idle;
@@ -722,6 +884,86 @@ impl Pet {
             self.facing = -self.facing;
         }
         Mode::Grounded { anim, until: Instant::now() + Duration::from_secs_f64(secs) }
+    }
+
+    /// Picks a window top a little above Mochi and leaps onto it.
+    fn jump_up(&mut self) -> Option<Mode> {
+        let s = self.scale;
+        let feet = self.y + self.h;
+        let fx = self.feet_x();
+        let current = match self.surface {
+            Surface::Window { hwnd, .. } => Some(hwnd),
+            Surface::Floor => None,
+        };
+        let edge = 30.0 * s;
+        let options: Vec<(f64, f64)> = self
+            .platforms
+            .iter()
+            .filter(|p| Some(p.hwnd) != current && p.right - p.left > 2.0 * edge)
+            .filter_map(|p| {
+                let rise = feet - p.y;
+                let land_x = fx.clamp(p.left + edge, p.right - edge);
+                let reachable = rise >= JUMP_UP.0 * s && rise <= JUMP_UP.1 * s && (land_x - fx).abs() <= JUMP_REACH * s;
+                reachable.then_some((rise, land_x))
+            })
+            .collect();
+        if options.is_empty() {
+            return None;
+        }
+        let (rise, land_x) = options[rand::rng().random_range(0..options.len())];
+        // A ballistic arc that peaks `clear` above the target, landing on the way down.
+        let g = GRAVITY * s;
+        let clear = 30.0 * s;
+        let up = (2.0 * g * (rise + clear)).sqrt();
+        let t = (up + (2.0 * g * clear).sqrt()) / g;
+        self.vx = (land_x - fx) / t;
+        self.vy = -up;
+        if self.vx.abs() > 1.0 {
+            self.facing = self.vx.signum() as i8;
+        }
+        self.jumping = true;
+        self.surface = Surface::Floor;
+        Some(Mode::Airborne)
+    }
+
+    /// Climbs a screen edge, hangs there a while, then lets go. A window top
+    /// touching that edge on the way up is a ledge to step onto.
+    fn step_climb(&mut self, side: i8, target: f64, hang_until: Option<Instant>, dt: f64) -> Mode {
+        let m = self.side_margin();
+        self.x = if side < 0 { self.area.left - m } else { self.area.right + m - self.w };
+        self.facing = side;
+        if let Some(t) = hang_until {
+            return if Instant::now() >= t { self.let_go(side) } else { Mode::Climbing { side, target, hang_until } };
+        }
+        if self.bar {
+            return Mode::Climbing { side, target, hang_until };
+        }
+        let prev_feet = self.y + self.h;
+        self.y -= CLIMB_SPEED * self.scale * dt;
+        let feet = self.y + self.h;
+        let fx = self.feet_x();
+        let ledge = self.platforms.iter().find(|p| p.y <= prev_feet && p.y >= feet && fx >= p.left && fx <= p.right).copied();
+        if let Some(p) = ledge {
+            self.y = p.y - self.h;
+            let left = platforms::rect(p.hwnd).map_or(p.left, |r| r.left);
+            self.surface = Surface::Window { hwnd: p.hwnd, left, top: p.y };
+            self.facing = -side;
+            return Mode::Grounded { anim: Anim::Happy, until: Instant::now() + Duration::from_millis(900) };
+        }
+        if self.y <= target || self.y <= self.area.top {
+            let hang = Duration::from_secs_f64(rand::rng().random_range(3.0..7.0));
+            return Mode::Climbing { side, target, hang_until: Some(Instant::now() + hang) };
+        }
+        Mode::Climbing { side, target, hang_until }
+    }
+
+    /// Lets go of the wall and drops, maybe onto a window below.
+    fn let_go(&mut self, side: i8) -> Mode {
+        self.vx = -(side as f64) * 90.0 * self.scale;
+        self.vy = 0.0;
+        self.facing = -side;
+        self.surface = Surface::Floor;
+        Mode::Airborne
     }
 
     fn happy(&self) -> Mode {
@@ -780,8 +1022,11 @@ impl Pet {
     fn emit_state(&mut self) {
         let anim = match &self.mode {
             Mode::Grounded { anim, .. } => *anim,
+            Mode::Airborne if self.jumping => Anim::Jump,
             Mode::Airborne => Anim::Fall,
             Mode::Dragging(_) => Anim::Drag,
+            Mode::Climbing { hang_until: None, .. } => Anim::Climb,
+            Mode::Climbing { .. } => Anim::Hang,
         };
         let (feel, tired) = self
             .mood
