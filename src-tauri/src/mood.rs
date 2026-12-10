@@ -73,7 +73,7 @@ impl Mood {
             _ => "awake and fairly lively (for you)",
         };
         let happiness = match self.happiness {
-            h if h < 25.0 => "a little grumpy and lonely",
+            h if h < 30.0 => "a little grumpy and lonely",
             h if h < 60.0 => "calm and content",
             _ => "very happy",
         };

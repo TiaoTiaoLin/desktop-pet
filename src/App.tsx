@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import Pet, { type Anim } from "./Pet";
+import Pet, { type Anim, type Feel, type Gaze } from "./Pet";
 import ChatPanel from "./ChatPanel";
 import NoticeCard, { type Notice } from "./NoticeCard";
 import FocusTimer, { type FocusSession } from "./FocusTimer";
@@ -9,14 +9,15 @@ import HoverBar, { type BarAction } from "./HoverBar";
 import type { VoiceStatus } from "./voice";
 import "./App.css";
 
-type PetState = { anim: Anim; facing: number };
+type PetState = { anim: Anim; facing: number; feel: Feel; tired: boolean };
 
 /** Rest the cursor this long on Mochi to show the bar; it hides this long after you leave. */
 const BAR_SHOW_MS = 400;
 const BAR_HIDE_MS = 600;
 
 export default function App() {
-  const [state, setState] = useState<PetState>({ anim: "fall", facing: -1 });
+  const [state, setState] = useState<PetState>({ anim: "fall", facing: -1, feel: "content", tired: false });
+  const [gaze, setGaze] = useState<Gaze>([0, 0]);
   const [chatOpen, setChatOpen] = useState(false);
   const [notices, setNotices] = useState<Notice[]>([]);
   const [focus, setFocus] = useState<FocusSession | null>(null);
@@ -41,6 +42,7 @@ export default function App() {
       listen<PetState>("pet-state", (e) => setState(e.payload)),
       listen("open-chat", () => openChat()),
       listen<boolean>("pet-hover", (e) => setHover(e.payload)),
+      listen<Gaze>("pet-gaze", (e) => setGaze(e.payload)),
       // A newer notice with the same id (e.g. the focus timer) replaces the old one.
       listen<Notice>("notice", (e) => setNotices((n) => [...n.filter((x) => x.id !== e.payload.id), e.payload])),
       listen<FocusSession | null>("focus-state", (e) => setFocus(e.payload)),
@@ -69,8 +71,8 @@ export default function App() {
   useEffect(() => {
     invoke("set_bar", { show: barWanted });
   }, [barWanted]);
-  // Out of the way while Mochi is being dragged or is flying.
-  const barShown = barWanted && state.anim !== "drag" && state.anim !== "fall";
+  // Out of the way while Mochi is being dragged, flying or petted.
+  const barShown = barWanted && !["drag", "fall", "loved"].includes(state.anim);
 
   function closeBar() {
     setBarOpen(false);
@@ -148,7 +150,7 @@ export default function App() {
         onDoubleClick={() => openChat()}
         onContextMenu={() => (pinned ? closeBar() : setPinned(true))}
       >
-        <Pet anim={state.anim} facing={state.facing} />
+        <Pet anim={state.anim} facing={state.facing} feel={state.feel} tired={state.tired} gaze={gaze} />
         {focus && <FocusTimer session={focus} />}
       </div>
     </div>
