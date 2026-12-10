@@ -111,10 +111,15 @@ enum Task {
     Harvest { id: i64 },
 }
 
+/// Where the pet, bar and panel are drawn, as the webview last reported.
+/// Managed before any window loads, because the page reports as soon as it
+/// starts, and an installed build's page can start before the pet loop does.
+#[derive(Clone, Default)]
+pub struct HitRegions(pub Arc<Mutex<Vec<Rect>>>);
+
 /// Managed Tauri state: how commands talk to the pet loop.
 pub struct PetHandle {
     pub tx: mpsc::Sender<Cmd>,
-    pub hit_regions: Arc<Mutex<Vec<Rect>>>,
     /// The pet window's native handle (0 if unknown), so Look can skip it.
     pub own_hwnd: isize,
 }
@@ -356,12 +361,12 @@ struct Pet {
     task: Option<Task>,
 }
 
-pub fn spawn(app: &AppHandle, mood: SharedMood) -> tauri::Result<PetHandle> {
+pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::Result<PetHandle> {
     let win = app
         .get_webview_window("main")
         .expect("the main window is declared in tauri.conf.json");
     let (tx, rx) = mpsc::channel();
-    let regions = Arc::new(Mutex::new(Vec::new()));
+    let regions = regions.0;
     #[cfg(windows)]
     let own_hwnd = win.hwnd().map(|h| h.0 as isize).unwrap_or(0);
     #[cfg(not(windows))]
@@ -440,7 +445,7 @@ pub fn spawn(app: &AppHandle, mood: SharedMood) -> tauri::Result<PetHandle> {
         }
     })?;
 
-    Ok(PetHandle { tx, hit_regions: regions, own_hwnd })
+    Ok(PetHandle { tx, own_hwnd })
 }
 
 impl Pet {

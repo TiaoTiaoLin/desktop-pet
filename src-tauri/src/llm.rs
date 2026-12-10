@@ -353,6 +353,11 @@ fn find_mmproj(app: &AppHandle) -> Option<PathBuf> {
     models_dir(app).and_then(|d| gguf_files(&d).1.into_iter().next())
 }
 
+/// The chat runtime and a model are both installed.
+pub fn chat_ready(app: &AppHandle) -> bool {
+    find_server(app).is_some() && find_model(app).is_some()
+}
+
 /// Whether the installed model can look at images (otherwise Look sends text only).
 pub fn vision_available(app: &AppHandle) -> bool {
     find_mmproj(app).is_some()

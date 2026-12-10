@@ -189,7 +189,42 @@ export default function SettingsView() {
       )}
 
       <WeatherSection settings={settings} save={save} />
+
+      <StartupSection />
     </main>
+  );
+}
+
+/** Starting with Windows, and the AI files download. */
+function StartupSection() {
+  const [autostart, setAutostart] = useState<boolean | null>(null);
+  useEffect(() => {
+    invoke<boolean | null>("autostart_get").then(setAutostart);
+  }, []);
+
+  async function toggle(on: boolean) {
+    try {
+      setAutostart(await invoke<boolean>("autostart_set", { on }));
+    } catch {
+      setAutostart(null);
+    }
+  }
+
+  return (
+    <>
+      <h2>Starting up</h2>
+      <label className={autostart ? "choice wide on" : "choice wide"}>
+        <input type="checkbox" checked={!!autostart} disabled={autostart === null} onChange={(e) => toggle(e.target.checked)} />
+        <span className="choice-label">Start Mochi when Windows starts</span>
+        {autostart === null && <span className="meta">only in the installed app</span>}
+      </label>
+      <p className="hint">
+        <button className="link-btn" onClick={() => invoke("open_setup")}>
+          AI files…
+        </button>{" "}
+        Download or check the chat and voice files.
+      </p>
+    </>
   );
 }
 

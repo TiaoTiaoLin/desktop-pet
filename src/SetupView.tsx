@@ -1,0 +1,138 @@
+import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import "./Memories.css";
+import "./Settings.css";
+
+type Part = "chat" | "voice";
+type Status = {
+  chat_ready: boolean;
+  voice_ready: boolean;
+  chat_bytes: number;
+  voice_bytes: number;
+  busy: boolean;
+  folder: string;
+};
+type Progress =
+  | { kind: "downloading" | "preparing"; file: string; done: number; total: number }
+  | { kind: "finished" }
+  | { kind: "cancelled" }
+  | { kind: "failed"; message: string };
+
+const gb = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`);
+
+/** First-run setup: download the AI files, and choose to start with Windows. */
+export default function SetupView() {
+  const [status, setStatus] = useState<Status | null>(null);
+  const [want, setWant] = useState<Record<Part, boolean>>({ chat: true, voice: true });
+  const [progress, setProgress] = useState<Progress | null>(null);
+
+  const refresh = () => invoke<Status>("setup_status").then(setStatus);
+  useEffect(() => {
+    refresh();
+    invoke<Progress | null>("setup_progress").then((p) => p && setProgress(p));
+    const off = listen<Progress>("setup-progress", (e) => {
+      setProgress(e.payload);
+      if (e.payload.kind !== "downloading" && e.payload.kind !== "preparing") refresh();
+    });
+    return () => {
+      off.then((f) => f());
+    };
+  }, []);
+
+  if (!status) return <main className="mem settings">Loading…</main>;
+
+  const busy = status.busy || progress?.kind === "downloading" || progress?.kind === "preparing";
+  const missing = (["chat", "voice"] as Part[]).filter((p) => !status[`${p}_ready`]);
+  const chosen = missing.filter((p) => want[p]);
+  const bytes = chosen.reduce((sum, p) => sum + status[`${p}_bytes`], 0);
+
+  const parts: { part: Part; label: string; hint: string }[] = [
+    {
+      part: "chat",
+      label: "Chat and seeing your screen",
+      hint: "The AI model and the program that runs it. Needs an NVIDIA graphics card.",
+    },
+    { part: "voice", label: "Listening and speaking", hint: "Speech recognition and Mochi's voice. Runs on any PC." },
+  ];
+
+  return (
+    <main className="mem settings setup">
+      <h1>Set up Mochi</h1>
+      <p>
+        Mochi's AI runs entirely on this computer, so it needs a one-time download of its AI files. Mochi works as a
+        desktop pet without them, so you can skip this and come back from the tray menu (Download AI files…).
+      </p>
+
+      <h2>AI files</h2>
+      <div className="choices">
+        {parts.map(({ part, label, hint }) => {
+          const ready = status[`${part}_ready`];
+          return (
+            <label key={part} className={ready || want[part] ? "choice wide on" : "choice wide"}>
+              <input
+                type="checkbox"
+                checked={ready || want[part]}
+                disabled={ready || busy}
+                onChange={(e) => setWant({ ...want, [part]: e.target.checked })}
+              />
+              <span className="choice-label">{label}</span>
+              <span className="meta">{ready ? "✓ installed" : gb(status[`${part}_bytes`])}</span>
+              <span className="meta setup-hint">{hint}</span>
+            </label>
+          );
+        })}
+      </div>
+
+      {missing.length === 0 ? (
+        <p className="setup-done">✓ Everything is installed. Mochi is ready to chat and talk.</p>
+      ) : (
+        <>
+          {progress && <ProgressLine progress={progress} />}
+          <div className="setup-actions">
+            {busy ? (
+              <button onClick={() => invoke("setup_cancel")}>Pause</button>
+            ) : (
+              <button className="primary" disabled={chosen.length === 0} onClick={() => invoke("setup_start", { parts: chosen })}>
+                {progress?.kind === "cancelled" || progress?.kind === "failed" ? "Resume" : "Download"}{" "}
+                {chosen.length > 0 && gb(bytes)}
+              </button>
+            )}
+            <button onClick={() => getCurrentWindow().close()}>{busy ? "Hide (keeps downloading)" : "Skip for now"}</button>
+          </div>
+          <p className="hint">
+            Files come from github.com (llama.cpp and sherpa-onnx releases) and huggingface.co (the Qwen model), and each
+            is checked against a known checksum. Nothing about you is sent. They're saved in {status.folder}.
+          </p>
+        </>
+      )}
+    </main>
+  );
+}
+
+function ProgressLine({ progress }: { progress: Progress }) {
+  switch (progress.kind) {
+    case "downloading":
+    case "preparing": {
+      const pct = progress.total ? (progress.done / progress.total) * 100 : 0;
+      return (
+        <div className="setup-progress">
+          <div className="bar-track">
+            <div className="bar-fill" style={{ width: `${pct}%` }} />
+          </div>
+          <div className="meta">
+            {progress.kind === "preparing" ? "Checking and unpacking" : "Downloading"} {progress.file} ·{" "}
+            {gb(progress.done)} of {gb(progress.total)}
+          </div>
+        </div>
+      );
+    }
+    case "finished":
+      return <p className="setup-done">✓ Done! Mochi can chat and talk now.</p>;
+    case "cancelled":
+      return <p className="hint">Paused. Press Resume to carry on where it stopped.</p>;
+    case "failed":
+      return <p className="error">{progress.message}</p>;
+  }
+}

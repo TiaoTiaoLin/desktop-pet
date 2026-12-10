@@ -14,6 +14,7 @@ mod pet;
 mod platforms;
 mod screen;
 mod settings;
+mod setup;
 mod toy;
 mod voice;
 mod weather;
@@ -84,8 +85,8 @@ fn pet_ready(pet: State<PetHandle>) {
 
 /// The webview reports where the pet and panel are drawn, so clicks elsewhere pass through.
 #[tauri::command]
-fn set_hit_regions(pet: State<PetHandle>, regions: Vec<Rect>) {
-    if let Ok(mut r) = pet.hit_regions.lock() {
+fn set_hit_regions(hits: State<pet::HitRegions>, regions: Vec<Rect>) {
+    if let Ok(mut r) = hits.0.lock() {
         *r = regions;
     }
 }
@@ -390,6 +391,62 @@ fn show_settings_window(app: &AppHandle) {
     show_window(app, "settings", "Mochi settings", (420.0, 520.0));
 }
 
+fn show_setup_window(app: &AppHandle) {
+    show_window(app, "setup", "Set up Mochi", (460.0, 560.0));
+}
+
+// ---- first-run setup and starting with Windows ----
+
+#[tauri::command]
+fn setup_status(app: AppHandle) -> setup::SetupStatus {
+    app.state::<setup::Setup>().status(&app)
+}
+
+#[tauri::command]
+fn setup_progress(setup: State<setup::Setup>) -> Option<setup::Progress> {
+    setup.last_progress()
+}
+
+/// Downloads the chosen parts in the background; progress arrives as "setup-progress".
+#[tauri::command]
+fn setup_start(app: AppHandle, parts: Vec<setup::Part>) {
+    tauri::async_runtime::spawn(async move {
+        app.state::<setup::Setup>().run(&app, parts).await;
+    });
+}
+
+#[tauri::command]
+fn setup_cancel(setup: State<setup::Setup>) {
+    setup.cancel();
+}
+
+#[tauri::command]
+fn open_setup(app: AppHandle) {
+    show_setup_window(&app);
+}
+
+/// Starting with Windows only makes sense for the installed app: a dev build
+/// would register the debug executable.
+#[tauri::command]
+fn autostart_get(app: AppHandle) -> Option<bool> {
+    use tauri_plugin_autostart::ManagerExt;
+    if cfg!(debug_assertions) {
+        return None;
+    }
+    app.autolaunch().is_enabled().ok()
+}
+
+#[tauri::command]
+fn autostart_set(app: AppHandle, on: bool) -> Result<bool, String> {
+    use tauri_plugin_autostart::ManagerExt;
+    if cfg!(debug_assertions) {
+        return Err("Starting with Windows works in the installed app, not in dev mode.".into());
+    }
+    let launcher = app.autolaunch();
+    if on { launcher.enable() } else { launcher.disable() }.map_err(|e| e.to_string())?;
+    launcher.is_enabled().map_err(|e| e.to_string())
+}
+
 /// Shows one of the ordinary windows (index.html?view=<label>), creating it if needed.
 fn show_window(app: &AppHandle, label: &'static str, title: &'static str, size: (f64, f64)) {
     if let Some(w) = app.get_webview_window(label) {
@@ -421,6 +478,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let focus_stop = item("focus_stop", "Stop focus timer")?;
     let memories = item("memories", "What Mochi remembers…")?;
     let settings = item("settings", "Settings…")?;
+    let setup = item("setup", "Download AI files…")?;
     let reset = item("reset", "Reset position")?;
     let forget = item("forget", "Forget conversation")?;
     let clear_garden = item("clear_garden", "Clear Mochi's garden")?;
@@ -430,7 +488,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let sep3 = PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(
         app,
-        &[&talk, &memories, &settings, &sep1, &focus, &focus_stop, &sep2, &reset, &forget, &clear_garden, &sep3, &quit],
+        &[&talk, &memories, &settings, &setup, &sep1, &focus, &focus_stop, &sep2, &reset, &forget, &clear_garden, &sep3, &quit],
     )?;
 
     let mut tray = TrayIconBuilder::with_id("pet-tray")
@@ -442,6 +500,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             }
             "memories" => show_memories_window(app),
             "settings" => show_settings_window(app),
+            "setup" => show_setup_window(app),
             "focus" => app.state::<Focus>().start(app, 25),
             "focus_stop" => app.state::<Focus>().stop(app),
             "reset" => send(app, Cmd::Reset),
@@ -460,11 +519,23 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             let db = Arc::new(Db::open(&data_dir.join("mochi.db")).map_err(|e| e.to_string())?);
+            // Plain state first: the windows' pages may ask for it as soon as they load.
+            app.manage(db.clone());
+            app.manage(SettingsStore::load(&db));
+            app.manage(Weather::load(&db));
+            app.manage(media::Media::default());
+            app.manage(Focus::default());
+            app.manage(Voice::default());
+            app.manage(setup::Setup::default());
+            let hits = pet::HitRegions::default();
+            app.manage(hits.clone());
             let saved = db.get_state("mood");
             let mood = Arc::new(Mutex::new(mood::Mood::restore(saved.as_deref())));
+            app.manage(Brain::new(app.handle(), mood.clone(), db.clone()));
 
             // The toy's own little window (hidden until a toy comes out).
             WebviewWindowBuilder::new(app, "toy", WebviewUrl::App("index.html?view=toy".into()))
@@ -479,7 +550,6 @@ pub fn run() {
                 .focused(false)
                 .visible(false)
                 .build()?;
-            app.manage(media::Media::default());
 
             // The garden along the bottom of the screen: drawn only, never clicked.
             WebviewWindowBuilder::new(app, "garden", WebviewUrl::App("index.html?view=garden".into()))
@@ -494,15 +564,9 @@ pub fn run() {
                 .focused(false)
                 .visible(false)
                 .build()?;
-            app.manage(db.clone());
 
-            let handle = pet::spawn(app.handle(), mood.clone())?;
+            let handle = pet::spawn(app.handle(), mood.clone(), hits)?;
             app.manage(handle);
-            app.manage(SettingsStore::load(&db));
-            app.manage(Brain::new(app.handle(), mood.clone(), db));
-            app.manage(Focus::default());
-            app.manage(Voice::default());
-            app.manage(Weather::load(&app.state::<Arc<Db>>()));
             build_tray(app.handle())?;
 
             focus::spawn(app.handle().clone(), mood.clone());
@@ -510,6 +574,13 @@ pub fn run() {
             greeting::spawn(app.handle().clone());
             weather::spawn(app.handle().clone());
             media::spawn(app.handle().clone());
+
+            // First launch without the AI files: offer to download them, once.
+            let ready = llm::chat_ready(app.handle()) && voice::voice_ready(app.handle());
+            if !ready && db.get_state("setup_offered").is_none() {
+                let _ = db.set_state("setup_offered", "1");
+                show_setup_window(app.handle());
+            }
             spawn_mood_saver(app.handle().clone(), mood);
 
             // Free the GPU when nobody has chatted for a while.
@@ -563,6 +634,13 @@ pub fn run() {
             toy_pointer_down,
             media_now,
             media_control,
+            setup_status,
+            setup_progress,
+            setup_start,
+            setup_cancel,
+            open_setup,
+            autostart_get,
+            autostart_set,
             weather_find_place
         ])
         .build(tauri::generate_context!())

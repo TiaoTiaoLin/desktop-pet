@@ -348,6 +348,11 @@ impl Voice {
     }
 }
 
+/// Both listening and speaking models are installed.
+pub fn voice_ready(app: &AppHandle) -> bool {
+    find_files(app).is_some_and(|f| f.stt.is_some() && f.tts.is_some())
+}
+
 fn find_files(app: &AppHandle) -> Option<Files> {
     let dir = crate::llm::search_dirs(app, "models", "models")
         .into_iter()

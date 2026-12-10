@@ -33,7 +33,10 @@ Built with [Tauri 2](https://tauri.app/) (Rust) and React + TypeScript. Chat run
 - The AI, speech recognition and voice all run locally. Conversations, memories and the garden stay in a local database.
 - Mochi reads your screen or clipboard only when you ask (👁).
 - What's playing comes from Windows itself, locally.
-- Weather is the only internet use, and it is off by default. When you turn it on in Settings and type a city, Mochi asks [Open-Meteo](https://open-meteo.com/) for the forecast about once an hour, sending only that city's rough location. Mochi's AI never gets internet access.
+- Mochi uses the internet in only two cases, and both are your choice:
+  - **AI files:** the downloads you start in the "Set up Mochi" window. They come from GitHub and Hugging Face, and each file is checked against a known SHA-256 hash.
+  - **Weather:** off by default. When you turn it on in Settings and type a city, Mochi asks [Open-Meteo](https://open-meteo.com/) for the forecast about once an hour, sending only that city's rough location.
+- Mochi's AI never gets internet access.
 - Text on your screen is treated as content, never as instructions to Mochi.
 
 ## Requirements
@@ -43,7 +46,18 @@ Built with [Tauri 2](https://tauri.app/) (Rust) and React + TypeScript. Chat run
 - About 4.5 GB of disk space for the AI runtime and models.
 - To build from source: [Rust](https://rustup.rs/), [Node.js](https://nodejs.org/) 20 or newer, and the [Tauri prerequisites for Windows](https://tauri.app/start/prerequisites/) (Microsoft C++ Build Tools and WebView2, which Windows 11 already has).
 
-## Getting started
+## Install
+
+1. Run `Mochi_0.1.0_x64-setup.exe`. It installs for your user only, so it doesn't need administrator rights. The installer isn't code-signed, so Windows SmartScreen may warn you: choose **More info**, then **Run anyway**.
+2. On first launch, Mochi opens a "Set up Mochi" window that lists exactly what it will fetch. Nothing downloads until you press **Download**.
+   - **Chat** (about 3.6 GB): the llama.cpp server with CUDA, and the Qwen3-VL model.
+   - **Voice** (about 530 MB): speech recognition and Mochi's voice.
+   - You can pause and resume, or close the window and let it keep downloading. Mochi works without them, just without chat or voice. To open the window again, use the tray's "Download AI files…" or Settings.
+3. In Settings you can choose whether Mochi starts when you sign in.
+
+The files go to `%APPDATA%\com.desktoppet.app\` (`llama\` and `models\`).
+
+## Build from source
 
 ```powershell
 npm install
@@ -67,7 +81,13 @@ What `fetch-ai.ps1` downloads:
 | SenseVoice (int8) + Silero VAD | Speech recognition and end-of-speech detection | ~240 MB |
 | Kokoro multi-lang v1.1 | Mochi's voice (English and Chinese) | ~400 MB |
 
-A packaged installer isn't set up yet, so for now Mochi runs in dev mode from the project folder.
+In dev mode Mochi uses the project's `runtime/` and `models/` folders. To build the installer:
+
+```powershell
+npm run tauri build
+```
+
+It lands in `src-tauri/target/release/bundle/nsis/`. The installed app downloads its own AI files as described in [Install](#install).
 
 ## Using Mochi
 
@@ -100,7 +120,8 @@ Mochi keeps its data in `%APPDATA%\com.desktoppet.app\mochi.db`: conversation hi
 | `src-tauri/src/weather.rs`, `media.rs`, `toy.rs`, `garden.rs` | Weather, music, toys and the strawberry garden |
 | `src-tauri/src/db.rs`, `settings.rs`, `mood.rs` | Storage, settings and mood |
 | `src/` | The React views: the pet, chat, hover bar, toy, garden, memories and settings windows |
-| `scripts/fetch-ai.ps1` | Downloads the AI runtime and models |
+| `src-tauri/src/setup.rs` | The installed app's AI file downloader |
+| `scripts/fetch-ai.ps1` | Downloads the AI runtime and models for dev mode |
 
 ## Tests
 

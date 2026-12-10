@@ -1,0 +1,406 @@
+//! First-run setup: downloads the AI files Mochi needs (the same ones
+//! scripts/fetch-ai.ps1 fetches for developers) into the app's data folder,
+//! with progress, resuming, and a checksum on every file. Only runs when you
+//! press Download in the setup window; nothing about you is sent.
+
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+use futures_util::StreamExt;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use tauri::{AppHandle, Emitter, Manager};
+use tokio::io::AsyncWriteExt;
+
+/// The two parts you can choose to download.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Part {
+    /// Chatting and seeing the screen: llama.cpp (CUDA) and the Qwen3-VL model.
+    Chat,
+    /// Listening and speaking: SenseVoice, Silero VAD and Kokoro.
+    Voice,
+}
+
+enum Unpack {
+    /// Keep the file as it is, in this folder (relative to the data folder).
+    Into(&'static str),
+    /// A zip of llama.cpp: unpack into llama/ and flatten.
+    LlamaZip,
+    /// A .tar.bz2 of a voice model: unpack into models/voice.
+    VoiceArchive,
+}
+
+struct Download {
+    part: Part,
+    name: &'static str,
+    url: &'static str,
+    sha: &'static str,
+    size: u64,
+    unpack: Unpack,
+}
+
+const DOWNLOADS: &[Download] = &[
+    Download {
+        part: Part::Chat,
+        name: "llama-b13097-bin-win-cuda-13.5-x64.zip",
+        url: "https://github.com/ggml-org/llama.cpp/releases/download/b13097/llama-b13097-bin-win-cuda-13.5-x64.zip",
+        sha: "85577e90510f33079fda5ea45efc50e10756636e2dbb8ad1f692c6355b20e735",
+        size: 235_391_475,
+        unpack: Unpack::LlamaZip,
+    },
+    Download {
+        part: Part::Chat,
+        name: "cudart-llama-bin-win-cuda-13.5-x64.zip",
+        url: "https://github.com/ggml-org/llama.cpp/releases/download/b13097/cudart-llama-bin-win-cuda-13.5-x64.zip",
+        sha: "c2bf4cc202bfbaaa7a0b75f5082457c3811326947bb216059b72839d844e9cba",
+        size: 426_314_199,
+        unpack: Unpack::LlamaZip,
+    },
+    Download {
+        part: Part::Chat,
+        name: "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+        url: "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/main/Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+        sha: "66358cb18bb6b3b1b6675aa412c7a88ef01d228f481184d13668e5201c730a0a",
+        size: 2_497_281_664,
+        unpack: Unpack::Into("models"),
+    },
+    Download {
+        part: Part::Chat,
+        name: "mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf",
+        url: "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/main/mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf",
+        sha: "30ba2c7dd3127a4561b6cba9d13d0f711c91bdb38742e2f56d73c8cb596bd06d",
+        size: 453_974_304,
+        unpack: Unpack::Into("models"),
+    },
+    Download {
+        part: Part::Voice,
+        name: "silero_vad.onnx",
+        url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx",
+        sha: "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6",
+        size: 643_854,
+        unpack: Unpack::Into("models/voice"),
+    },
+    Download {
+        part: Part::Voice,
+        name: "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09.tar.bz2",
+        url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09.tar.bz2",
+        sha: "7305f7905bfcf77fa0b39388a313f3da35c68d971661a65475b56fb2162c8e63",
+        size: 165_783_878,
+        unpack: Unpack::VoiceArchive,
+    },
+    Download {
+        part: Part::Voice,
+        name: "kokoro-multi-lang-v1_1.tar.bz2",
+        url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_1.tar.bz2",
+        sha: "b78e1ac42b852e839cceaafbe88f66806bf5860992d1d7b9a3f2ad1198427aed",
+        size: 364_855_331,
+        unpack: Unpack::VoiceArchive,
+    },
+];
+
+/// Download size of a part, in bytes.
+fn part_size(part: Part) -> u64 {
+    DOWNLOADS.iter().filter(|d| d.part == part).map(|d| d.size).sum()
+}
+
+#[derive(Clone, Serialize)]
+pub struct SetupStatus {
+    pub chat_ready: bool,
+    pub voice_ready: bool,
+    pub chat_bytes: u64,
+    pub voice_bytes: u64,
+    pub busy: bool,
+    /// Where the files go.
+    pub folder: String,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Progress {
+    /// Downloading `file`: `done` of `total` bytes across everything chosen.
+    Downloading { file: String, done: u64, total: u64 },
+    /// Checking or unpacking `file`.
+    Preparing { file: String, done: u64, total: u64 },
+    Finished,
+    Cancelled,
+    Failed { message: String },
+}
+
+#[derive(Default)]
+pub struct Setup {
+    busy: AtomicBool,
+    cancel: AtomicBool,
+    /// The latest progress, for a setup window that opens mid-download.
+    last: Mutex<Option<Progress>>,
+}
+
+impl Setup {
+    pub fn status(&self, app: &AppHandle) -> SetupStatus {
+        SetupStatus {
+            chat_ready: crate::llm::chat_ready(app),
+            voice_ready: crate::voice::voice_ready(app),
+            chat_bytes: part_size(Part::Chat),
+            voice_bytes: part_size(Part::Voice),
+            busy: self.busy.load(Ordering::SeqCst),
+            folder: data_dir(app).map(|d| d.display().to_string()).unwrap_or_default(),
+        }
+    }
+
+    pub fn last_progress(&self) -> Option<Progress> {
+        self.last.lock().ok().and_then(|p| p.clone())
+    }
+
+    pub fn cancel(&self) {
+        self.cancel.store(true, Ordering::SeqCst);
+    }
+
+    /// Downloads and installs the chosen parts (skipping any already
+    /// installed), reporting progress as "setup-progress" events.
+    pub async fn run(&self, app: &AppHandle, parts: Vec<Part>) {
+        if self.busy.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        self.cancel.store(false, Ordering::SeqCst);
+        let result = self.install(app, &parts).await;
+        let end = match result {
+            Ok(()) => Progress::Finished,
+            Err(_) if self.cancel.load(Ordering::SeqCst) => Progress::Cancelled,
+            Err(message) => Progress::Failed { message },
+        };
+        self.report(app, end);
+        self.busy.store(false, Ordering::SeqCst);
+    }
+
+    fn report(&self, app: &AppHandle, p: Progress) {
+        if let Ok(mut last) = self.last.lock() {
+            *last = Some(p.clone());
+        }
+        let _ = app.emit("setup-progress", p);
+    }
+
+    async fn install(&self, app: &AppHandle, parts: &[Part]) -> Result<(), String> {
+        let root = data_dir(app).ok_or("No app data folder")?;
+        let wanted: Vec<&Download> = DOWNLOADS
+            .iter()
+            .filter(|d| parts.contains(&d.part))
+            .filter(|d| match d.part {
+                Part::Chat => !crate::llm::chat_ready(app),
+                Part::Voice => !crate::voice::voice_ready(app),
+            })
+            .collect();
+        let total: u64 = wanted.iter().map(|d| d.size).sum();
+        let downloads = root.join("downloads");
+        tokio::fs::create_dir_all(&downloads).await.map_err(|e| e.to_string())?;
+        let client = reqwest::Client::builder()
+            .user_agent("desktop-pet")
+            .connect_timeout(Duration::from_secs(20))
+            .build()
+            .map_err(|e| e.to_string())?;
+
+        let mut before = 0;
+        for d in wanted {
+            if installed(&root, d) {
+                before += d.size;
+                continue;
+            }
+            let file = downloads.join(d.name);
+            self.fetch(app, &client, d, &file, before, total).await?;
+            self.report(app, Progress::Preparing { file: d.name.into(), done: before + d.size, total });
+            verify(&file, d.sha).await?;
+            unpack(&root, d, &file).await?;
+            before += d.size;
+        }
+        let _ = tokio::fs::remove_dir_all(&downloads).await;
+        Ok(())
+    }
+
+    /// Downloads one file, resuming a partial download.
+    async fn fetch(&self, app: &AppHandle, client: &reqwest::Client, d: &Download, file: &Path, before: u64, total: u64) -> Result<(), String> {
+        let mut have = tokio::fs::metadata(file).await.map(|m| m.len()).unwrap_or(0);
+        if have >= d.size {
+            return Ok(());
+        }
+        let mut request = client.get(d.url);
+        if have > 0 {
+            request = request.header("Range", format!("bytes={have}-"));
+        }
+        let response = request.send().await.map_err(|e| format!("Couldn't download {} ({e})", d.name))?;
+        if !response.status().is_success() {
+            return Err(format!("Couldn't download {} (the server said {})", d.name, response.status()));
+        }
+        // A server that ignores the range sends the whole file again.
+        if have > 0 && response.status() != reqwest::StatusCode::PARTIAL_CONTENT {
+            have = 0;
+        }
+        let mut out = tokio::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .append(have > 0)
+            .truncate(have == 0)
+            .open(file)
+            .await
+            .map_err(|e| e.to_string())?;
+        let mut stream = response.bytes_stream();
+        let mut last_report = Instant::now();
+        while let Some(chunk) = stream.next().await {
+            if self.cancel.load(Ordering::SeqCst) {
+                return Err("cancelled".into());
+            }
+            let chunk = chunk.map_err(|e| format!("The download of {} was interrupted ({e}). Press Download to resume.", d.name))?;
+            out.write_all(&chunk).await.map_err(|e| e.to_string())?;
+            have += chunk.len() as u64;
+            if last_report.elapsed() > Duration::from_millis(250) {
+                last_report = Instant::now();
+                self.report(app, Progress::Downloading { file: d.name.into(), done: before + have.min(d.size), total });
+            }
+        }
+        out.flush().await.map_err(|e| e.to_string())?;
+        Ok(())
+    }
+}
+
+/// %APPDATA%\com.desktoppet.app, where the installed app looks for its AI files.
+fn data_dir(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_data_dir().ok()
+}
+
+/// Already in place from an earlier, interrupted setup.
+fn installed(root: &Path, d: &Download) -> bool {
+    match d.unpack {
+        Unpack::Into(dir) => root.join(dir).join(d.name).is_file(),
+        // The main zip leaves llama-server.exe; the CUDA runtime zip leaves cudart DLLs.
+        Unpack::LlamaZip => {
+            let dir = root.join("llama");
+            if d.name.starts_with("cudart") {
+                std::fs::read_dir(&dir)
+                    .map(|mut e| e.any(|f| f.is_ok_and(|f| f.file_name().to_string_lossy().starts_with("cudart"))))
+                    .unwrap_or(false)
+            } else {
+                dir.join("llama-server.exe").is_file()
+            }
+        }
+        Unpack::VoiceArchive => {
+            let folder = d.name.trim_end_matches(".tar.bz2");
+            root.join("models/voice").join(folder).join("tokens.txt").is_file()
+        }
+    }
+}
+
+async fn verify(file: &Path, sha: &str) -> Result<(), String> {
+    let path = file.to_path_buf();
+    let digest = tauri::async_runtime::spawn_blocking(move || -> std::io::Result<String> {
+        let mut hasher = Sha256::new();
+        let mut f = std::fs::File::open(&path)?;
+        std::io::copy(&mut f, &mut hasher)?;
+        Ok(format!("{:x}", hasher.finalize()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())?;
+    if digest != sha {
+        let _ = tokio::fs::remove_file(file).await;
+        return Err(format!(
+            "{} didn't match its checksum, so it was deleted. Press Download to try again.",
+            file.file_name().unwrap_or_default().to_string_lossy()
+        ));
+    }
+    Ok(())
+}
+
+async fn unpack(root: &Path, d: &Download, file: &Path) -> Result<(), String> {
+    match d.unpack {
+        Unpack::Into(dir) => {
+            let dest = root.join(dir);
+            tokio::fs::create_dir_all(&dest).await.map_err(|e| e.to_string())?;
+            tokio::fs::rename(file, dest.join(d.name)).await.map_err(|e| e.to_string())
+        }
+        Unpack::LlamaZip => {
+            let dest = root.join("llama");
+            extract(file, &dest).await?;
+            flatten_llama(&dest).map_err(|e| e.to_string())?;
+            let _ = tokio::fs::remove_file(file).await;
+            if installed(root, d) {
+                Ok(())
+            } else {
+                Err(format!("{} didn't unpack as expected", d.name))
+            }
+        }
+        Unpack::VoiceArchive => {
+            let dest = root.join("models/voice");
+            extract(file, &dest).await?;
+            let _ = tokio::fs::remove_file(file).await;
+            let folder = d.name.trim_end_matches(".tar.bz2");
+            if dest.join(folder).join("tokens.txt").is_file() {
+                Ok(())
+            } else {
+                Err(format!("{} didn't unpack as expected", d.name))
+            }
+        }
+    }
+}
+
+/// Unpacks a .zip or .tar.bz2 with Windows' own tar (bsdtar handles both).
+async fn extract(archive: &Path, dest: &Path) -> Result<(), String> {
+    tokio::fs::create_dir_all(dest).await.map_err(|e| e.to_string())?;
+    let tar = std::env::var("SystemRoot").map(|r| PathBuf::from(r).join("System32").join("tar.exe")).unwrap_or_else(|_| "tar.exe".into());
+    let mut cmd = tokio::process::Command::new(tar);
+    cmd.arg("-xf").arg(archive).arg("-C").arg(dest);
+    #[cfg(windows)]
+    {
+        // No console window flashing up.
+        cmd.creation_flags(0x0800_0000);
+    }
+    let status = cmd.status().await.map_err(|e| format!("Couldn't run tar ({e})"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("Couldn't unpack {}", archive.file_name().unwrap_or_default().to_string_lossy()))
+    }
+}
+
+/// Some llama.cpp zips nest everything in a folder: move it up so
+/// llama-server.exe sits directly in llama/.
+fn flatten_llama(dest: &Path) -> std::io::Result<()> {
+    if dest.join("llama-server.exe").is_file() {
+        return Ok(());
+    }
+    for entry in std::fs::read_dir(dest)? {
+        let dir = entry?.path();
+        if dir.join("llama-server.exe").is_file() {
+            for f in std::fs::read_dir(&dir)? {
+                let f = f?.path();
+                let _ = std::fs::rename(&f, dest.join(f.file_name().unwrap_or_default()));
+            }
+            let _ = std::fs::remove_dir(&dir);
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sizes_add_up_to_what_the_window_promises() {
+        assert_eq!(part_size(Part::Chat), 3_612_961_642);
+        assert_eq!(part_size(Part::Voice), 531_283_063);
+        assert!(DOWNLOADS.iter().all(|d| d.sha.len() == 64 && d.url.starts_with("https://")));
+    }
+
+    #[test]
+    fn flattens_a_nested_llama_folder() {
+        let dir = std::env::temp_dir().join(format!("pet-flatten-{}", std::process::id()));
+        let nested = dir.join("llama-b1-bin");
+        std::fs::create_dir_all(&nested).unwrap();
+        std::fs::write(nested.join("llama-server.exe"), b"x").unwrap();
+        std::fs::write(nested.join("ggml.dll"), b"x").unwrap();
+        flatten_llama(&dir).unwrap();
+        assert!(dir.join("llama-server.exe").is_file() && dir.join("ggml.dll").is_file());
+        assert!(!nested.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
