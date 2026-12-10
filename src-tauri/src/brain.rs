@@ -297,6 +297,7 @@ impl Brain {
         app: &AppHandle,
         place: &str,
         minutes: u32,
+        power: u32,
         weapon: Option<&str>,
         found: &[String],
         keepsake: Option<&str>,
@@ -306,12 +307,18 @@ impl Brain {
         let last_chat_at = self.last_chat_at.lock().ok().and_then(|t| *t);
         let found = if found.is_empty() { "nothing much, just fresh air".to_string() } else { found.join(", ") };
         let weapon = weapon.map_or_else(|| "nothing in particular".to_string(), |w| format!("your {w}"));
+        // Stronger Mochi tells braver stories, still cozy and never dangerous.
+        let mood = match power {
+            0..5 => "You're still a small, careful explorer: you tiptoed, peeked around corners and felt proud of every little step.",
+            5..12 => "You're a steady explorer by now: you knew the trails, went a bit farther and felt confident.",
+            _ => "You're a brave, seasoned explorer: you climbed higher and went farther than ever, with a small daring moment, but everything stayed cozy and safe.",
+        };
         let messages = vec![
             Message::new("system", self.system_prompt(last_chat_at, &rules)),
             Message::new(
                 "user",
                 format!(
-                    "[You spent {minutes} minutes exploring {place}, carrying {weapon}. You found: {found}.{}]",
+                    "[You spent {minutes} minutes exploring {place}, carrying {weapon}. {mood} You found: {found}.{}]",
                     keepsake.map_or_else(String::new, |k| format!(
                         " At home you keep these treasures from earlier trips: {k}. You may bring one of them into the story in a small, playful way."
                     ))

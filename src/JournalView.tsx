@@ -26,8 +26,10 @@ type Entry = {
   unlocks: string[];
   lucky: boolean;
   treats: Recipe[];
+  rare?: number;
 };
-type Place = { name: string; treasure: string; unlocked: boolean; good_for: string };
+type Place = { key: string; name: string; treasure: string | null; needs_power: number | null; unlocked: boolean; good_for: string };
+type Odds = { rare: number; gear: number; gear_cap: number; next_gear: [number, number] | null };
 type SeedInfo = { kind: Kind; name: string; icon: string; found: boolean; rare: boolean; benefit: string };
 type GrowingPlant = { id: number; kind: Kind; stage: "seed" | "sprout" | "bush" | "flower" | "fruit"; fruits: number; open: boolean };
 type Trip = { kind: "focus" | "explore"; started_at: number; ends_at: number; place: string };
@@ -61,6 +63,7 @@ type View = {
   treats: Recipe[];
   treat_limit: number;
   recipes: RecipeView[];
+  odds: Odds;
 };
 type Recipe = "acorn_cake" | "forest_soup" | "blueberry_pie" | "pumpkin_feast" | "cookies";
 type RecipeView = {
@@ -90,6 +93,13 @@ const BOOSTS: Partial<Record<Kind, string>> = {
   pumpkin: "+2 finds",
   sunflower: "+1 power",
 };
+
+/** A place's icon: its treasure's, or one of its own. */
+function placeIcon(view: View, p: Place) {
+  if (p.key === "summit") return "⛰";
+  if (p.key === "clouds") return "☁";
+  return view.finds.find((f) => f.id === p.treasure)?.icon ?? "🗺";
+}
 
 const PERKS: Record<Perk, string> = {
   none: "",
@@ -138,7 +148,10 @@ export default function JournalView() {
           ✦ Power {view.power}
         </span>
       </header>
-      <p className="hint">Power only makes finds better. Trips never fail, and nothing is lost while you're away.</p>
+      <p className="hint">
+        Power only makes finds better. Trips never fail, and nothing is lost while you're away. Right now: {view.odds.rare}% of
+        finds are rare, about {view.odds.gear}% are gear.
+      </p>
 
       <TripCard view={view} onExplore={() => run("adventure_explore")} onRecall={() => run("adventure_recall")} />
       <WishingWell view={view} onWish={(wish) => run("adventure_wish", { wish })} />
@@ -230,7 +243,7 @@ function WishingWell({ view, onWish }: { view: View; onWish: (wish: Wish | null)
   const places = view.places.filter((p) => p.unlocked);
   const wished = view.wish;
   const describe = (w: Wish) =>
-    w.kind === "luck" ? "luck: rare finds more likely" : `a trip to ${view.places.find((p) => p.treasure === w.treasure)?.name ?? "somewhere special"}`;
+    w.kind === "luck" ? "luck: rare finds more likely" : `a trip to ${view.places.find((p) => p.key === w.treasure)?.name ?? "somewhere special"}`;
   return (
     <section className="well">
       <span className="well-icon">🌠</span>
@@ -249,8 +262,8 @@ function WishingWell({ view, onWish }: { view: View; onWish: (wish: Wish | null)
               🍀 Luck
             </button>
             {places.map((p) => (
-              <button key={p.treasure} disabled={spares === 0} onClick={() => onWish({ kind: "place", treasure: p.treasure })}>
-                {view.finds.find((f) => f.id === p.treasure)?.icon} {capitalize(p.name.replace(/^the /, ""))}
+              <button key={p.key} disabled={spares === 0} onClick={() => onWish({ kind: "place", treasure: p.key })}>
+                {placeIcon(view, p)} {capitalize(p.name.replace(/^the /, ""))}
               </button>
             ))}
           </div>
@@ -273,6 +286,7 @@ function Stories({ view }: { view: View }) {
             <span className="meta">
               {formatWhen(e.at)} · {e.minutes} min · power {e.power}
             </span>
+            {(e.rare ?? 0) > 0 && <span className="chip rare">✨ {e.rare === 1 ? "A rare find" : `${e.rare} rare finds`}</span>}
           </div>
           <p className="story">{e.story}</p>
           {e.lucky && <p className="unlock">🌠 A lucky wish came along.</p>}
@@ -361,24 +375,27 @@ function Finds({ view }: { view: View }) {
       </ul>
 
       <h2>Places</h2>
-      <p className="hint">Each rare treasure opens a new place. Mochi heads there now and then.</p>
+      <p className="hint">Rare treasures and power open new places, for good. Mochi heads there now and then.</p>
       <ul className="goals">
         {view.places.map((p) => {
-          const t = view.finds.find((f) => f.id === p.treasure);
           return p.unlocked ? (
-            <li key={p.name} className="done">
-              <span className="find-icon">{t?.icon ?? "🗺"}</span>
+            <li key={p.key} className="done">
+              <span className="find-icon">{placeIcon(view, p)}</span>
               <div className="gear-text">
                 <span className="gear-name">{capitalize(p.name)}</span>
                 <span className="meta">{p.good_for}</span>
               </div>
             </li>
           ) : (
-            <li key={p.name} className="unfound">
+            <li key={p.key} className="unfound">
               <span className="find-icon">🔒</span>
               <div className="gear-text">
-                <span className="gear-name">A hidden place</span>
-                <span className="meta">Find a rare treasure to open it.</span>
+                <span className="gear-name">{p.needs_power ? capitalize(p.name) : "A hidden place"}</span>
+                <span className="meta">
+                  {p.needs_power
+                    ? `Reach power ${p.needs_power} to go there (now ${view.power}). ${p.good_for}`
+                    : "Find a rare treasure to open it."}
+                </span>
               </div>
             </li>
           );
@@ -475,6 +492,11 @@ function Gear({
         Finding something again makes it stronger, up to +{view.max_level}. So does polishing it 🧽 with extra common treasures:
         Mochi keeps the first of each kind for its collection, and only copies after that can be spent. Extra common treasures
         now: {view.spare_common}.
+      </p>
+      <p className="hint">
+        Mochi finds gear up to power {view.odds.gear_cap} now.
+        {view.odds.next_gear &&
+          ` Reach power ${view.odds.next_gear[0]} to find power ${view.odds.next_gear[1]} gear too.`}
       </p>
     </>
   );

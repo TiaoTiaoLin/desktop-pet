@@ -34,7 +34,11 @@ A light, cozy idle game. Power only makes finds better, trips never fail, and no
 - **Trips:** start a focus session and Mochi sets off exploring, leaving a signpost with your timer where it stood. It comes home when the session ends, or early if you stop it. You can also send it on a 10-minute walk from the journal (🗺).
 - **Finds:** one per 5 minutes away. They can be treasures for the collection, gear, seeds, or wild strawberries. The local AI writes a short story of each trip, and Mochi remembers its adventures in chat.
 - **Gear:** a weapon (twig sword, wooden spoon, bubble wand and more), which Mochi shows off when it sets out and comes home, and a charm. Gear gets stronger, up to +3, when found again or polished 🧽.
-- **Power:** equipped gear, plus a bit for a happy Mochi. It makes rare finds and gear more likely.
+- **Power:** equipped gear, plus a bit for a happy Mochi. The journal shows what it does right now:
+  - Rare finds and gear get more likely. Notices and stories count each trip's rare finds ✨.
+  - Stronger gear can only be found with more power: power 3 gear needs power 4, power 4 needs 7, and power 5 needs 10.
+  - Reaching power 10 opens the mountain top ⛰ (2 extra finds), and power 15 the cloud island ☁ (rare finds much more likely). They stay open for good.
+  - Stories get braver as power grows, from a careful little explorer to a seasoned one, always cozy and safe.
 - **Collection:**
   - All six common treasures earn the Explorer's satchel.
   - Each rare treasure opens a new place, like the crystal caves or the moonlit pond, and each place leans toward certain finds.

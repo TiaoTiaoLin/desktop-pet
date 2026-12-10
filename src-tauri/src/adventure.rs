@@ -168,16 +168,118 @@ enum Favour {
     Gear,
     /// More seeds, mostly of this kind.
     Seed(Kind),
+    /// Two more finds.
+    Summit,
+    /// Rare finds much more likely, and gear a bit more.
+    Clouds,
 }
 
-/// Places a rare treasure opens up the first time it's found: (treasure,
-/// English, Chinese, what it's good for, how the journal describes that).
-const SPECIAL_PLACES: &[(&str, &str, &str, Favour, &str)] = &[
-    ("crystal", "the crystal caves", "水晶洞", Favour::Rare, "Rare finds more likely."),
-    ("golden_leaf", "the golden forest", "金色森林", Favour::Seed(Kind::Sunflower), "More seeds, mostly sunflowers."),
-    ("moonstone", "the moonlit pond", "月光池塘", Favour::Seed(Kind::Moonflower), "More seeds, often moonflowers."),
-    ("tiny_key", "the locked garden gate", "上了锁的花园门", Favour::Gear, "Gear more likely."),
+/// What opens a special place, for good.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Needs {
+    /// Finding this rare treasure.
+    Treasure(&'static str),
+    /// Reaching this much power once.
+    Power(u32),
+}
+
+struct SpecialPlace {
+    /// Saved as "place:<key>" once open; a treasure place's key is its treasure.
+    key: &'static str,
+    en: &'static str,
+    zh: &'static str,
+    favour: Favour,
+    /// How the journal describes what it's good for.
+    good_for: &'static str,
+    needs: Needs,
+    /// The line when it opens.
+    opened: &'static str,
+}
+
+/// Places Mochi can't go at first. New ones go at the end: trips in
+/// progress remember their place by position.
+const SPECIAL_PLACES: &[SpecialPlace] = &[
+    SpecialPlace {
+        key: "crystal",
+        en: "the crystal caves",
+        zh: "水晶洞",
+        favour: Favour::Rare,
+        good_for: "Rare finds more likely.",
+        needs: Needs::Treasure("crystal"),
+        opened: "🗺 A new place to explore: the crystal caves!",
+    },
+    SpecialPlace {
+        key: "golden_leaf",
+        en: "the golden forest",
+        zh: "金色森林",
+        favour: Favour::Seed(Kind::Sunflower),
+        good_for: "More seeds, mostly sunflowers.",
+        needs: Needs::Treasure("golden_leaf"),
+        opened: "🗺 A new place to explore: the golden forest!",
+    },
+    SpecialPlace {
+        key: "moonstone",
+        en: "the moonlit pond",
+        zh: "月光池塘",
+        favour: Favour::Seed(Kind::Moonflower),
+        good_for: "More seeds, often moonflowers.",
+        needs: Needs::Treasure("moonstone"),
+        opened: "🗺 A new place to explore: the moonlit pond!",
+    },
+    SpecialPlace {
+        key: "tiny_key",
+        en: "the locked garden gate",
+        zh: "上了锁的花园门",
+        favour: Favour::Gear,
+        good_for: "Gear more likely.",
+        needs: Needs::Treasure("tiny_key"),
+        opened: "🗺 A new place to explore: the locked garden gate!",
+    },
+    SpecialPlace {
+        key: "summit",
+        en: "the mountain top",
+        zh: "山顶",
+        favour: Favour::Summit,
+        good_for: "Two extra finds every trip.",
+        needs: Needs::Power(10),
+        opened: "⛰ Mochi feels brave enough for the mountain top now!",
+    },
+    SpecialPlace {
+        key: "clouds",
+        en: "the cloud island",
+        zh: "云朵岛",
+        favour: Favour::Clouds,
+        good_for: "Rare finds much more likely, and more gear.",
+        needs: Needs::Power(15),
+        opened: "☁ Mochi is strong enough to reach the cloud island!",
+    },
 ];
+
+/// The strongest gear Mochi can find at this power: power 3 gear needs
+/// power 4, power 4 gear needs 7, and power 5 gear needs 10.
+fn gear_cap(power: u32) -> u32 {
+    match power {
+        0..4 => 2,
+        4..7 => 3,
+        7..10 => 4,
+        _ => 5,
+    }
+}
+
+/// The power that lets Mochi find stronger gear next, and how strong.
+fn next_gear(power: u32) -> Option<(u32, u32)> {
+    [(4, 3), (7, 4), (10, 5)].into_iter().find(|&(need, _)| power < need)
+}
+
+/// A find that counts as rare: a rare treasure or seed, or strong gear.
+fn is_rare(loot: &Loot) -> bool {
+    match loot {
+        Loot::Treasure { id } => treasure_by_id(id).is_some_and(|t| t.rare),
+        Loot::Seed { seed } => seed_info(*seed).rare,
+        Loot::Gear { id, .. } => item_by_id(id).is_some_and(|i| i.power >= 4),
+        Loot::Berries { .. } => false,
+    }
+}
 
 /// Spare common treasures it takes to polish gear to +1, +2 and +3.
 pub const POLISH_COST: [u32; MAX_LEVEL as usize] = [3, 5, 7];
@@ -287,7 +389,7 @@ const SPECIAL_PLACE_CHANCE: f64 = 0.4;
 /// A trip's place: the common places first, then the special ones.
 fn place_at(i: usize) -> (&'static str, &'static str, Favour) {
     match i.checked_sub(PLACES.len()).and_then(|j| SPECIAL_PLACES.get(j)) {
-        Some(&(_, en, zh, favour, _)) => (en, zh, favour),
+        Some(p) => (p.en, p.zh, p.favour),
         None => {
             let (en, zh) = PLACES[i % PLACES.len()];
             (en, zh, Favour::None)
@@ -381,6 +483,9 @@ pub struct Entry {
     /// Home-cooked treats Mochi took along.
     #[serde(default)]
     pub treats: Vec<Recipe>,
+    /// How many finds were rare.
+    #[serde(default)]
+    pub rare: u32,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -449,13 +554,17 @@ impl Save {
         self.finds.get(id).is_some_and(|n| *n > 0)
     }
 
-    /// Grants any collection rewards the finds so far have earned, and
-    /// returns a line about each new one.
-    fn unlock(&mut self) -> Vec<String> {
+    /// Grants any rewards the finds so far, and `power` now, have earned,
+    /// and returns a line about each new one.
+    fn unlock(&mut self, power: u32) -> Vec<String> {
         let mut new = Vec::new();
-        for &(id, en, _, _, _) in SPECIAL_PLACES {
-            if self.found(id) && self.unlocked.insert(format!("place:{id}")) {
-                new.push(format!("🗺 A new place to explore: {en}!"));
+        for p in SPECIAL_PLACES {
+            let earned = match p.needs {
+                Needs::Treasure(id) => self.found(id),
+                Needs::Power(need) => power >= need,
+            };
+            if earned && self.unlocked.insert(format!("place:{}", p.key)) {
+                new.push(p.opened.to_string());
             }
         }
         if TREASURES.iter().filter(|t| !t.rare).all(|t| self.found(t.id)) && self.unlocked.insert("satchel".into()) {
@@ -475,7 +584,7 @@ impl Save {
         SPECIAL_PLACES
             .iter()
             .enumerate()
-            .filter(|(_, p)| self.unlocked.contains(&format!("place:{}", p.0)))
+            .filter(|(_, p)| self.unlocked.contains(&format!("place:{}", p.key)))
             .map(|(i, _)| PLACES.len() + i)
             .collect()
     }
@@ -636,33 +745,28 @@ fn roll_loot(rng: &mut impl Rng, finds: u32, power: u32, perks: &[Perk], owned: 
         return Vec::new();
     }
     let count = |p: Perk| perks.iter().filter(|x| **x == p).count() as u32;
-    let finds = finds + count(Perk::ExtraFind);
-    let rare_bonus = if favour == Favour::Rare { 0.06 } else { 0.0 };
-    let rare_chance = (0.04 + 0.01 * power as f64 + 0.05 * count(Perk::Rarer) as f64 + rare_bonus).min(0.5);
-    let gear_weight = (10.0 + power as f64 * 0.5) * if favour == Favour::Gear { 2.0 } else { 1.0 };
-    let berry_weight = 22.0 + 15.0 * count(Perk::MoreBerries) as f64;
+    let finds = finds + count(Perk::ExtraFind) + if favour == Favour::Summit { 2 } else { 0 };
+    let c = Chances::new(power, perks, favour);
     let favoured_seed = if let Favour::Seed(k) = favour { Some(k) } else { None };
-    let seed_weight = if favoured_seed.is_some() { 26.0 } else { 14.0 };
-    let treasure_weight = 50.0;
 
     let mut owned = owned.clone();
     let mut loot = Vec::new();
     let mut berries = 0;
     for _ in 0..finds {
-        let rare = rng.random_bool(rare_chance);
-        let roll = rng.random_range(0.0..gear_weight + berry_weight + seed_weight + treasure_weight);
+        let rare = rng.random_bool(c.rare);
+        let roll = rng.random_range(0.0..c.total());
         let found = if rare {
             match rng.random_range(0..3) {
-                0 => pick_gear(rng, &mut owned, 4).or_else(|| pick_treasure(rng, true)),
+                0 => pick_gear(rng, &mut owned, 4, power).or_else(|| pick_treasure(rng, true)),
                 1 => Some(pick_seed(rng, true)),
                 _ => pick_treasure(rng, true),
             }
-        } else if roll < gear_weight {
-            pick_gear(rng, &mut owned, 0).or_else(|| pick_treasure(rng, false))
-        } else if roll < gear_weight + berry_weight {
+        } else if roll < c.gear {
+            pick_gear(rng, &mut owned, 0, power).or_else(|| pick_treasure(rng, false))
+        } else if roll < c.gear + c.berry {
             berries += rng.random_range(1..=2);
             None
-        } else if roll < gear_weight + berry_weight + seed_weight {
+        } else if roll < c.gear + c.berry + c.seed {
             match favoured_seed {
                 Some(seed) if rng.random_bool(0.5) => Some(Loot::Seed { seed }),
                 _ => Some(pick_seed(rng, false)),
@@ -678,12 +782,55 @@ fn roll_loot(rng: &mut impl Rng, finds: u32, power: u32, perks: &[Perk], owned: 
     loot
 }
 
-/// A piece of gear that's new or can still get stronger, at least `min_power`;
-/// stronger gear is rarer.
-fn pick_gear(rng: &mut impl Rng, owned: &mut BTreeMap<String, u32>, min_power: u32) -> Option<Loot> {
+/// The odds for each find: the chance it's rare, and otherwise how the
+/// kinds of find are weighted.
+struct Chances {
+    rare: f64,
+    gear: f64,
+    berry: f64,
+    seed: f64,
+    treasure: f64,
+}
+
+impl Chances {
+    fn new(power: u32, perks: &[Perk], favour: Favour) -> Chances {
+        let count = |p: Perk| perks.iter().filter(|x| **x == p).count() as f64;
+        let rare_bonus = match favour {
+            Favour::Rare => 0.06,
+            Favour::Clouds => 0.12,
+            _ => 0.0,
+        };
+        let gear_boost = match favour {
+            Favour::Gear => 2.0,
+            Favour::Clouds => 1.5,
+            _ => 1.0,
+        };
+        Chances {
+            rare: (0.04 + 0.01 * power as f64 + 0.05 * count(Perk::Rarer) + rare_bonus).min(0.5),
+            gear: (10.0 + power as f64 * 0.5) * gear_boost,
+            berry: 22.0 + 15.0 * count(Perk::MoreBerries),
+            seed: if matches!(favour, Favour::Seed(_)) { 26.0 } else { 14.0 },
+            treasure: 50.0,
+        }
+    }
+
+    fn total(&self) -> f64 {
+        self.gear + self.berry + self.seed + self.treasure
+    }
+
+    /// Roughly how often a find is gear (a third of rare finds are).
+    fn gear_share(&self) -> f64 {
+        (1.0 - self.rare) * self.gear / self.total() + self.rare / 3.0
+    }
+}
+
+/// A piece of gear that's new or can still get stronger, at least
+/// `min_power` and no stronger than `power` allows; stronger gear is rarer.
+fn pick_gear(rng: &mut impl Rng, owned: &mut BTreeMap<String, u32>, min_power: u32, power: u32) -> Option<Loot> {
+    let cap = gear_cap(power);
     let open: Vec<&Item> = ITEMS
         .iter()
-        .filter(|i| i.id != SATCHEL && i.power >= min_power && owned.get(i.id).is_none_or(|l| *l < MAX_LEVEL))
+        .filter(|i| i.id != SATCHEL && (min_power..=cap).contains(&i.power) && owned.get(i.id).is_none_or(|l| *l < MAX_LEVEL))
         .collect();
     let total: u32 = open.iter().map(|i| 6 - i.power).sum();
     if total == 0 {
@@ -809,6 +956,20 @@ pub struct View {
     treats: Vec<Recipe>,
     treat_limit: usize,
     recipes: Vec<RecipeView>,
+    odds: Odds,
+}
+
+/// What power does right now, for the journal.
+#[derive(Clone, Serialize)]
+pub struct Odds {
+    /// Percent of finds that are rare, at an ordinary place.
+    rare: u32,
+    /// Percent of finds that are gear, about.
+    gear: u32,
+    /// The strongest gear Mochi can find now.
+    gear_cap: u32,
+    /// (power needed, gear strength it opens), if there's more to open.
+    next_gear: Option<(u32, u32)>,
 }
 
 #[derive(Clone, Serialize)]
@@ -823,8 +984,12 @@ pub struct RecipeView {
 
 #[derive(Clone, Serialize)]
 pub struct PlaceView {
+    key: &'static str,
     name: &'static str,
-    treasure: &'static str,
+    /// The treasure that opens it, if one does.
+    treasure: Option<&'static str>,
+    /// The power that opens it, if that's what does.
+    needs_power: Option<u32>,
     unlocked: bool,
     good_for: &'static str,
 }
@@ -859,7 +1024,7 @@ impl Adventure {
     pub fn load(db: Arc<Db>, mood: SharedMood) -> Adventure {
         let mut save: Save = db.get_state(STATE_KEY).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
         // Rewards a collection earned before they existed.
-        save.unlock();
+        save.unlock(save.gear_power() + mood_power(mood.lock().map(|m| m.happiness).unwrap_or(50.0)));
         Adventure { save: Mutex::new(save), db, mood, garden: Mutex::new(GardenReport::default()) }
     }
 
@@ -887,8 +1052,10 @@ impl Adventure {
         let gear_power = s.gear_power();
         let mood_power = self.mood_power();
         let sunflower_power = garden.sunflowers().len() as u32;
+        let power = gear_power + mood_power + sunflower_power;
+        let chances = Chances::new(power, &s.perks(), Favour::None);
         View {
-            power: gear_power + mood_power + sunflower_power,
+            power,
             gear_power,
             mood_power,
             weapon: s.weapon.clone(),
@@ -916,11 +1083,13 @@ impl Adventure {
             seeds: SEEDS,
             places: SPECIAL_PLACES
                 .iter()
-                .map(|&(treasure, name, _, _, good_for)| PlaceView {
-                    name,
-                    treasure,
-                    unlocked: s.unlocked.contains(&format!("place:{treasure}")),
-                    good_for,
+                .map(|p| PlaceView {
+                    key: p.key,
+                    name: p.en,
+                    treasure: if let Needs::Treasure(t) = p.needs { Some(t) } else { None },
+                    needs_power: if let Needs::Power(n) = p.needs { Some(n) } else { None },
+                    unlocked: s.unlocked.contains(&format!("place:{}", p.key)),
+                    good_for: p.good_for,
                 })
                 .collect(),
             badge: s.unlocked.contains("badge"),
@@ -939,6 +1108,12 @@ impl Adventure {
                 .iter()
                 .map(|info| RecipeView { info, known: s.knows(info), blocked: s.can_cook(info).err() })
                 .collect(),
+            odds: Odds {
+                rare: (chances.rare * 100.0).round() as u32,
+                gear: (chances.gear_share() * 100.0).round() as u32,
+                gear_cap: gear_cap(power),
+                next_gear: next_gear(power),
+            },
         }
     }
 
@@ -996,6 +1171,7 @@ impl Adventure {
             }
             self.store(&s);
         }
+        self.check_power(app);
         self.changed(app);
         Ok(())
     }
@@ -1054,8 +1230,32 @@ impl Adventure {
             s.polish(id)?;
             self.store(&s);
         }
+        self.check_power(app);
         self.changed(app);
         Ok(())
+    }
+
+    /// Opens places Mochi's power now reaches, with a notice. Waits while
+    /// Mochi is away: the trip home checks too, and tells about it then.
+    pub fn check_power(&self, app: &AppHandle) {
+        let lines = {
+            let mut s = self.lock();
+            if s.trip.is_some() {
+                return;
+            }
+            let power = s.gear_power() + self.mood_power() + self.garden().sunflowers().len() as u32;
+            let lines = s.unlock(power);
+            if lines.is_empty() {
+                return;
+            }
+            self.store(&s);
+            lines
+        };
+        notice::show(
+            app,
+            Notice::new("adventure", "🗺", lines.join("\n")).button("journal:open", "Journal").button("dismiss", "Yay!"),
+        );
+        self.changed(app);
     }
 
     /// Makes a wish for the next trip, or takes it back (and the treasure) with None.
@@ -1086,7 +1286,7 @@ impl Adventure {
             let mut rng = rand::rng();
             let special = s.special_places();
             let wished = match &s.wish {
-                Some((Wish::Place { treasure }, _)) => SPECIAL_PLACES.iter().position(|p| p.0 == treasure).map(|i| PLACES.len() + i),
+                Some((Wish::Place { treasure }, _)) => SPECIAL_PLACES.iter().position(|p| p.key == treasure).map(|i| PLACES.len() + i),
                 _ => None,
             };
             if wished.is_some() {
@@ -1162,10 +1362,11 @@ impl Adventure {
             let (place, place_zh, favour) = place_at(trip.place);
             let loot = roll_loot(&mut rand::rng(), finds, power, &perks, &s.owned, favour);
             s.keep(&loot);
-            let unlocks = s.unlock();
+            let unlocks = s.unlock(power);
+            let rare = loot.iter().filter(|l| is_rare(l)).count() as u32;
             let weapon = s.weapon.as_deref().and_then(item_by_id);
             let story = plain_story(place, place_zh, weapon, &loot, chinese);
-            let entry = Entry { at: now, minutes, place: place.into(), story, loot, power, boosts, unlocks, lucky, treats };
+            let entry = Entry { at: now, minutes, place: place.into(), story, loot, power, boosts, unlocks, lucky, treats, rare };
             // Now and then the story mentions something from the collection.
             let keepsake = rand::rng().random_bool(0.35).then(|| s.collection()).flatten();
             s.journal.push(entry.clone());
@@ -1177,6 +1378,11 @@ impl Adventure {
 
         let found: Vec<String> = entry.loot.iter().map(Loot::describe).collect();
         let mut found_line = if found.is_empty() { String::new() } else { format!("\nFound: {}", found.join(", ")) };
+        match entry.rare {
+            0 => {}
+            1 => found_line.push_str("\n✨ A rare find!"),
+            n => found_line.push_str(&format!("\n✨ {n} rare finds!")),
+        }
         for line in &entry.unlocks {
             found_line.push_str(&format!("\n{line}"));
         }
@@ -1211,7 +1417,7 @@ impl Adventure {
         tauri::async_runtime::spawn(async move {
             let story = app
                 .state::<Brain>()
-                .trip_story(&app, &entry.place, entry.minutes, weapon.as_deref(), &words, keepsake.as_deref())
+                .trip_story(&app, &entry.place, entry.minutes, entry.power, weapon.as_deref(), &words, keepsake.as_deref())
                 .await;
             let story = story.unwrap_or(entry.story.clone());
             let adventure = app.state::<Adventure>();
@@ -1271,6 +1477,8 @@ pub fn spawn(app: AppHandle) {
             if adventure.trip().is_some_and(|t| t.kind == TripKind::Explore && db::now() >= t.ends_at) {
                 adventure.finish(&app, TripKind::Explore);
             }
+            // Happiness and sunflowers change power too.
+            adventure.check_power(&app);
         }
     });
 }
@@ -1354,23 +1562,75 @@ mod tests {
     fn collecting_unlocks_places_the_satchel_and_the_badge_once() {
         let mut save = Save::default();
         save.finds.insert("crystal".into(), 1);
-        assert_eq!(save.unlock().len(), 1);
+        assert_eq!(save.unlock(0).len(), 1);
         assert_eq!(save.special_places(), vec![PLACES.len()]);
         assert_eq!(place_at(PLACES.len()).2, Favour::Rare);
-        assert!(save.unlock().is_empty(), "each reward only once");
+        assert!(save.unlock(0).is_empty(), "each reward only once");
 
         for t in TREASURES.iter().filter(|t| !t.rare) {
             save.finds.insert(t.id.into(), 1);
         }
-        assert_eq!(save.unlock().len(), 1);
+        assert_eq!(save.unlock(0).len(), 1);
         assert_eq!(save.charm.as_deref(), Some(SATCHEL));
 
         for t in TREASURES {
             save.finds.insert(t.id.into(), 1);
         }
         // Three more places and the badge.
-        assert_eq!(save.unlock().len(), 4);
+        assert_eq!(save.unlock(0).len(), 4);
         assert!(save.unlocked.contains("badge"));
+    }
+
+    #[test]
+    fn power_opens_the_mountain_and_the_clouds_for_good() {
+        let mut save = Save::default();
+        assert!(save.unlock(9).is_empty());
+        assert_eq!(save.unlock(10).len(), 1);
+        assert_eq!(save.unlock(14).len(), 0, "the mountain only once");
+        assert_eq!(save.unlock(15).len(), 1);
+        // Power dropping again doesn't close anything.
+        assert!(save.unlock(0).is_empty());
+        let places: Vec<Favour> = save.special_places().into_iter().map(|i| place_at(i).2).collect();
+        assert_eq!(places, vec![Favour::Summit, Favour::Clouds]);
+        save.finds.insert("pebble".into(), 2);
+        assert!(save.make_wish(Wish::Place { treasure: "clouds".into() }).is_ok());
+    }
+
+    #[test]
+    fn the_mountain_top_gives_two_more_finds() {
+        let mut a = StdRng::seed_from_u64(7);
+        let mut b = StdRng::seed_from_u64(7);
+        let finds = |loot: &[Loot]| loot.iter().filter(|l| !matches!(l, Loot::Berries { .. })).count();
+        let (mut plain, mut summit) = (0, 0);
+        for _ in 0..200 {
+            plain += finds(&roll_loot(&mut a, 3, 10, &[], &BTreeMap::new(), Favour::None));
+            summit += finds(&roll_loot(&mut b, 3, 10, &[], &BTreeMap::new(), Favour::Summit));
+        }
+        assert!(summit > plain + 200, "{summit} vs {plain}");
+    }
+
+    #[test]
+    fn weak_mochi_finds_only_weak_gear() {
+        let mut rng = StdRng::seed_from_u64(8);
+        for _ in 0..300 {
+            for l in roll_loot(&mut rng, 12, 1, &[Perk::Rarer], &BTreeMap::new(), Favour::Gear) {
+                if let Loot::Gear { id, .. } = l {
+                    assert!(item_by_id(&id).unwrap().power <= 2, "{id}");
+                }
+            }
+        }
+        assert_eq!((gear_cap(3), gear_cap(4), gear_cap(7), gear_cap(10)), (2, 3, 4, 5));
+        assert_eq!(next_gear(8), Some((10, 5)));
+        assert_eq!(next_gear(10), None);
+    }
+
+    #[test]
+    fn rare_finds_are_rare_treasures_seeds_and_strong_gear() {
+        assert!(is_rare(&Loot::Treasure { id: "crystal".into() }));
+        assert!(!is_rare(&Loot::Treasure { id: "acorn".into() }));
+        assert!(is_rare(&Loot::Gear { id: "star_pin".into(), level: 0 }));
+        assert!(!is_rare(&Loot::Gear { id: "twig_sword".into(), level: 1 }));
+        assert!(!is_rare(&Loot::Berries { count: 2 }));
     }
 
     #[test]
@@ -1392,7 +1652,7 @@ mod tests {
         assert!(save.make_wish(Wish::Luck).is_err(), "no spares");
         save.finds.insert("crystal".into(), 2);
         assert!(save.make_wish(Wish::Place { treasure: "moonstone".into() }).is_err(), "not unlocked");
-        save.unlock();
+        save.unlock(0);
         save.make_wish(Wish::Place { treasure: "crystal".into() }).unwrap();
         assert_eq!(save.finds["crystal"], 1);
         assert!(save.make_wish(Wish::Luck).is_err(), "one wish at a time");
