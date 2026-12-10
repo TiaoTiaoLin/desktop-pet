@@ -18,6 +18,7 @@ use crate::settings::SettingsStore;
 use crate::mood::SharedMood;
 use crate::pet::{Cmd, PetHandle};
 use crate::screen::{Look, LookInfo};
+use crate::weather::Weather;
 
 const DEFAULT_PERSONA: &str = include_str!("../persona.md");
 const HISTORY_LIMIT: usize = 16;
@@ -41,7 +42,7 @@ complete summary. For translations, summaries and explanations of what is on scr
 rule does not apply; still write plain text without markdown, though line breaks are fine.";
 
 /// The daily hello (see greeting.rs).
-const GREET_RULES: &str = "This message is not from your human: it tells you they just sat down at the computer for the first time today. Greet them in one or two short sentences, warm and in character, fitting the time of day. If they have reminders today, mention them briefly. If something from your memories or recent chats deserves a gentle follow-up (a plan, an event, how something went), you may ask about one thing. Don't recite everything you know, and don't use action tags.";
+const GREET_RULES: &str = "This message is not from your human: it tells you they just sat down at the computer for the first time today. Greet them in one or two short sentences, warm and in character, fitting the time of day. If they have reminders today, mention them briefly. If the weather is given and matters (rain, snow, very cold or hot), add a short caring tip. If something from your memories or recent chats deserves a gentle follow-up (a plan, an event, how something went), you may ask about one thing. Don't recite everything you know, and don't use action tags.";
 
 /// Earlier chats newer than this can be followed up in the daily hello.
 const GREET_LOOKBACK_SECS: i64 = 3 * 24 * 3600;
@@ -219,7 +220,13 @@ impl Brain {
         let seen_title = look.as_ref().map(|l| l.title.clone());
         let last_chat_at = self.last_chat_at.lock().ok().and_then(|mut t| t.replace(db::now()));
         let settings = app.state::<SettingsStore>().get();
-        let rules: Vec<&str> = settings.reply_rule().into_iter().chain(spoken.then_some(VOICE_RULES)).collect();
+        let weather = weather_line(app);
+        let rules: Vec<&str> = settings
+            .reply_rule()
+            .into_iter()
+            .chain(weather.as_deref())
+            .chain(spoken.then_some(VOICE_RULES))
+            .collect();
 
         let messages = {
             let mut history = self.history.lock().unwrap_or_else(|e| e.into_inner());
@@ -302,7 +309,8 @@ impl Brain {
             .collect();
 
         let last_chat_at = self.last_chat_at.lock().ok().and_then(|t| *t);
-        let rules: Vec<&str> = settings.reply_rule().into_iter().chain([GREET_RULES]).collect();
+        let weather = weather_line(app);
+        let rules: Vec<&str> = settings.reply_rule().into_iter().chain(weather.as_deref()).chain([GREET_RULES]).collect();
         let mut messages = vec![Message::new("system", self.system_prompt(last_chat_at, &rules))];
         // Recent chats, so it can follow up on something.
         let since = db::now() - GREET_LOOKBACK_SECS;
@@ -399,6 +407,11 @@ impl Brain {
         self.forget_conversation();
         let _ = self.db.clear_facts();
     }
+}
+
+/// Today's weather for the prompt, if you turned weather on and it's fresh.
+fn weather_line(app: &AppHandle) -> Option<String> {
+    app.state::<Weather>().fresh(app).map(|(f, place)| f.describe(&place))
 }
 
 /// A plain hello for when the model isn't available.

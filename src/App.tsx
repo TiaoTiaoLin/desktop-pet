@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import Pet, { type Anim, type Feel, type Gaze } from "./Pet";
+import Pet, { type Anim, type Feel, type Gaze, type Outfit } from "./Pet";
 import ChatPanel from "./ChatPanel";
 import NoticeCard, { type Notice } from "./NoticeCard";
 import FocusTimer, { type FocusSession } from "./FocusTimer";
@@ -19,6 +19,7 @@ const BAR_HIDE_MS = 600;
 export default function App() {
   const [state, setState] = useState<PetState>({ anim: "fall", facing: -1, feel: "content", tired: false });
   const [gaze, setGaze] = useState<Gaze>([0, 0]);
+  const [outfit, setOutfit] = useState<Outfit | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
   const [notices, setNotices] = useState<Notice[]>([]);
   const [focus, setFocus] = useState<FocusSession | null>(null);
@@ -47,12 +48,14 @@ export default function App() {
       listen("open-chat", () => openChat()),
       listen<boolean>("pet-hover", (e) => setHover(e.payload)),
       listen<Gaze>("pet-gaze", (e) => setGaze(e.payload)),
+      listen<Outfit | null>("outfit", (e) => setOutfit(e.payload)),
       // A newer notice with the same id (e.g. the focus timer) replaces the old one.
       listen<Notice>("notice", (e) => setNotices((n) => [...n.filter((x) => x.id !== e.payload.id), e.payload])),
       listen<FocusSession | null>("focus-state", (e) => setFocus(e.payload)),
     ];
     offs[0].then(() => invoke("pet_ready"));
     invoke<FocusSession | null>("focus_state").then(setFocus);
+    invoke<Outfit | null>("weather_outfit").then(setOutfit);
     invoke<VoiceStatus>("voice_status").then((v) => setCanTalk(v.listen));
     return () => offs.forEach((off) => off.then((f) => f()));
   }, [openChat]);
@@ -154,7 +157,7 @@ export default function App() {
         onDoubleClick={() => openChat()}
         onContextMenu={() => (pinned ? closeBar() : setPinned(true))}
       >
-        <Pet anim={state.anim} facing={state.facing} feel={state.feel} tired={state.tired} gaze={gaze} />
+        <Pet anim={state.anim} facing={state.facing} feel={state.feel} tired={state.tired} gaze={gaze} outfit={outfit} />
         {focus && <FocusTimer session={focus} />}
       </div>
     </div>

@@ -15,21 +15,35 @@ export type Anim =
   | "loved"
   | "climb"
   | "hang"
-  | "jump";
+  | "jump"
+  // Weather moments
+  | "splash"
+  | "shake"
+  | "catch_snow"
+  | "snowman"
+  | "shiver"
+  | "fan"
+  | "melt"
+  | "butterfly";
 
 /** How Mochi feels, from its mood: shown in its face and sprout. */
 export type Feel = "happy" | "content" | "lonely";
 
+/** What Mochi wears for the weather (opt-in, see Settings). */
+export type Outfit = "rain" | "snow" | "cold" | "hot" | "sunny";
+
 /** Where the eyes look, in tenths: x and y in -10..=10 (screen directions). */
 export type Gaze = [number, number];
 
-type Props = { anim: Anim; facing: number; feel: Feel; tired: boolean; gaze: Gaze };
+type Props = { anim: Anim; facing: number; feel: Feel; tired: boolean; gaze: Gaze; outfit: Outfit | null };
 
 /**
  * "Mochi": an original, chubby, always-sleepy creature, drawn facing left.
  * Placeholder art; swap for your own later.
  */
-export default function Pet({ anim, facing, feel, tired, gaze }: Props) {
+export default function Pet({ anim, facing, feel, tired, gaze, outfit }: Props) {
+  const warm = outfit === "cold" || outfit === "snow";
+  const eyesShut = ["sleep", "yawn", "dizzy", "shake", "melt"].includes(anim);
   // The art is mirrored when facing right, so flip the horizontal gaze to match.
   const style = {
     "--facing": facing,
@@ -41,6 +55,36 @@ export default function Pet({ anim, facing, feel, tired, gaze }: Props) {
       <svg viewBox="0 0 120 100" className="pet-svg" aria-hidden>
         <ellipse className="shadow" cx="60" cy="97" rx="44" ry="4" />
         <g className="facing">
+          {anim === "snowman" && (
+            <g className="snowman">
+              <circle cx="138" cy="86" r="10" />
+              <circle cx="138" cy="70" r="7" />
+              <circle className="coal" cx="135.5" cy="68.5" r="1.1" />
+              <circle className="coal" cx="140.5" cy="68.5" r="1.1" />
+              <path className="carrot" d="M138 71 L 131 72.5 L 138 73 Z" />
+            </g>
+          )}
+          {anim === "fan" && (
+            <g className="fan">
+              <path d="M6 54 L -8 32 A 26 26 0 0 1 20 32 Z" />
+              <path className="folds" d="M6 54 L -2 30 M 6 54 L 6 28 M 6 54 L 14 30" />
+            </g>
+          )}
+          {anim === "shiver" && (
+            <g className="breath">
+              <circle cx="46" cy="58" r="3" />
+              <circle cx="46" cy="58" r="2.4" />
+            </g>
+          )}
+          {anim === "butterfly" && (
+            <g className="butterfly">
+              <g className="wings">
+                <path d="M0 0 C -6 -7, -10 -1, -1 2 Z" />
+                <path d="M0 0 C 6 -7, 10 -1, 1 2 Z" />
+              </g>
+              <path className="body" d="M0 -2 L 0 3" />
+            </g>
+          )}
           <g className="body-group">
             {/* Leaf sprout */}
             <g className="sprout">
@@ -59,6 +103,13 @@ export default function Pet({ anim, facing, feel, tired, gaze }: Props) {
               d="M60 18 C 90 18, 108 50, 108 72 C 108 90, 90 96, 60 96 C 30 96, 12 90, 12 72 C 12 50, 30 18, 60 18 Z"
             />
             <ellipse className="belly" cx="58" cy="72" rx="34" ry="20" />
+            {warm && (
+              <g className="scarf">
+                <path d="M82 70 L 86 89 L 95 86 L 89 68 Z" />
+                <path d="M17 63 Q 60 74 103 63 L 103 71 Q 60 82 17 71 Z" />
+                <path className="scarf-stripe" d="M86 77 L 93 75 M 88 83 L 94 81" />
+              </g>
+            )}
             {/* Stubby arms */}
             <ellipse className="skin arm arm-l" cx="15" cy="64" rx="7" ry="11" />
             <ellipse className="skin arm arm-r" cx="105" cy="64" rx="7" ry="11" />
@@ -68,8 +119,67 @@ export default function Pet({ anim, facing, feel, tired, gaze }: Props) {
             <ellipse className="blush" cx="32" cy="54" rx="6" ry="3" />
             <ellipse className="blush" cx="78" cy="54" rx="6" ry="3" />
             <Mouth anim={anim} feel={feel} />
+            {anim === "catch_snow" && <ellipse className="tongue" cx="55" cy="61" rx="2.6" ry="2.2" />}
+            {warm && (
+              <g className="beanie">
+                <path className="knit" d="M33 33 C 36 8, 84 8, 87 33 Z" />
+                <path className="band" d="M31 33 Q 60 26 89 33 L 88 39 Q 60 32 32 39 Z" />
+                <circle className="pompom" cx="70" cy="12" r="5" />
+              </g>
+            )}
+            {outfit === "rain" && (
+              <g className="souwester">
+                <path d="M38 31 C 40 12, 80 12, 82 31 Z" />
+                <path d="M24 33 Q 60 24 96 33 Q 98 39 90 38 Q 60 30 30 38 Q 22 39 24 33 Z" />
+              </g>
+            )}
+            {outfit === "hot" && !eyesShut && (
+              <g className="shades">
+                <path d="M33 40 H 49 V 45 Q 49 50 44 50 H 38 Q 33 50 33 45 Z" />
+                <path d="M61 40 H 77 V 45 Q 77 50 72 50 H 66 Q 61 50 61 45 Z" />
+                <path className="bridge" d="M49 42 Q 55 39 61 42" />
+                <path className="glint" d="M36 43 L 39 41 M 64 43 L 67 41" />
+              </g>
+            )}
+            {outfit === "hot" && <path className="sweat" d="M92 30 Q 95 36 92 38 Q 89 36 92 30 Z" />}
           </g>
         </g>
+        {(anim === "splash" || anim === "melt") && <ellipse className="puddle" cx="60" cy="96" rx="44" ry="5" />}
+        {anim === "splash" && (
+          <g className="splash">
+            {[-1, -0.4, 0.4, 1].map((d) => (
+              <circle key={d} cx={60 + d * 30} cy="94" r="2.4" style={{ "--dx": `${d * 14}px` } as CSSProperties} />
+            ))}
+          </g>
+        )}
+        {anim === "shake" && (
+          <g className="flung">
+            {[
+              [8, 40, -14, -8],
+              [112, 40, 14, -8],
+              [4, 70, -16, 2],
+              [116, 70, 16, 2],
+              [30, 20, -8, -14],
+              [90, 20, 8, -14],
+            ].map(([x, y, dx, dy]) => (
+              <circle key={`${x},${y}`} cx={x} cy={y} r="2" style={{ "--dx": `${dx}px`, "--dy": `${dy}px` } as CSSProperties} />
+            ))}
+          </g>
+        )}
+        {outfit === "rain" && (
+          <g className="raindrops">
+            {[8, 30, 52, 74, 96, 114].map((x, i) => (
+              <path key={x} d={`M${x} -8 l -2 7`} style={{ animationDelay: `${(i * 0.37) % 1.1}s` }} />
+            ))}
+          </g>
+        )}
+        {outfit === "snow" && (
+          <g className="snowflakes">
+            {[10, 34, 58, 82, 106].map((x, i) => (
+              <circle key={x} cx={x} cy={-6} r={2.2} style={{ animationDelay: `${(i * 0.9) % 3.5}s` }} />
+            ))}
+          </g>
+        )}
         {anim === "sleep" && (
           <g className="zzz">
             <text x="86" y="22">z</text>
@@ -113,6 +223,7 @@ function spiral(x: number, y: number) {
 function Eyes({ anim }: { anim: Anim }) {
   switch (anim) {
     case "sleep":
+    case "melt":
       return (
         <g className="line">
           <path d="M35 46 Q 41 50 47 46" />
@@ -120,6 +231,7 @@ function Eyes({ anim }: { anim: Anim }) {
         </g>
       );
     case "yawn":
+    case "shake":
       // Squeezed shut.
       return (
         <g className="line">
@@ -131,6 +243,8 @@ function Eyes({ anim }: { anim: Anim }) {
     case "wave":
     case "loved":
     case "jump":
+    case "splash":
+    case "snowman":
       return (
         <g className="line">
           <path d="M35 48 Q 41 41 47 48" />
@@ -185,11 +299,17 @@ function Mouth({ anim, feel }: { anim: Anim; feel: Feel }) {
         </g>
       );
     case "dizzy":
+    case "shiver":
+    case "melt":
       return <path className="line-path" d="M48 59 Q 51.5 56 55 59 T 62 59" />;
+    case "catch_snow":
+      return <ellipse className="mouth-o" cx="55" cy="58" rx="4" ry="4.5" />;
     case "happy":
     case "wave":
     case "loved":
     case "jump":
+    case "splash":
+    case "snowman":
       // Open, beaming smile.
       return <path className="mouth-open" d="M49 55 Q 55 55 61 55 Q 60 62 55 62 Q 50 62 49 55 Z" />;
   }

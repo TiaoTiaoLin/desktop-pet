@@ -17,6 +17,7 @@ use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewW
 use crate::input;
 use crate::mood::SharedMood;
 use crate::platforms::{self, Platform};
+use crate::weather::Outfit;
 
 const TICK: Duration = Duration::from_millis(16);
 const GRAVITY: f64 = 2600.0; // logical px/s²
@@ -80,6 +81,10 @@ pub enum Cmd {
     Attention,
     /// An action chosen by the AI, such as a hop.
     Act(Anim),
+    /// The weather changed (None: weather is off or unremarkable).
+    Weather(Option<Outfit>),
+    /// Do one of the current weather's little moments now (a preview).
+    WeatherMoment,
 }
 
 /// Managed Tauri state: how commands talk to the pet loop.
@@ -116,6 +121,36 @@ pub enum Anim {
     Hang,
     /// Jumping up onto a window.
     Jump,
+    // Weather moments.
+    /// Rain: jumps in a puddle.
+    Splash,
+    /// Rain: shakes the water off.
+    Shake,
+    /// Snow: catches snowflakes on its tongue.
+    CatchSnow,
+    /// Snow: builds a tiny snowman.
+    Snowman,
+    /// Cold: shivers, hugging itself.
+    Shiver,
+    /// Hot: fans itself.
+    Fan,
+    /// Hot: melts into a puddle.
+    Melt,
+    /// Sunny: a butterfly lands on its sprout.
+    Butterfly,
+}
+
+impl Anim {
+    /// The little things Mochi does in this weather, and how long each lasts.
+    fn weather_moments(outfit: Outfit) -> &'static [(Anim, u64)] {
+        match outfit {
+            Outfit::Rain => &[(Anim::Splash, 2400), (Anim::Shake, 1800)],
+            Outfit::Snow => &[(Anim::CatchSnow, 3200), (Anim::Snowman, 6000)],
+            Outfit::Cold => &[(Anim::Shiver, 2600)],
+            Outfit::Hot => &[(Anim::Fan, 3200), (Anim::Melt, 3600)],
+            Outfit::Sunny => &[(Anim::Butterfly, 5200)],
+        }
+    }
 }
 
 /// How Mochi feels, shown on its face.
@@ -263,6 +298,7 @@ struct Pet {
     platforms: Vec<Platform>,
     /// In the air on purpose (a jump), not falling.
     jumping: bool,
+    weather: Option<Outfit>,
 }
 
 pub fn spawn(app: &AppHandle, mood: SharedMood) -> tauri::Result<PetHandle> {
@@ -309,6 +345,7 @@ pub fn spawn(app: &AppHandle, mood: SharedMood) -> tauri::Result<PetHandle> {
         surface: Surface::Floor,
         platforms: Vec::new(),
         jumping: false,
+        weather: None,
     };
     pet.refresh_metrics();
     pet.place_at_start();
@@ -485,6 +522,14 @@ impl Pet {
             Cmd::Attention => {
                 if let Mode::Grounded { anim: Anim::Sleep, .. } = self.mode {
                     self.mode = Mode::Grounded { anim: Anim::Idle, until: Instant::now() + Duration::from_secs(4) };
+                }
+            }
+            Cmd::Weather(w) => self.weather = w,
+            Cmd::WeatherMoment => {
+                if let Mode::Grounded { .. } = self.mode {
+                    if let Some(m) = self.weather_moment() {
+                        self.mode = m;
+                    }
                 }
             }
             Cmd::Act(anim) => {
@@ -856,6 +901,13 @@ impl Pet {
             weights[4].1 = 0.0; // don't repeat the little extras back to back
             weights[5].1 = 0.0;
         }
+        // The weather's little moments, now and then (not back to back).
+        let had_moment = self.weather.is_some_and(|w| Anim::weather_moments(w).iter().any(|(a, _)| *a == previous));
+        if !(self.expanded || self.bar || self.calm) && !had_moment && rng.random_bool(0.2) {
+            if let Some(m) = self.weather_moment() {
+                return m;
+            }
+        }
         // Now and then, hop up onto a window within reach.
         if !(self.expanded || self.bar || self.calm) && rng.random_bool((0.12 * energy).clamp(0.0, 1.0)) {
             if let Some(jump) = self.jump_up() {
@@ -884,6 +936,13 @@ impl Pet {
             self.facing = -self.facing;
         }
         Mode::Grounded { anim, until: Instant::now() + Duration::from_secs_f64(secs) }
+    }
+
+    /// One of the current weather's moments, if there's weather to react to.
+    fn weather_moment(&self) -> Option<Mode> {
+        let moments = Anim::weather_moments(self.weather?);
+        let (anim, ms) = moments[rand::rng().random_range(0..moments.len())];
+        Some(Mode::Grounded { anim, until: Instant::now() + Duration::from_millis(ms) })
     }
 
     /// Picks a window top a little above Mochi and leaps onto it.

@@ -14,6 +14,9 @@
   background: #fff;
   cursor: pointer;
 }
+.settings .choice.wide {
+  grid-template-columns: auto auto 1fr;
+}
 .settings .choice.on {
   border-color: #8f74b8;
   background: #f3edfb;
@@ -74,4 +77,61 @@
 .settings .slider .meta {
   text-align: right;
   white-space: nowrap;
+}
+
+.settings .city-row {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0;
+}
+.settings .city-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 11px;
+  border: 1px solid #d9cfe6;
+  border-radius: 10px;
+  font: inherit;
+}
+.settings .city-row button,
+.settings .choice.place {
+  padding: 7px 14px;
+  border: 1px solid #d9cfe6;
+  border-radius: 10px;
+  background: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+.settings .choice.place {
+  display: block;
+  text-align: left;
+}
+.settings .city-row button:hover,
+.settings .choice.place:hover {
+  background: #f3edfb;
+}
+.settings .weather-now {
+  display: grid;
+  gap: 4px;
+  margin: 10px 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f3edfb;
+}
+.settings .preview-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0;
+}
+.settings .preview-row button {
+  padding: 4px 10px;
+  border: 1px solid #d9cfe6;
+  border-radius: 999px;
+  background: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+.settings .preview-row button:hover {
+  background: #f3edfb;
 }

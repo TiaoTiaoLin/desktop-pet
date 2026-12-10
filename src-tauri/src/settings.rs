@@ -1,4 +1,4 @@
-//! Your preferences: Mochi's language and voice. Saved in the database.
+//! Your preferences: Mochi's language, voice and weather. Saved in the database.
 
 use std::sync::Mutex;
 
@@ -30,11 +30,24 @@ pub struct Settings {
     pub pitch: f32,
     /// Speaking speed: 1.0 is normal.
     pub speed: f32,
+    /// Dress for the weather: the one thing Mochi goes online for. Off by default.
+    pub weather: bool,
+    /// Where you are, for the forecast: a city you typed, never looked up from your network.
+    pub place: Option<Place>,
+}
+
+/// A city, as found by the weather service's place search.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Place {
+    /// For display, e.g. "Shanghai, China".
+    pub name: String,
+    pub lat: f64,
+    pub lon: f64,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { language: Language::Auto, voice_zh: 3, voice_en: 0, pitch: 1.3, speed: 1.0 }
+        Self { language: Language::Auto, voice_zh: 3, voice_en: 0, pitch: 1.3, speed: 1.0, weather: false, place: None }
     }
 }
 
@@ -105,7 +118,7 @@ mod tests {
         let store = SettingsStore::load(&db);
         assert_eq!(store.get(), Settings::default());
         let saved = store
-            .set(&db, Settings { language: Language::Zh, voice_zh: 500, voice_en: 1, pitch: 9.0, speed: 1.1 })
+            .set(&db, Settings { language: Language::Zh, voice_zh: 500, voice_en: 1, pitch: 9.0, speed: 1.1, ..Settings::default() })
             .unwrap();
         assert_eq!(saved.voice_zh, 3);
         assert_eq!(saved.pitch, 1.6);

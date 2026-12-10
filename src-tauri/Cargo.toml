@@ -23,8 +23,9 @@ rand = "0.9"
 rusqlite = { version = "0.32", features = ["bundled"] }
 chrono = "0.4"
 futures-util = "0.3"
-reqwest = { version = "0.12", default-features = false, features = ["json", "stream"] }
-tokio = { version = "1", features = ["time", "sync"] }
+# rustls: HTTPS for the opt-in weather forecast (everything else is local).
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+tokio = { version = "1", features = ["time", "sync", "macros"] }
 base64 = "0.22"
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
 sherpa-onnx = "2.0.4"

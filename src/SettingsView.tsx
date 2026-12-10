@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import type { Outfit } from "./Pet";
 import { Speaker, type VoiceStatus } from "./voice";
 import "./Memories.css";
 import "./Settings.css";
@@ -11,7 +13,26 @@ export type Settings = {
   voice_en: number;
   pitch: number;
   speed: number;
+  weather: boolean;
+  place: Place | null;
 };
+type Place = { name: string; lat: number; lon: number };
+type WeatherStatus = { outfit: Outfit | null; summary: string | null; fetched_at: number | null; error: string | null };
+
+const OUTFITS: Record<Outfit, string> = {
+  rain: "☔ a rain hat",
+  snow: "❄️ a snow hat and scarf",
+  cold: "🧣 a beanie and scarf",
+  hot: "😎 sunglasses",
+  sunny: "nothing special (it's sunny ☀️)",
+};
+const PREVIEWS: { outfit: Outfit; label: string }[] = [
+  { outfit: "rain", label: "☔ Rain" },
+  { outfit: "snow", label: "❄️ Snow" },
+  { outfit: "cold", label: "🧣 Cold" },
+  { outfit: "hot", label: "😎 Hot" },
+  { outfit: "sunny", label: "☀️ Sunny" },
+];
 
 /** Kokoro v1.1 speakers: 0–2 English, 3–57 Chinese female, 58–102 Chinese male. */
 const ZH_VOICES = [
@@ -166,6 +187,105 @@ export default function SettingsView() {
           <p className="hint">Mochi speaks out loud when you talk to it with 🎤. Press 🔊 Play to hear a change.</p>
         </>
       )}
+
+      <WeatherSection settings={settings} save={save} />
     </main>
+  );
+}
+
+/** Opt-in weather: the only thing Mochi goes online for. */
+function WeatherSection({ settings, save }: { settings: Settings; save: (change: Partial<Settings>) => void }) {
+  const [query, setQuery] = useState(settings.place?.name.split(",")[0] ?? "");
+  const [found, setFound] = useState<Place[] | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<WeatherStatus | null>(null);
+
+  useEffect(() => {
+    invoke<WeatherStatus>("weather_status").then(setStatus);
+    const off = listen<WeatherStatus>("weather-changed", (e) => setStatus(e.payload));
+    return () => {
+      off.then((f) => f());
+    };
+  }, []);
+
+  async function search() {
+    setError(null);
+    setSearching(true);
+    try {
+      setFound(await invoke<Place[]>("weather_find_place", { name: query }));
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  function pick(place: Place) {
+    setFound(null);
+    setQuery(place.name.split(",")[0]);
+    save({ place });
+  }
+
+  return (
+    <>
+      <h2>Weather</h2>
+      <label className={settings.weather ? "choice wide on" : "choice wide"}>
+        <input type="checkbox" checked={settings.weather} onChange={(e) => save({ weather: e.target.checked })} />
+        <span className="choice-label">Dress for the weather</span>
+        <span className="meta">uses the internet</span>
+      </label>
+      {settings.weather && (
+        <>
+          <form
+            className="city-row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              search();
+            }}
+          >
+            <input value={query} placeholder="e.g. Sudbury, Ontario" onChange={(e) => setQuery(e.target.value)} />
+            <button type="submit" disabled={searching || !query.trim()}>
+              {searching ? "…" : "Find"}
+            </button>
+          </form>
+          {found &&
+            (found.length === 0 ? (
+              <p className="hint">No city found by that name.</p>
+            ) : (
+              <div className="choices">
+                {found.map((p) => (
+                  <button key={`${p.lat},${p.lon}`} className="choice place" onClick={() => pick(p)}>
+                    {p.name}
+                  </button>
+                ))}
+              </div>
+            ))}
+          {error && <p className="error">{error}</p>}
+          {settings.place && !found ? (
+            <div className="weather-now">
+              <div>📍 {settings.place.name}</div>
+              {status?.summary && <div className="meta">{status.summary}</div>}
+              <div>Mochi is wearing {status?.outfit ? OUTFITS[status.outfit] : "nothing special"}.</div>
+              {status?.error && <div className="error">{status.error}</div>}
+            </div>
+          ) : (
+            !found && <p className="hint">Type your city (add the region or country if needed) and press Find.</p>
+          )}
+        </>
+      )}
+      <div className="preview-row">
+        <span className="meta">Preview:</span>
+        {PREVIEWS.map((p) => (
+          <button key={p.outfit} onClick={() => invoke("weather_preview", { outfit: p.outfit })}>
+            {p.label}
+          </button>
+        ))}
+      </div>
+      <p className="hint">
+        When on, Mochi asks open-meteo.com for the forecast about once an hour, sending only your city's rough location.
+        Nothing else goes online, and Mochi's AI never does.
+      </p>
+    </>
   );
 }

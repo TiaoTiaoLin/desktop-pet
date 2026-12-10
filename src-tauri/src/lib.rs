@@ -13,6 +13,7 @@ mod platforms;
 mod screen;
 mod settings;
 mod voice;
+mod weather;
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -25,6 +26,7 @@ use notice::Notice;
 use pet::{Cmd, PetHandle, Rect};
 use settings::{Settings, SettingsStore};
 use voice::Voice;
+use weather::Weather;
 use serde::Serialize;
 use tauri::ipc::Channel;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
@@ -192,7 +194,32 @@ fn settings_get(settings: State<SettingsStore>) -> Settings {
 fn settings_set(app: AppHandle, settings: Settings) -> Result<Settings, String> {
     let saved = app.state::<SettingsStore>().set(&app.state::<Arc<Db>>(), settings)?;
     let _ = app.emit("settings-changed", &saved);
+    app.state::<Weather>().refresh_now();
     Ok(saved)
+}
+
+// ---- weather (opt-in, the only thing that goes online) ----
+
+#[tauri::command]
+fn weather_status(app: AppHandle) -> weather::WeatherStatus {
+    app.state::<Weather>().status(&app)
+}
+
+#[tauri::command]
+fn weather_outfit(app: AppHandle) -> Option<weather::Outfit> {
+    app.state::<Weather>().outfit(&app)
+}
+
+/// Shows a kind of weather's outfit and moments for a minute.
+#[tauri::command]
+fn weather_preview(app: AppHandle, outfit: weather::Outfit) {
+    app.state::<Weather>().preview(&app, outfit);
+}
+
+#[tauri::command]
+async fn weather_find_place(app: AppHandle, name: String) -> Result<Vec<settings::Place>, String> {
+    let chinese = app.state::<SettingsStore>().get().language == settings::Language::Zh;
+    weather::find_place(&name, chinese).await
 }
 
 #[tauri::command]
@@ -418,11 +445,13 @@ pub fn run() {
             app.manage(Brain::new(app.handle(), mood.clone(), db));
             app.manage(Focus::default());
             app.manage(Voice::default());
+            app.manage(Weather::load(&app.state::<Arc<Db>>()));
             build_tray(app.handle())?;
 
             focus::spawn(app.handle().clone(), mood.clone());
             spawn_reminder_clock(app.handle().clone());
             greeting::spawn(app.handle().clone());
+            weather::spawn(app.handle().clone());
             spawn_mood_saver(app.handle().clone(), mood);
 
             // Free the GPU when nobody has chatted for a while.
@@ -467,7 +496,11 @@ pub fn run() {
             voice_listen,
             voice_stop,
             voice_speak,
-            voice_hush
+            voice_hush,
+            weather_status,
+            weather_outfit,
+            weather_preview,
+            weather_find_place
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
