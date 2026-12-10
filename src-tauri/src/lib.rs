@@ -2,9 +2,11 @@ mod actions;
 mod brain;
 mod db;
 mod focus;
+mod garden;
 mod greeting;
 mod input;
 mod llm;
+mod media;
 mod mood;
 mod notice;
 mod numbers;
@@ -12,6 +14,7 @@ mod pet;
 mod platforms;
 mod screen;
 mod settings;
+mod toy;
 mod voice;
 mod weather;
 
@@ -38,6 +41,35 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWin
 #[tauri::command]
 fn pointer_down(pet: State<PetHandle>) {
     let _ = pet.tx.send(Cmd::PointerDown);
+}
+
+// ---- toys and music ----
+
+/// Brings out a toy ("ball" or "strawberry"), or puts it away if it's already out.
+#[tauri::command]
+fn toy_toggle(pet: State<PetHandle>, kind: toy::ToyKind) {
+    let _ = pet.tx.send(Cmd::Toy(kind));
+}
+
+#[tauri::command]
+fn toy_away(pet: State<PetHandle>) {
+    let _ = pet.tx.send(Cmd::ToyAway);
+}
+
+#[tauri::command]
+fn toy_pointer_down(pet: State<PetHandle>) {
+    let _ = pet.tx.send(Cmd::ToyPointerDown);
+}
+
+#[tauri::command]
+fn media_now(media: State<media::Media>) -> Option<media::NowPlaying> {
+    media.now()
+}
+
+/// "play_pause", "next" or "previous" for whatever is playing.
+#[tauri::command]
+async fn media_control(action: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || media::control(&action)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -74,8 +106,6 @@ fn set_bar(pet: State<PetHandle>, show: bool) {
 #[tauri::command]
 fn pet_command(app: AppHandle, name: String) -> Result<(), String> {
     match name.as_str() {
-        "sleep" => send(&app, Cmd::Sleep),
-        "wake" => send(&app, Cmd::Wake),
         "reset" => send(&app, Cmd::Reset),
         "forget" => forget_conversation(&app),
         "quit" => app.exit(0),
@@ -391,17 +421,16 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let focus_stop = item("focus_stop", "Stop focus timer")?;
     let memories = item("memories", "What Mochi remembers…")?;
     let settings = item("settings", "Settings…")?;
-    let sleep = item("sleep", "Sleep")?;
-    let wake = item("wake", "Wake up")?;
     let reset = item("reset", "Reset position")?;
     let forget = item("forget", "Forget conversation")?;
+    let clear_garden = item("clear_garden", "Clear Mochi's garden")?;
     let quit = item("quit", "Quit")?;
     let sep1 = PredefinedMenuItem::separator(app)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
     let sep3 = PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(
         app,
-        &[&talk, &memories, &settings, &sep1, &focus, &focus_stop, &sep2, &sleep, &wake, &reset, &forget, &sep3, &quit],
+        &[&talk, &memories, &settings, &sep1, &focus, &focus_stop, &sep2, &reset, &forget, &clear_garden, &sep3, &quit],
     )?;
 
     let mut tray = TrayIconBuilder::with_id("pet-tray")
@@ -415,10 +444,9 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             "settings" => show_settings_window(app),
             "focus" => app.state::<Focus>().start(app, 25),
             "focus_stop" => app.state::<Focus>().stop(app),
-            "sleep" => send(app, Cmd::Sleep),
-            "wake" => send(app, Cmd::Wake),
             "reset" => send(app, Cmd::Reset),
             "forget" => forget_conversation(app),
+            "clear_garden" => send(app, Cmd::ClearGarden),
             "quit" => app.exit(0),
             _ => {}
         });
@@ -438,10 +466,39 @@ pub fn run() {
             let saved = db.get_state("mood");
             let mood = Arc::new(Mutex::new(mood::Mood::restore(saved.as_deref())));
 
+            // The toy's own little window (hidden until a toy comes out).
+            WebviewWindowBuilder::new(app, "toy", WebviewUrl::App("index.html?view=toy".into()))
+                .title("Mochi's toy")
+                .inner_size(toy::TOY_WINDOW, toy::TOY_WINDOW)
+                .transparent(true)
+                .decorations(false)
+                .shadow(false)
+                .always_on_top(true)
+                .skip_taskbar(true)
+                .resizable(false)
+                .focused(false)
+                .visible(false)
+                .build()?;
+            app.manage(media::Media::default());
+
+            // The garden along the bottom of the screen: drawn only, never clicked.
+            WebviewWindowBuilder::new(app, "garden", WebviewUrl::App("index.html?view=garden".into()))
+                .title("Mochi's garden")
+                .inner_size(400.0, pet::GARDEN_HEIGHT)
+                .transparent(true)
+                .decorations(false)
+                .shadow(false)
+                .always_on_top(true)
+                .skip_taskbar(true)
+                .resizable(false)
+                .focused(false)
+                .visible(false)
+                .build()?;
+            app.manage(db.clone());
+
             let handle = pet::spawn(app.handle(), mood.clone())?;
             app.manage(handle);
             app.manage(SettingsStore::load(&db));
-            app.manage(db.clone());
             app.manage(Brain::new(app.handle(), mood.clone(), db));
             app.manage(Focus::default());
             app.manage(Voice::default());
@@ -452,6 +509,7 @@ pub fn run() {
             spawn_reminder_clock(app.handle().clone());
             greeting::spawn(app.handle().clone());
             weather::spawn(app.handle().clone());
+            media::spawn(app.handle().clone());
             spawn_mood_saver(app.handle().clone(), mood);
 
             // Free the GPU when nobody has chatted for a while.
@@ -500,6 +558,11 @@ pub fn run() {
             weather_status,
             weather_outfit,
             weather_preview,
+            toy_toggle,
+            toy_away,
+            toy_pointer_down,
+            media_now,
+            media_control,
             weather_find_place
         ])
         .build(tauri::generate_context!())

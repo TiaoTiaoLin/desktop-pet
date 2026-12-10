@@ -5,7 +5,7 @@ import Pet, { type Anim, type Feel, type Gaze, type Outfit } from "./Pet";
 import ChatPanel from "./ChatPanel";
 import NoticeCard, { type Notice } from "./NoticeCard";
 import FocusTimer, { type FocusSession } from "./FocusTimer";
-import HoverBar, { type BarAction } from "./HoverBar";
+import HoverBar, { type BarAction, type NowPlaying } from "./HoverBar";
 import type { VoiceStatus } from "./voice";
 import { lowFpsAnimations } from "./lowFps";
 import "./App.css";
@@ -20,6 +20,7 @@ export default function App() {
   const [state, setState] = useState<PetState>({ anim: "fall", facing: -1, feel: "content", tired: false });
   const [gaze, setGaze] = useState<Gaze>([0, 0]);
   const [outfit, setOutfit] = useState<Outfit | null>(null);
+  const [nowPlaying, setNowPlaying] = useState<NowPlaying | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
   const [notices, setNotices] = useState<Notice[]>([]);
   const [focus, setFocus] = useState<FocusSession | null>(null);
@@ -49,6 +50,7 @@ export default function App() {
       listen<boolean>("pet-hover", (e) => setHover(e.payload)),
       listen<Gaze>("pet-gaze", (e) => setGaze(e.payload)),
       listen<Outfit | null>("outfit", (e) => setOutfit(e.payload)),
+      listen<NowPlaying | null>("now-playing", (e) => setNowPlaying(e.payload)),
       // A newer notice with the same id (e.g. the focus timer) replaces the old one.
       listen<Notice>("notice", (e) => setNotices((n) => [...n.filter((x) => x.id !== e.payload.id), e.payload])),
       listen<FocusSession | null>("focus-state", (e) => setFocus(e.payload)),
@@ -56,6 +58,7 @@ export default function App() {
     offs[0].then(() => invoke("pet_ready"));
     invoke<FocusSession | null>("focus_state").then(setFocus);
     invoke<Outfit | null>("weather_outfit").then(setOutfit);
+    invoke<NowPlaying | null>("media_now").then(setNowPlaying);
     invoke<VoiceStatus>("voice_status").then((v) => setCanTalk(v.listen));
     return () => offs.forEach((off) => off.then((f) => f()));
   }, [openChat]);
@@ -103,6 +106,9 @@ export default function App() {
         return invoke("open_memories");
       case "settings":
         return invoke("open_settings");
+      case "ball":
+      case "strawberry":
+        return invoke("toy_toggle", { kind: action });
       default:
         return invoke("pet_command", { name: action });
     }
@@ -147,7 +153,7 @@ export default function App() {
         </div>
       )}
       {barShown && (
-        <HoverBar ref={barRef} asleep={state.anim === "sleep"} canTalk={canTalk} focusing={focus !== null} onAction={barAction} />
+        <HoverBar ref={barRef} canTalk={canTalk} focusing={focus !== null} nowPlaying={nowPlaying} onAction={barAction} />
       )}
       <div
         ref={hitRef}

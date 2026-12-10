@@ -221,10 +221,12 @@ impl Brain {
         let last_chat_at = self.last_chat_at.lock().ok().and_then(|mut t| t.replace(db::now()));
         let settings = app.state::<SettingsStore>().get();
         let weather = weather_line(app);
+        let music = app.state::<crate::media::Media>().now().filter(|n| n.playing).map(|n| n.describe());
         let rules: Vec<&str> = settings
             .reply_rule()
             .into_iter()
             .chain(weather.as_deref())
+            .chain(music.as_deref())
             .chain(spoken.then_some(VOICE_RULES))
             .collect();
 

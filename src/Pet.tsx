@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import Strawberry from "./Strawberry";
 
 export type Anim =
   | "idle"
@@ -24,7 +25,16 @@ export type Anim =
   | "shiver"
   | "fan"
   | "melt"
-  | "butterfly";
+  | "butterfly"
+  // Music and toys
+  | "dance"
+  | "chase"
+  | "kick"
+  // Garden
+  | "fetch"
+  | "carry"
+  | "eat"
+  | "dig";
 
 /** How Mochi feels, from its mood: shown in its face and sprout. */
 export type Feel = "happy" | "content" | "lonely";
@@ -120,6 +130,12 @@ export default function Pet({ anim, facing, feel, tired, gaze, outfit }: Props) 
             <ellipse className="blush" cx="78" cy="54" rx="6" ry="3" />
             <Mouth anim={anim} feel={feel} />
             {anim === "catch_snow" && <ellipse className="tongue" cx="55" cy="61" rx="2.6" ry="2.2" />}
+            {anim === "carry" && <Strawberry x={10} y={50} scale={0.9} />}
+            {anim === "eat" && (
+              <g className="munch">
+                <Strawberry x={55} y={62} scale={0.8} />
+              </g>
+            )}
             {warm && (
               <g className="beanie">
                 <path className="knit" d="M33 33 C 36 8, 84 8, 87 33 Z" />
@@ -144,6 +160,25 @@ export default function Pet({ anim, facing, feel, tired, gaze, outfit }: Props) 
             {outfit === "hot" && <path className="sweat" d="M92 30 Q 95 36 92 38 Q 89 36 92 30 Z" />}
           </g>
         </g>
+        {anim === "eat" && (
+          <text className="nom" x="78" y="40">
+            nom
+          </text>
+        )}
+        {anim === "dig" && (
+          <g className="dirt">
+            <circle cx="30" cy="92" r="2.4" />
+            <circle cx="24" cy="90" r="2" />
+            <circle cx="36" cy="93" r="1.8" />
+          </g>
+        )}
+        {anim === "dance" && (
+          <g className="notes">
+            <text x="96" y="26">♪</text>
+            <text x="14" y="20">♫</text>
+            <text x="104" y="6">♪</text>
+          </g>
+        )}
         {(anim === "splash" || anim === "melt") && <ellipse className="puddle" cx="60" cy="96" rx="44" ry="5" />}
         {anim === "splash" && (
           <g className="splash">
@@ -245,6 +280,12 @@ function Eyes({ anim }: { anim: Anim }) {
     case "jump":
     case "splash":
     case "snowman":
+    case "dance":
+    case "chase":
+    case "kick":
+    case "fetch":
+    case "carry":
+    case "eat":
       return (
         <g className="line">
           <path d="M35 48 Q 41 41 47 48" />
@@ -310,6 +351,11 @@ function Mouth({ anim, feel }: { anim: Anim; feel: Feel }) {
     case "jump":
     case "splash":
     case "snowman":
+    case "dance":
+    case "chase":
+    case "kick":
+    case "fetch":
+    case "carry":
       // Open, beaming smile.
       return <path className="mouth-open" d="M49 55 Q 55 55 61 55 Q 60 62 55 62 Q 50 62 49 55 Z" />;
   }

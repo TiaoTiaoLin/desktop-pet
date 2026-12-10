@@ -1,0 +1,16 @@
+/* Shared with the toy and Mochi's hands. */
+.strawberry .berry {
+  fill: #ff5a6e;
+  stroke: #3b2f4a;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.strawberry .seeds circle {
+  fill: #ffe08a;
+}
+.strawberry .calyx {
+  fill: #6cc26a;
+  stroke: #3b2f4a;
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}

@@ -55,6 +55,13 @@ impl Mood {
         mood
     }
 
+    /// A snack: some energy back, and a little happier.
+    pub fn feed(&mut self, energy: f64) {
+        self.energy += energy;
+        self.happiness += energy / 3.0;
+        self.clamp();
+    }
+
     pub fn cheer(&mut self, amount: f64) {
         self.happiness += amount;
         self.clamp();

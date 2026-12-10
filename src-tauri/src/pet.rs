@@ -12,11 +12,14 @@ use std::time::{Duration, Instant};
 
 use rand::Rng;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewWindow};
+use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
 
 use crate::input;
 use crate::mood::SharedMood;
 use crate::platforms::{self, Platform};
+use crate::db::Db;
+use crate::garden::{self, Garden, PlantView};
+use crate::toy::{self, Bounds, Toy, ToyKind};
 use crate::weather::Outfit;
 
 const TICK: Duration = Duration::from_millis(16);
@@ -47,10 +50,16 @@ const JUMP_UP: (f64, f64) = (40.0, 230.0);
 const JUMP_REACH: f64 = 260.0;
 /// Climbing speed up a screen edge (logical px/s).
 const CLIMB_SPEED: f64 = 45.0;
+/// Chasing a toy (logical px/s).
+const RUN_SPEED: f64 = 110.0;
+/// The garden strip along the bottom of the screen (logical px).
+pub const GARDEN_HEIGHT: f64 = 60.0;
+/// Energy from eating a strawberry.
+const STRAWBERRY_ENERGY: f64 = 12.0;
 /// Window sizes (logical px): the pet (with room above it for the hover bar,
 /// so showing the bar never resizes the window, which flickers), or the pet
 /// with a chat/notice panel above it.
-const PET_SIZE: (f64, f64) = (200.0, 160.0);
+const PET_SIZE: (f64, f64) = (200.0, 190.0);
 const CHAT_SIZE: (f64, f64) = (300.0, 400.0);
 
 /// A window-relative rectangle in logical pixels where the pet can be clicked.
@@ -65,8 +74,6 @@ pub struct Rect {
 pub enum Cmd {
     PointerDown,
     PointerUp,
-    Sleep,
-    Wake,
     Reset,
     /// The webview (re)loaded and needs the current state.
     Resync,
@@ -85,6 +92,23 @@ pub enum Cmd {
     Weather(Option<Outfit>),
     /// Do one of the current weather's little moments now (a preview).
     WeatherMoment,
+    /// Music started or stopped playing.
+    Music(bool),
+    /// Bring out this toy, or put it away if it's already out.
+    Toy(ToyKind),
+    /// Put the toy away.
+    ToyAway,
+    ToyPointerDown,
+    ClearGarden,
+}
+
+/// Something Mochi is on its way to do in the garden.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Task {
+    /// Carrying a strawberry to plant at this x (logical px from the screen's left).
+    Plant { x: f64 },
+    /// Going to pick a strawberry from this plant.
+    Harvest { id: i64 },
 }
 
 /// Managed Tauri state: how commands talk to the pet loop.
@@ -138,6 +162,20 @@ pub enum Anim {
     Melt,
     /// Sunny: a butterfly lands on its sprout.
     Butterfly,
+    /// Music is playing.
+    Dance,
+    /// Running after a toy.
+    Chase,
+    /// Kicking a toy.
+    Kick,
+    /// Walking to a ripe plant.
+    Fetch,
+    /// Carrying a strawberry to plant.
+    Carry,
+    /// Eating a strawberry.
+    Eat,
+    /// Digging a strawberry into the ground.
+    Dig,
 }
 
 impl Anim {
@@ -299,6 +337,23 @@ struct Pet {
     /// In the air on purpose (a jump), not falling.
     jumping: bool,
     weather: Option<Outfit>,
+    music: bool,
+    toy: Option<Toy>,
+    toy_win: Option<WebviewWindow>,
+    toy_ignoring: Option<bool>,
+    toy_last_pos: Option<(i32, i32)>,
+    toy_sent: Option<(ToyKind, i32)>,
+    /// Playtime with the toy ends at this time; then Mochi rests until `bored_until`.
+    play_until: Option<Instant>,
+    bored_until: Option<Instant>,
+    /// The toy window's real size (Windows won't make it as narrow as asked).
+    toy_size: (f64, f64),
+    garden: Garden,
+    garden_win: Option<WebviewWindow>,
+    garden_sent: Option<Vec<PlantView>>,
+    garden_geometry: Option<(i32, i32, u32, u32)>,
+    garden_shown: Option<bool>,
+    task: Option<Task>,
 }
 
 pub fn spawn(app: &AppHandle, mood: SharedMood) -> tauri::Result<PetHandle> {
@@ -346,6 +401,21 @@ pub fn spawn(app: &AppHandle, mood: SharedMood) -> tauri::Result<PetHandle> {
         platforms: Vec::new(),
         jumping: false,
         weather: None,
+        music: false,
+        toy: None,
+        toy_win: app.get_webview_window("toy"),
+        toy_ignoring: None,
+        toy_last_pos: None,
+        toy_sent: None,
+        play_until: None,
+        bored_until: None,
+        toy_size: (toy::TOY_WINDOW, toy::TOY_WINDOW),
+        garden: Garden::load(&app.state::<Arc<Db>>()),
+        garden_win: app.get_webview_window("garden"),
+        garden_sent: None,
+        garden_geometry: None,
+        garden_shown: None,
+        task: None,
     };
     pet.refresh_metrics();
     pet.place_at_start();
@@ -450,6 +520,54 @@ impl Pet {
                 bottom: wa.position.y as f64 + wa.size.height as f64,
             };
         }
+        if let Some(size) = self.toy_win.as_ref().and_then(|w| w.outer_size().ok()) {
+            self.toy_size = (size.width as f64, size.height as f64);
+        }
+        self.place_garden();
+    }
+
+    /// Stretches the garden window along the bottom of the work area, shown
+    /// only while there's something planted.
+    fn place_garden(&mut self) {
+        let Some(win) = &self.garden_win else { return };
+        let h = (GARDEN_HEIGHT * self.scale).round() as u32;
+        let geo = (self.area.left as i32, (self.area.bottom - h as f64) as i32, (self.area.right - self.area.left) as u32, h);
+        if self.garden_geometry != Some(geo) {
+            let _ = win.set_size(PhysicalSize::new(geo.2, geo.3));
+            let _ = win.set_position(PhysicalPosition::new(geo.0, geo.1));
+            let _ = win.set_ignore_cursor_events(true);
+            self.garden_geometry = Some(geo);
+        }
+        let show = !self.garden.plants.is_empty();
+        if self.garden_shown != Some(show) {
+            let _ = if show { win.show() } else { win.hide() };
+            self.garden_shown = Some(show);
+            if show {
+                // Keep Mochi (and its toy) in front of the plants.
+                let _ = self.win.set_always_on_top(true);
+                if let Some(t) = self.toy.as_ref().and(self.toy_win.as_ref()) {
+                    let _ = t.set_always_on_top(true);
+                }
+            }
+        }
+    }
+
+    /// Sends the garden to its window when something changed (growth is
+    /// checked every few seconds).
+    fn update_garden(&mut self, force: bool) {
+        if force {
+            self.garden.save(&self.app.state::<Arc<Db>>());
+            self.place_garden();
+        }
+        let view = self.garden.view(garden::now());
+        if self.garden_sent.as_ref() != Some(&view) && self.app.emit_to("garden", "garden", &view).is_ok() {
+            self.garden_sent = Some(view);
+        }
+    }
+
+    /// Mochi's feet in garden coordinates (logical px from the screen's left).
+    fn garden_x(&self) -> f64 {
+        (self.feet_x() - self.area.left) / self.scale
     }
 
     /// Drops the pet in from near the top right of the screen.
@@ -490,21 +608,9 @@ impl Pet {
                     self.mode = self.release(d);
                 }
             }
-            Cmd::Sleep => {
-                if let Mode::Grounded { .. } = self.mode {
-                    self.mode = Mode::Grounded {
-                        anim: Anim::Sleep,
-                        until: Instant::now() + Duration::from_secs(600),
-                    };
-                }
-            }
-            Cmd::Wake => {
-                if let Mode::Grounded { anim: Anim::Sleep, .. } = self.mode {
-                    self.mode = self.happy();
-                }
-            }
             Cmd::Reset => self.place_at_start(),
             Cmd::Resync => {
+                self.garden_sent = None;
                 self.last_sent = None;
                 self.hovering = None;
                 self.last_gaze = None;
@@ -525,6 +631,37 @@ impl Pet {
                 }
             }
             Cmd::Weather(w) => self.weather = w,
+            Cmd::Music(playing) => {
+                self.music = playing;
+                match self.mode {
+                    Mode::Grounded { anim: Anim::Idle | Anim::Sit | Anim::Walk | Anim::LookAround, .. } if playing && !self.calm => {
+                        self.mode = self.dance();
+                    }
+                    Mode::Grounded { anim: Anim::Dance, .. } if !playing => {
+                        self.mode = Mode::Grounded { anim: Anim::Idle, until: Instant::now() + Duration::from_secs(3) };
+                    }
+                    _ => {}
+                }
+            }
+            Cmd::Toy(kind) => {
+                let same = self.toy.as_ref().is_some_and(|t| t.kind == kind);
+                if same {
+                    self.put_toy_away();
+                } else {
+                    self.bring_toy(kind);
+                }
+            }
+            Cmd::ToyAway => self.put_toy_away(),
+            Cmd::ClearGarden => {
+                self.garden.clear();
+                self.task = None;
+                self.update_garden(true);
+            }
+            Cmd::ToyPointerDown => {
+                if let (Some(toy), Some(c)) = (self.toy.as_mut(), self.app.cursor_position().ok()) {
+                    toy.grab((c.x, c.y));
+                }
+            }
             Cmd::WeatherMoment => {
                 if let Mode::Grounded { .. } = self.mode {
                     if let Some(m) = self.weather_moment() {
@@ -594,6 +731,9 @@ impl Pet {
         if self.ticks % 15 == 0 {
             self.refresh_platforms();
         }
+        if self.ticks % 300 == 0 {
+            self.update_garden(false);
+        }
         let asleep = matches!(self.mode, Mode::Grounded { anim: Anim::Sleep, .. });
         if let Ok(mut mood) = self.mood.lock() {
             mood.tick(dt, asleep);
@@ -607,6 +747,7 @@ impl Pet {
             Mode::Climbing { side, target, hang_until } => self.step_climb(side, target, hang_until, dt),
         };
 
+        self.step_toy(dt, cursor);
         self.update_click_through(cursor);
         self.apply_position();
         self.emit_state();
@@ -835,8 +976,19 @@ impl Pet {
             }
         };
 
-        if anim == Anim::Walk && (self.expanded || self.bar || self.calm) {
-            return Mode::Grounded { anim: Anim::Idle, until };
+        if matches!(anim, Anim::Walk | Anim::Chase | Anim::Fetch | Anim::Carry) && (self.expanded || self.bar || self.calm) {
+            // Interrupted while carrying a strawberry: eat it rather than drop it.
+            return if self.task.take().is_some_and(|t| matches!(t, Task::Plant { .. })) {
+                self.eat()
+            } else {
+                Mode::Grounded { anim: Anim::Idle, until }
+            };
+        }
+        if anim == Anim::Chase {
+            return self.step_chase(until, min_x, max_x, dt);
+        }
+        if matches!(anim, Anim::Fetch | Anim::Carry) {
+            return self.step_task(anim, until, min_x, max_x, dt);
         }
         if anim == Anim::Walk {
             let energy = self.mood.lock().map(|m| m.energy).unwrap_or(70.0) / 100.0;
@@ -873,7 +1025,16 @@ impl Pet {
     }
 
     fn next_action(&mut self, previous: Anim) -> Mode {
+        if let Some(play) = self.play_with_toy() {
+            return play;
+        }
         let mut rng = rand::rng();
+        if let Some(harvest) = self.go_harvest() {
+            return harvest;
+        }
+        if self.music && !self.calm && rng.random_bool(0.75) {
+            return self.dance();
+        }
         let energy = self.mood.lock().map(|m| m.energy).unwrap_or(70.0) / 100.0;
         // Tired pets nap more and walk less; while chatting the pet stays put,
         // and during a focus session it keeps quietly still or dozes.
@@ -938,6 +1099,227 @@ impl Pet {
         Mode::Grounded { anim, until: Instant::now() + Duration::from_secs_f64(secs) }
     }
 
+    fn dance(&self) -> Mode {
+        let secs = rand::rng().random_range(6.0..12.0);
+        Mode::Grounded { anim: Anim::Dance, until: Instant::now() + Duration::from_secs_f64(secs) }
+    }
+
+    fn toy_bounds(&self) -> Bounds {
+        Bounds { left: self.area.left, top: self.area.top, right: self.area.right, bottom: self.area.bottom }
+    }
+
+    /// Tosses the toy out from just above Mochi's head.
+    fn bring_toy(&mut self, kind: ToyKind) {
+        let s = self.scale;
+        let x = (self.feet_x() + self.facing as f64 * 60.0 * s).clamp(self.area.left + 30.0 * s, self.area.right - 30.0 * s);
+        let y = (self.y + self.h - 130.0 * s).max(self.area.top + 30.0 * s);
+        self.toy = Some(Toy::new(kind, x, y, self.facing as f64 * 220.0 * s, -350.0 * s));
+        self.toy_sent = None;
+        self.toy_last_pos = None;
+        self.play_until = None;
+        self.bored_until = None;
+        if let Some(w) = &self.toy_win {
+            let _ = w.show();
+        }
+    }
+
+    fn put_toy_away(&mut self) {
+        self.toy = None;
+        if let Some(w) = &self.toy_win {
+            let _ = w.hide();
+        }
+        if let Mode::Grounded { anim: Anim::Chase | Anim::Kick, .. } = self.mode {
+            self.mode = Mode::Grounded { anim: Anim::Idle, until: Instant::now() + Duration::from_secs(2) };
+        }
+    }
+
+    /// Runs the toy's physics and keeps its window in step.
+    fn step_toy(&mut self, dt: f64, cursor: Option<(f64, f64)>) {
+        let (scale, area) = (self.scale, self.toy_bounds());
+        let held = input::left_button_down();
+        let Some(toy) = self.toy.as_mut() else { return };
+        toy.step(dt, scale, area, &self.platforms, cursor, held);
+        let Some(win) = &self.toy_win else { return };
+        let pos = ((toy.x - self.toy_size.0 / 2.0).round() as i32, (toy.y - self.toy_size.1 / 2.0).round() as i32);
+        if self.toy_last_pos != Some(pos) && win.set_position(PhysicalPosition::new(pos.0, pos.1)).is_ok() {
+            self.toy_last_pos = Some(pos);
+        }
+        let over = cursor.is_some_and(|(cx, cy)| toy.contains(cx, cy, scale)) || toy.dragging();
+        if self.toy_ignoring != Some(!over) && win.set_ignore_cursor_events(!over).is_ok() {
+            self.toy_ignoring = Some(!over);
+        }
+        // The spin, a few times a second, is all the toy window needs to draw.
+        let sent = (toy.kind, (toy.angle / 10.0).round() as i32);
+        if self.ticks % 4 == 0 && self.toy_sent != Some(sent) && self.app.emit_to("toy", "toy-state", (toy.kind, toy.angle)).is_ok() {
+            self.toy_sent = Some(sent);
+        }
+    }
+
+    /// While there's a toy out and Mochi is in the mood: chase it, or hop up
+    /// to where it landed. After a minute or so Mochi needs a rest.
+    fn play_with_toy(&mut self) -> Option<Mode> {
+        let toy = self.toy.as_ref()?;
+        let energy = self.mood.lock().map(|m| m.energy).unwrap_or(70.0) / 100.0;
+        let now = Instant::now();
+        let food = toy.kind == ToyKind::Strawberry;
+        if self.expanded || self.bar || self.calm {
+            return None;
+        }
+        if !food && (energy < 0.15 || self.bored_until.is_some_and(|t| now < t)) {
+            return None;
+        }
+        match self.play_until {
+            _ if food => {}
+            None => self.play_until = Some(now + Duration::from_secs_f64(rand::rng().random_range(45.0..90.0))),
+            Some(t) if now >= t => {
+                self.play_until = None;
+                self.bored_until = Some(now + Duration::from_secs(120));
+                return Some(Mode::Grounded { anim: Anim::Sit, until: now + Duration::from_secs(8) });
+            }
+            _ => {}
+        }
+        let s = self.scale;
+        let watch = Mode::Grounded { anim: Anim::Idle, until: now + Duration::from_millis(700) };
+        if toy.dragging() || !toy.grounded {
+            return Some(watch);
+        }
+        let rise = self.y + self.h - toy.bottom(s);
+        let (tx, toy_bottom) = (toy.x, toy.bottom(s));
+        if rise.abs() < 12.0 * s {
+            return Some(Mode::Grounded { anim: Anim::Chase, until: now + Duration::from_secs(6) });
+        }
+        if rise > 0.0 {
+            // Up on a window: jump there if it's in reach.
+            let target = self.platforms.iter().find(|p| (p.y - toy_bottom).abs() < 3.0 && tx >= p.left && tx <= p.right);
+            if let Some(hwnd) = target.map(|p| p.hwnd) {
+                if let Some(jump) = self.jump_up_to(Some(hwnd)) {
+                    return Some(jump);
+                }
+            }
+            return Some(Mode::Grounded { anim: Anim::Sit, until: now + Duration::from_secs(3) });
+        }
+        // Down below: run to the edge and hop off (step_chase does the hop).
+        Some(Mode::Grounded { anim: Anim::Chase, until: now + Duration::from_secs(6) })
+    }
+
+    fn eat(&self) -> Mode {
+        if let Ok(mut mood) = self.mood.lock() {
+            mood.feed(STRAWBERRY_ENERGY);
+        }
+        Mode::Grounded { anim: Anim::Eat, until: Instant::now() + Duration::from_millis(2200) }
+    }
+
+    /// With a strawberry in hand: plant it (always the first one, then about
+    /// 40% of the time) if there's room on the ground, else eat it.
+    fn eat_or_plant(&mut self) -> Mode {
+        let on_floor = self.surface == Surface::Floor;
+        let width = (self.area.right - self.area.left) / self.scale;
+        let spot = self.garden.free_spot(self.garden_x(), width);
+        let plant = self.garden.plants.is_empty() || rand::rng().random_bool(0.4);
+        match spot {
+            Some(x) if on_floor && plant => {
+                self.task = Some(Task::Plant { x });
+                Mode::Grounded { anim: Anim::Carry, until: Instant::now() + Duration::from_secs(40) }
+            }
+            _ => self.eat(),
+        }
+    }
+
+    /// Now and then, wander over to a plant with a ripe strawberry.
+    fn go_harvest(&mut self) -> Option<Mode> {
+        if self.expanded || self.bar || self.calm || self.surface != Surface::Floor || !rand::rng().random_bool(0.35) {
+            return None;
+        }
+        let id = self.garden.nearest_ripe(self.garden_x(), garden::now())?.id;
+        self.task = Some(Task::Harvest { id });
+        Some(Mode::Grounded { anim: Anim::Fetch, until: Instant::now() + Duration::from_secs(40) })
+    }
+
+    /// Walks to the task's spot, then picks or plants.
+    fn step_task(&mut self, anim: Anim, until: Instant, min_x: f64, max_x: f64, dt: f64) -> Mode {
+        let target = match self.task {
+            Some(Task::Plant { x }) => Some(x),
+            Some(Task::Harvest { id }) => self.garden.plants.iter().find(|p| p.id == id).map(|p| p.x),
+            None => None,
+        };
+        let Some(target) = target.filter(|_| Instant::now() < until && self.surface == Surface::Floor) else {
+            let carrying = matches!(self.task.take(), Some(Task::Plant { .. }));
+            return if carrying { self.eat() } else { self.next_action(anim) };
+        };
+        let dx = (target - self.garden_x()) * self.scale;
+        if dx.abs() < 4.0 * self.scale {
+            return match self.task.take() {
+                Some(Task::Plant { x }) => {
+                    self.garden.plant(x, garden::now());
+                    self.update_garden(true);
+                    Mode::Grounded { anim: Anim::Dig, until: Instant::now() + Duration::from_millis(1800) }
+                }
+                Some(Task::Harvest { id }) => {
+                    if self.garden.pick(id, garden::now()) {
+                        self.update_garden(true);
+                        self.eat_or_plant()
+                    } else {
+                        self.next_action(anim)
+                    }
+                }
+                None => self.next_action(anim),
+            };
+        }
+        self.facing = if dx > 0.0 { 1 } else { -1 };
+        let step = WALK_SPEED * 1.6 * self.scale * dt;
+        self.x += self.facing as f64 * step.min(dx.abs());
+        if self.x < min_x || self.x > max_x {
+            self.x = self.x.clamp(min_x, max_x);
+        }
+        Mode::Grounded { anim, until }
+    }
+
+    /// Runs toward the toy and kicks it when close.
+    fn step_chase(&mut self, until: Instant, min_x: f64, max_x: f64, dt: f64) -> Mode {
+        let s = self.scale;
+        let feet = self.y + self.h;
+        let fx = self.feet_x();
+        let Some(toy) = self.toy.as_mut() else { return self.next_action(Anim::Chase) };
+        if toy.dragging() || !toy.grounded && toy.vy.abs() > 50.0 * s || Instant::now() >= until {
+            return self.next_action(Anim::Chase);
+        }
+        let dx = toy.x - fx;
+        let level = (toy.bottom(s) - feet).abs() < 30.0 * s;
+        let reach = (BODY_W / 2.0 + toy::TOY_R) * s * 0.85;
+        if level && dx.abs() < reach && toy.kind == ToyKind::Strawberry {
+            // Food isn't kicked: pick it up, then eat it or plant it.
+            self.put_toy_away();
+            return self.eat_or_plant();
+        }
+        if level && dx.abs() < reach {
+            let mut rng = rand::rng();
+            let dir = if dx.abs() < 2.0 { self.facing as f64 } else { dx.signum() };
+            toy.kick(dir * rng.random_range(450.0..950.0) * s, -rng.random_range(250.0..700.0) * s);
+            self.facing = dir as i8;
+            if let Ok(mut mood) = self.mood.lock() {
+                mood.cheer(1.0);
+            }
+            return Mode::Grounded { anim: Anim::Kick, until: Instant::now() + Duration::from_millis(550) };
+        }
+        self.facing = if dx >= 0.0 { 1 } else { -1 };
+        self.x += self.facing as f64 * RUN_SPEED * s * dt;
+        if self.x <= min_x || self.x >= max_x {
+            self.x = self.x.clamp(min_x, max_x);
+            // At a window's edge with the toy below: hop down after it.
+            if let Surface::Window { .. } = self.surface {
+                if toy.bottom(s) > feet + 20.0 * s {
+                    self.vx = self.facing as f64 * RUN_SPEED * 1.5 * s;
+                    self.vy = -300.0 * s;
+                    self.jumping = true;
+                    self.surface = Surface::Floor;
+                    return Mode::Airborne;
+                }
+            }
+            return Mode::Grounded { anim: Anim::Idle, until: Instant::now() + Duration::from_millis(800) };
+        }
+        Mode::Grounded { anim: Anim::Chase, until }
+    }
+
     /// One of the current weather's moments, if there's weather to react to.
     fn weather_moment(&self) -> Option<Mode> {
         let moments = Anim::weather_moments(self.weather?);
@@ -947,6 +1329,11 @@ impl Pet {
 
     /// Picks a window top a little above Mochi and leaps onto it.
     fn jump_up(&mut self) -> Option<Mode> {
+        self.jump_up_to(None)
+    }
+
+    /// Like jump_up, but only onto window `only` if given.
+    fn jump_up_to(&mut self, only: Option<isize>) -> Option<Mode> {
         let s = self.scale;
         let feet = self.y + self.h;
         let fx = self.feet_x();
@@ -959,6 +1346,7 @@ impl Pet {
             .platforms
             .iter()
             .filter(|p| Some(p.hwnd) != current && p.right - p.left > 2.0 * edge)
+            .filter(|p| only.is_none_or(|h| h == p.hwnd))
             .filter_map(|p| {
                 let rise = feet - p.y;
                 let land_x = fx.clamp(p.left + edge, p.right - edge);

@@ -439,6 +439,172 @@ body,
   animation: snow-fall 3.5s linear infinite;
 }
 
+/* ---------- Music and toys ---------- */
+.anim-dance .body-group {
+  animation: dance 1s ease-in-out infinite;
+}
+.anim-dance .arm-l {
+  animation: dance-arm 0.5s ease-in-out infinite;
+}
+.anim-dance .arm-r {
+  animation: dance-arm 0.5s ease-in-out infinite reverse;
+}
+.anim-dance .sprout {
+  animation: sway 0.5s ease-in-out infinite;
+}
+.notes text {
+  font: bold 14px system-ui, sans-serif;
+  fill: #7a5fb0;
+  opacity: 0;
+  animation: float-note 2s ease-out infinite;
+}
+.notes text:nth-child(2) {
+  animation-delay: 0.7s;
+}
+.notes text:nth-child(3) {
+  animation-delay: 1.4s;
+}
+.anim-chase .body-group {
+  animation: waddle 0.35s ease-in-out infinite;
+}
+.anim-chase .arm-l {
+  animation: arm-swing 0.35s ease-in-out infinite;
+}
+.anim-chase .arm-r {
+  animation: arm-swing 0.35s ease-in-out infinite reverse;
+}
+.anim-kick .body-group {
+  animation: kick 0.55s ease-out;
+}
+.anim-kick .arm-l {
+  transform: rotate(60deg);
+}
+
+@keyframes dance {
+  0%, 100% { transform: translateY(0) rotate(-6deg) scale(1.03, 0.97); }
+  25% { transform: translateY(-5px) rotate(0) scale(0.98, 1.03); }
+  50% { transform: translateY(0) rotate(6deg) scale(1.03, 0.97); }
+  75% { transform: translateY(-5px) rotate(0) scale(0.98, 1.03); }
+}
+@keyframes dance-arm {
+  0%, 100% { transform: rotate(100deg); }
+  50% { transform: rotate(160deg); }
+}
+@keyframes float-note {
+  0% { opacity: 0; transform: translate(0, 4px); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: translate(6px, -16px); }
+}
+@keyframes kick {
+  0% { transform: rotate(0) translateY(0); }
+  35% { transform: rotate(-10deg) translateY(-4px); }
+  100% { transform: rotate(0) translateY(0); }
+}
+
+.anim-fetch .body-group,
+.anim-carry .body-group {
+  animation: waddle 0.6s ease-in-out infinite;
+}
+.anim-fetch .arm-l {
+  animation: arm-swing 0.6s ease-in-out infinite;
+}
+.anim-fetch .arm-r {
+  animation: arm-swing 0.6s ease-in-out infinite reverse;
+}
+.anim-carry .arm-l {
+  transform: rotate(-20deg);
+}
+.anim-eat .body-group {
+  animation: squish 0.45s ease-in-out infinite;
+}
+.anim-eat .arm {
+  transform: rotate(-40deg);
+}
+.munch {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: munch 2.2s ease-in forwards;
+}
+.nom {
+  font: bold 12px system-ui, sans-serif;
+  fill: #e8645a;
+  animation: pop 0.45s ease-out infinite alternate;
+}
+.anim-dig .body-group {
+  animation: dig 0.45s ease-in-out infinite;
+}
+.anim-dig .arm-l {
+  animation: dig-arm 0.45s ease-in-out infinite;
+}
+.dirt circle {
+  fill: #9a6a48;
+  opacity: 0;
+  animation: dirt 0.45s ease-out infinite;
+}
+.dirt circle:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.dirt circle:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes munch {
+  0% { transform: scale(1); }
+  30% { transform: scale(0.75); }
+  60% { transform: scale(0.45); }
+  90%, 100% { transform: scale(0); }
+}
+@keyframes dig {
+  0%, 100% { transform: rotate(0); }
+  50% { transform: rotate(-8deg) translateY(2px); }
+}
+@keyframes dig-arm {
+  0%, 100% { transform: rotate(10deg); }
+  50% { transform: rotate(-50deg); }
+}
+@keyframes dirt {
+  0% { opacity: 1; transform: translate(0, 0); }
+  100% { opacity: 0; transform: translate(-10px, -14px); }
+}
+
+/* The now-playing row above the hover bar. */
+.music {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  max-width: 190px;
+  margin: 0 auto 4px;
+  padding: 2px 4px 2px 9px;
+  background: rgba(255, 253, 251, 0.96);
+  border: 2px solid #3b2f4a;
+  border-radius: 999px;
+  box-shadow: 0 2px 0 rgba(59, 47, 74, 0.25);
+  font: 11px/18px system-ui, "Microsoft YaHei UI", sans-serif;
+  color: #2d2438;
+  animation: bar-in 0.16s ease-out;
+}
+.music-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  margin-right: 2px;
+}
+.music-btn {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  font: 11px/20px "Segoe UI Emoji", sans-serif;
+  cursor: pointer;
+}
+.music-btn:hover {
+  background: #f3edfb;
+}
+
 /* ---------- Weather moments ---------- */
 .puddle {
   fill: #bfe3ff;

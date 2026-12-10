@@ -1,0 +1,52 @@
+html,
+body,
+#root {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.toy {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.toy svg {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: block;
+  overflow: visible;
+  cursor: grab;
+}
+.toy svg:active {
+  cursor: grabbing;
+}
+.toy .outline {
+  fill: none;
+  stroke: #3b2f4a;
+  stroke-width: 2.2;
+}
+.toy .shine {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  opacity: 0.8;
+}
+.toy .strands path,
+.toy .thread {
+  fill: none;
+  stroke: #d9647f;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+.toy .thread {
+  stroke: #3b2f4a;
+  stroke-width: 1.6;
+}
