@@ -1,9 +1,11 @@
 import { forwardRef, useState } from "react";
 
-export type BarAction = "chat" | "look" | "focus" | "focus-stop" | "memories" | "sleep" | "wake" | "reset" | "forget" | "quit";
+export type BarAction = "chat" | "voice" | "look" | "focus" | "focus-stop" | "memories" | "sleep" | "wake" | "reset" | "forget" | "settings" | "quit";
 
 type Props = {
   asleep: boolean;
+  /** The voice models are installed. */
+  canTalk: boolean;
   focusing: boolean;
   onAction: (action: BarAction) => void;
 };
@@ -11,11 +13,12 @@ type Props = {
 type Item = { action: BarAction; icon: string; label: string };
 
 /** The row of icons that appears when you rest the cursor on Mochi. */
-const HoverBar = forwardRef<HTMLDivElement, Props>(function HoverBar({ asleep, focusing, onAction }, ref) {
+const HoverBar = forwardRef<HTMLDivElement, Props>(function HoverBar({ asleep, canTalk, focusing, onAction }, ref) {
   const [more, setMore] = useState(false);
 
   const main: Item[] = [
-    { action: "chat", icon: "💬", label: "Talk to Mochi" },
+    { action: "chat", icon: "💬", label: "Chat with Mochi" },
+    ...(canTalk ? [{ action: "voice" as const, icon: "🎤", label: "Talk out loud" }] : []),
     { action: "look", icon: "👁", label: "Ask about my screen" },
     focusing
       ? { action: "focus-stop", icon: "⏹", label: "Stop focus timer" }
@@ -26,6 +29,7 @@ const HoverBar = forwardRef<HTMLDivElement, Props>(function HoverBar({ asleep, f
   const extra: Item[] = [
     { action: "reset", icon: "↺", label: "Reset position" },
     { action: "forget", icon: "🧹", label: "Forget conversation" },
+    { action: "settings", icon: "⚙", label: "Settings (language, voice)" },
     { action: "quit", icon: "⏻", label: "Quit Mochi" },
   ];
 

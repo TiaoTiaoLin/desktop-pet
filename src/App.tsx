@@ -6,6 +6,7 @@ import ChatPanel from "./ChatPanel";
 import NoticeCard, { type Notice } from "./NoticeCard";
 import FocusTimer, { type FocusSession } from "./FocusTimer";
 import HoverBar, { type BarAction } from "./HoverBar";
+import type { VoiceStatus } from "./voice";
 import "./App.css";
 
 type PetState = { anim: Anim; facing: number };
@@ -19,7 +20,8 @@ export default function App() {
   const [chatOpen, setChatOpen] = useState(false);
   const [notices, setNotices] = useState<Notice[]>([]);
   const [focus, setFocus] = useState<FocusSession | null>(null);
-  const [lookFirst, setLookFirst] = useState(false);
+  const [chatStart, setChatStart] = useState<"look" | "listen" | null>(null);
+  const [canTalk, setCanTalk] = useState(false);
   const [hover, setHover] = useState(false);
   const [barOpen, setBarOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
@@ -27,8 +29,8 @@ export default function App() {
   const panelRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
 
-  const openChat = useCallback((look = false) => {
-    setLookFirst(look);
+  const openChat = useCallback((start: "look" | "listen" | null = null) => {
+    setChatStart(start);
     setChatOpen(true);
     invoke("warm_up");
   }, []);
@@ -45,6 +47,7 @@ export default function App() {
     ];
     offs[0].then(() => invoke("pet_ready"));
     invoke<FocusSession | null>("focus_state").then(setFocus);
+    invoke<VoiceStatus>("voice_status").then((v) => setCanTalk(v.listen));
     return () => offs.forEach((off) => off.then((f) => f()));
   }, [openChat]);
 
@@ -79,14 +82,18 @@ export default function App() {
     switch (action) {
       case "chat":
         return openChat();
+      case "voice":
+        return openChat("listen");
       case "look":
-        return openChat(true);
+        return openChat("look");
       case "focus":
         return invoke("focus_start", { minutes: 25 });
       case "focus-stop":
         return invoke("focus_stop");
       case "memories":
         return invoke("open_memories");
+      case "settings":
+        return invoke("open_settings");
       default:
         return invoke("pet_command", { name: action });
     }
@@ -127,11 +134,11 @@ export default function App() {
           {notices.map((n) => (
             <NoticeCard key={n.id} notice={n} onAction={(a) => answerNotice(n, a)} />
           ))}
-          {chatOpen && <ChatPanel lookFirst={lookFirst} onClose={() => setChatOpen(false)} />}
+          {chatOpen && <ChatPanel lookFirst={chatStart === "look"} listenFirst={chatStart === "listen"} onClose={() => setChatOpen(false)} />}
         </div>
       )}
       {barShown && (
-        <HoverBar ref={barRef} asleep={state.anim === "sleep"} focusing={focus !== null} onAction={barAction} />
+        <HoverBar ref={barRef} asleep={state.anim === "sleep"} canTalk={canTalk} focusing={focus !== null} onAction={barAction} />
       )}
       <div
         ref={hitRef}

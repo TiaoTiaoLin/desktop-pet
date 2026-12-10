@@ -1,0 +1,121 @@
+//! Your preferences: Mochi's language and voice. Saved in the database.
+
+use std::sync::Mutex;
+
+use serde::{Deserialize, Serialize};
+
+use crate::db::Db;
+
+const KEY: &str = "settings";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Language {
+    /// Follow whatever language you use.
+    #[default]
+    Auto,
+    Zh,
+    En,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    /// The language Mochi listens for, replies in and speaks.
+    pub language: Language,
+    /// Kokoro speaker ids: a Chinese voice and an English voice.
+    pub voice_zh: i32,
+    pub voice_en: i32,
+    /// Voice pitch: 1.0 is natural, higher sounds smaller and cuter.
+    pub pitch: f32,
+    /// Speaking speed: 1.0 is normal.
+    pub speed: f32,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self { language: Language::Auto, voice_zh: 3, voice_en: 0, pitch: 1.3, speed: 1.0 }
+    }
+}
+
+/// Kokoro v1.1 speaker ids: 0–2 English, 3–57 Chinese female, 58–102 Chinese male.
+pub const EN_VOICES: std::ops::RangeInclusive<i32> = 0..=2;
+pub const ZH_VOICES: std::ops::RangeInclusive<i32> = 3..=102;
+
+impl Settings {
+    /// Keeps values in the ranges the voice can handle.
+    fn clamped(mut self) -> Self {
+        if !ZH_VOICES.contains(&self.voice_zh) {
+            self.voice_zh = Settings::default().voice_zh;
+        }
+        if !EN_VOICES.contains(&self.voice_en) {
+            self.voice_en = Settings::default().voice_en;
+        }
+        self.pitch = if self.pitch.is_finite() { self.pitch.clamp(1.0, 1.6) } else { 1.3 };
+        self.speed = if self.speed.is_finite() { self.speed.clamp(0.7, 1.4) } else { 1.0 };
+        self
+    }
+
+    /// The instruction added to Mochi's prompt, if the language is fixed.
+    pub fn reply_rule(&self) -> Option<&'static str> {
+        match self.language {
+            Language::Auto => None,
+            Language::Zh => Some(
+                "Always reply in Simplified Chinese (简体中文), even when your human writes in another language. \
+                 Translations are the exception: write those in the language you are asked for.",
+            ),
+            Language::En => Some(
+                "Always reply in English, even when your human writes in another language. \
+                 Translations are the exception: write those in the language you are asked for.",
+            ),
+        }
+    }
+}
+
+pub struct SettingsStore(Mutex<Settings>);
+
+impl SettingsStore {
+    pub fn load(db: &Db) -> Self {
+        let saved = db.get_state(KEY).and_then(|s| serde_json::from_str::<Settings>(&s).ok()).unwrap_or_default();
+        Self(Mutex::new(saved.clamped()))
+    }
+
+    pub fn get(&self) -> Settings {
+        self.0.lock().map(|s| s.clone()).unwrap_or_default()
+    }
+
+    /// Saves new settings and returns them (as stored, after clamping).
+    pub fn set(&self, db: &Db, new: Settings) -> Result<Settings, String> {
+        let new = new.clamped();
+        db.set_state(KEY, &serde_json::to_string(&new).map_err(|e| e.to_string())?)?;
+        if let Ok(mut s) = self.0.lock() {
+            *s = new.clone();
+        }
+        Ok(new)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_survive_a_round_trip_and_bad_values_are_fixed() {
+        let db = Db::in_memory();
+        let store = SettingsStore::load(&db);
+        assert_eq!(store.get(), Settings::default());
+        let saved = store
+            .set(&db, Settings { language: Language::Zh, voice_zh: 500, voice_en: 1, pitch: 9.0, speed: 1.1 })
+            .unwrap();
+        assert_eq!(saved.voice_zh, 3);
+        assert_eq!(saved.pitch, 1.6);
+        assert_eq!(SettingsStore::load(&db).get(), saved);
+    }
+
+    #[test]
+    fn missing_fields_take_defaults() {
+        let s: Settings = serde_json::from_str(r#"{"language":"en"}"#).unwrap();
+        assert_eq!(s.language, Language::En);
+        assert_eq!(s.pitch, 1.3);
+    }
+}

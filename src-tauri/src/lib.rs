@@ -6,8 +6,11 @@ mod input;
 mod llm;
 mod mood;
 mod notice;
+mod numbers;
 mod pet;
 mod screen;
+mod settings;
+mod voice;
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -18,6 +21,8 @@ use db::Db;
 use focus::Focus;
 use notice::Notice;
 use pet::{Cmd, PetHandle, Rect};
+use settings::{Settings, SettingsStore};
+use voice::Voice;
 use serde::Serialize;
 use tauri::ipc::Channel;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
@@ -91,8 +96,14 @@ fn warm_up(app: AppHandle) {
 }
 
 #[tauri::command]
-async fn chat_send(app: AppHandle, text: String, attach_look: bool, on_event: Channel<ChatEvent>) -> Result<(), String> {
-    app.state::<Brain>().chat(&app, text, attach_look, &on_event).await;
+async fn chat_send(
+    app: AppHandle,
+    text: String,
+    attach_look: bool,
+    spoken: bool,
+    on_event: Channel<ChatEvent>,
+) -> Result<(), String> {
+    app.state::<Brain>().chat(&app, text, attach_look, spoken, &on_event).await;
     Ok(())
 }
 
@@ -166,6 +177,69 @@ fn forget_everything(app: AppHandle, brain: State<Brain>) {
 #[tauri::command]
 fn open_memories(app: AppHandle) {
     show_memories_window(&app);
+}
+
+// ---- settings ----
+
+#[tauri::command]
+fn settings_get(settings: State<SettingsStore>) -> Settings {
+    settings.get()
+}
+
+#[tauri::command]
+fn settings_set(app: AppHandle, settings: Settings) -> Result<Settings, String> {
+    let saved = app.state::<SettingsStore>().set(&app.state::<Arc<Db>>(), settings)?;
+    let _ = app.emit("settings-changed", &saved);
+    Ok(saved)
+}
+
+#[tauri::command]
+fn open_settings(app: AppHandle) {
+    show_settings_window(&app);
+}
+
+// ---- voice ----
+
+#[tauri::command]
+fn voice_status(app: AppHandle) -> voice::VoiceStatus {
+    app.state::<Voice>().status(&app)
+}
+
+/// Listens until you pause, then returns what you said ("" if nothing).
+#[tauri::command]
+async fn voice_listen(app: AppHandle, id: u64, on_event: Channel<voice::ListenEvent>) -> Result<String, String> {
+    let _ = app.state::<PetHandle>().tx.send(Cmd::Attention);
+    let language = app.state::<SettingsStore>().get().language;
+    tauri::async_runtime::spawn_blocking(move || app.state::<Voice>().listen(&app, id, language, &on_event))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Stops listening early; `cancel` discards what was recorded.
+#[tauri::command]
+fn voice_stop(voice: State<Voice>, id: u64, cancel: bool) {
+    voice.stop_listening(id, cancel);
+}
+
+/// Reads text aloud, sending each sentence's audio as soon as it is ready.
+/// `settings` previews a voice that isn't saved yet.
+#[tauri::command]
+async fn voice_speak(
+    app: AppHandle,
+    id: u64,
+    text: String,
+    settings: Option<Settings>,
+    on_audio: Channel<String>,
+) -> Result<(), String> {
+    let settings = settings.unwrap_or_else(|| app.state::<SettingsStore>().get());
+    tauri::async_runtime::spawn_blocking(move || app.state::<Voice>().speak(&app, id, &text, &settings, &on_audio))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn voice_hush(voice: State<Voice>, id: u64) {
+    voice.hush(id);
 }
 
 // ---- focus and notices ----
@@ -250,7 +324,16 @@ fn save_mood(app: &AppHandle, mood: &mood::SharedMood) {
 // ---- windows and tray ----
 
 fn show_memories_window(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window("memories") {
+    show_window(app, "memories", "What Mochi remembers", (440.0, 560.0));
+}
+
+fn show_settings_window(app: &AppHandle) {
+    show_window(app, "settings", "Mochi settings", (420.0, 520.0));
+}
+
+/// Shows one of the ordinary windows (index.html?view=<label>), creating it if needed.
+fn show_window(app: &AppHandle, label: &'static str, title: &'static str, size: (f64, f64)) {
+    if let Some(w) = app.get_webview_window(label) {
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
@@ -259,9 +342,10 @@ fn show_memories_window(app: &AppHandle) {
     // Build off the main thread: creating a window from a menu handler can deadlock on Windows.
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let _ = WebviewWindowBuilder::new(&app, "memories", WebviewUrl::App("index.html?view=memories".into()))
-            .title("What Mochi remembers")
-            .inner_size(440.0, 560.0)
+        let url = WebviewUrl::App(format!("index.html?view={label}").into());
+        let _ = WebviewWindowBuilder::new(&app, label, url)
+            .title(title)
+            .inner_size(size.0, size.1)
             .min_inner_size(360.0, 400.0)
             .build();
     });
@@ -277,6 +361,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let focus = item("focus", "Focus 25 min")?;
     let focus_stop = item("focus_stop", "Stop focus timer")?;
     let memories = item("memories", "What Mochi remembers…")?;
+    let settings = item("settings", "Settings…")?;
     let sleep = item("sleep", "Sleep")?;
     let wake = item("wake", "Wake up")?;
     let reset = item("reset", "Reset position")?;
@@ -287,7 +372,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let sep3 = PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(
         app,
-        &[&talk, &memories, &sep1, &focus, &focus_stop, &sep2, &sleep, &wake, &reset, &forget, &sep3, &quit],
+        &[&talk, &memories, &settings, &sep1, &focus, &focus_stop, &sep2, &sleep, &wake, &reset, &forget, &sep3, &quit],
     )?;
 
     let mut tray = TrayIconBuilder::with_id("pet-tray")
@@ -298,6 +383,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                 let _ = app.emit("open-chat", ());
             }
             "memories" => show_memories_window(app),
+            "settings" => show_settings_window(app),
             "focus" => app.state::<Focus>().start(app, 25),
             "focus_stop" => app.state::<Focus>().stop(app),
             "sleep" => send(app, Cmd::Sleep),
@@ -325,9 +411,11 @@ pub fn run() {
 
             let handle = pet::spawn(app.handle(), mood.clone())?;
             app.manage(handle);
+            app.manage(SettingsStore::load(&db));
             app.manage(db.clone());
             app.manage(Brain::new(app.handle(), mood.clone(), db));
             app.manage(Focus::default());
+            app.manage(Voice::default());
             build_tray(app.handle())?;
 
             focus::spawn(app.handle().clone(), mood.clone());
@@ -340,6 +428,7 @@ pub fn run() {
                 loop {
                     tokio::time::sleep(Duration::from_secs(60)).await;
                     app_handle.state::<Brain>().llm.unload_if_idle(&app_handle).await;
+                    app_handle.state::<Voice>().unload_if_idle();
                 }
             });
             Ok(())
@@ -364,10 +453,18 @@ pub fn run() {
             reminder_cancel,
             forget_everything,
             open_memories,
+            settings_get,
+            settings_set,
+            open_settings,
             focus_start,
             focus_stop,
             focus_state,
-            notice_action
+            notice_action,
+            voice_status,
+            voice_listen,
+            voice_stop,
+            voice_speak,
+            voice_hush
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

@@ -14,6 +14,7 @@ use crate::actions::{Action, ActionParser};
 use crate::db::{self, Db};
 use crate::focus::Focus;
 use crate::llm::{self, Llm, Message};
+use crate::settings::SettingsStore;
 use crate::mood::SharedMood;
 use crate::pet::{Cmd, PetHandle};
 use crate::screen::{Look, LookInfo};
@@ -22,6 +23,12 @@ const DEFAULT_PERSONA: &str = include_str!("../persona.md");
 const HISTORY_LIMIT: usize = 16;
 /// Facts included in each prompt (the newest ones).
 const FACTS_IN_PROMPT: usize = 40;
+
+/// Added when your human spoke out loud: the reply will be read aloud too.
+const VOICE_RULES: &str = "\
+Your human is talking to you out loud and will hear your reply in your own voice. \
+Answer in one to three short spoken sentences. No lists, headings, markdown, code or emoji. \
+Speech recognition can mishear words: if something sounds odd, go with what they most likely meant.";
 
 const SCREEN_RULES: &str = "\
 Sometimes your human shows you their screen. You then get a screenshot and the text read from it, \
@@ -119,7 +126,8 @@ impl Brain {
         }
     }
 
-    fn system_prompt(&self, last_chat_at: Option<i64>) -> String {
+    /// `rules` are extra instructions for this message (fixed language, voice).
+    fn system_prompt(&self, last_chat_at: Option<i64>, rules: &[&str]) -> String {
         let now = Local::now();
         let part = match now.hour() {
             5..=11 => "morning",
@@ -159,15 +167,19 @@ impl Brain {
         }
         let mood = self.mood.lock().map(|m| m.describe()).unwrap_or_default();
         prompt.push_str(&format!(" You feel {mood}. Let that show in your tone."));
+        for rule in rules {
+            prompt.push_str("\n\n");
+            prompt.push_str(rule);
+        }
         prompt
     }
 
     /// Builds the request: only the newest screen text is included in full and
     /// only the current message carries the image, so context stays small.
-    fn build_messages(&self, history: &[Turn], image: Option<&str>, last_chat_at: Option<i64>) -> Vec<Message> {
+    fn build_messages(&self, history: &[Turn], image: Option<&str>, last_chat_at: Option<i64>, rules: &[&str]) -> Vec<Message> {
         let latest_seen = history.iter().rposition(|t| t.seen.as_ref().is_some_and(|s| s.text.is_some()));
         let last = history.len().saturating_sub(1);
-        let mut messages = vec![Message::new("system", self.system_prompt(last_chat_at))];
+        let mut messages = vec![Message::new("system", self.system_prompt(last_chat_at, rules))];
         for (i, turn) in history.iter().enumerate() {
             let mut content = turn.text.clone();
             if let Some(seen) = &turn.seen {
@@ -188,7 +200,7 @@ impl Brain {
         messages
     }
 
-    pub async fn chat(&self, app: &AppHandle, text: String, attach_look: bool, events: &Channel<ChatEvent>) {
+    pub async fn chat(&self, app: &AppHandle, text: String, attach_look: bool, spoken: bool, events: &Channel<ChatEvent>) {
         let pet = app.state::<PetHandle>();
         let _ = pet.tx.send(Cmd::Attention);
         if let Ok(mut m) = self.mood.lock() {
@@ -200,6 +212,8 @@ impl Brain {
         let image = look.as_ref().filter(|_| llm::vision_available(app)).map(|l| l.image.clone());
         let seen_title = look.as_ref().map(|l| l.title.clone());
         let last_chat_at = self.last_chat_at.lock().ok().and_then(|mut t| t.replace(db::now()));
+        let settings = app.state::<SettingsStore>().get();
+        let rules: Vec<&str> = settings.reply_rule().into_iter().chain(spoken.then_some(VOICE_RULES)).collect();
 
         let messages = {
             let mut history = self.history.lock().unwrap_or_else(|e| e.into_inner());
@@ -210,7 +224,7 @@ impl Brain {
             });
             let excess = history.len().saturating_sub(HISTORY_LIMIT);
             history.drain(..excess);
-            self.build_messages(&history, image.as_deref(), last_chat_at)
+            self.build_messages(&history, image.as_deref(), last_chat_at, &rules)
         };
         let _ = self.db.add_message("user", &text, seen_title.as_deref());
 

@@ -2,6 +2,6 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Capability for the pet and memories windows",
-  "windows": ["main", "memories"],
+  "windows": ["main", "memories", "settings"],
   "permissions": ["core:default"]
 }

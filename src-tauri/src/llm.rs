@@ -298,7 +298,7 @@ impl Llm {
 
 /// Places to look, in order: user data folder, bundled resources, and (in
 /// development) the project folder that scripts/fetch-ai.ps1 fills.
-fn search_dirs(app: &AppHandle, installed: &str, dev: &str) -> Vec<PathBuf> {
+pub(crate) fn search_dirs(app: &AppHandle, installed: &str, dev: &str) -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     if let Ok(d) = app.path().app_data_dir() {
         dirs.push(d.join(installed));

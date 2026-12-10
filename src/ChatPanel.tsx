@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { listenOnce, newId, Speaker, stopListening, type VoiceStatus } from "./voice";
 
 type BrainStatus =
   | { state: "off" | "starting" | "ready" }
@@ -13,8 +14,17 @@ type ChatEvent =
 
 type Scope = "window" | "screen";
 type LookInfo = { title: string; thumbnail: string; text_chars: number };
+type Listening = "off" | "waiting" | "hearing" | "transcribing";
 
-export default function ChatPanel({ lookFirst = false, onClose }: { lookFirst?: boolean; onClose: () => void }) {
+type Props = {
+  /** Opened from the bar's 👁: look at the window you were using right away. */
+  lookFirst?: boolean;
+  /** Opened from the bar's 🎤: start listening right away. */
+  listenFirst?: boolean;
+  onClose: () => void;
+};
+
+export default function ChatPanel({ lookFirst = false, listenFirst = false, onClose }: Props) {
   const [input, setInput] = useState("");
   const [asked, setAsked] = useState("");
   const [askedLook, setAskedLook] = useState<string | null>(null);
@@ -26,18 +36,35 @@ export default function ChatPanel({ lookFirst = false, onClose }: { lookFirst?: 
   const [scope, setScope] = useState<Scope>("window");
   const [looking, setLooking] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [voice, setVoice] = useState<VoiceStatus>({ listen: false, speak: false });
+  const [listening, setListening] = useState<Listening>("off");
+  const [level, setLevel] = useState(0);
+  const [heardNothing, setHeardNothing] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const bubbleRef = useRef<HTMLDivElement>(null);
+  const speaker = useRef<Speaker | null>(null);
+  speaker.current ??= new Speaker(setSpeaking);
+  /** The listen in progress (0 if none); results of older ones are ignored. */
+  const listenId = useRef(0);
+  // Read through a ref: a listen started when the panel opened finishes much
+  // later, and must see the voice status loaded since then.
+  const canSpeak = useRef(false);
+  canSpeak.current = voice.speak;
 
   useEffect(() => {
     invoke<BrainStatus>("brain_status").then(setStatus);
+    invoke<VoiceStatus>("voice_status").then(setVoice);
     const unlisten = listen<BrainStatus>("brain-status", (e) => setStatus(e.payload));
     inputRef.current?.focus();
-    // Opened from the bar's 👁: look at the window you were using right away.
     if (lookFirst) takeLook("window");
+    if (listenFirst) startListening();
     return () => {
       unlisten.then((off) => off());
       invoke("discard_look");
+      if (listenId.current) stopListening(listenId.current, true);
+      listenId.current = 0;
+      speaker.current?.stop();
     };
   }, []);
 
@@ -65,9 +92,45 @@ export default function ChatPanel({ lookFirst = false, onClose }: { lookFirst?: 
     inputRef.current?.focus();
   }
 
-  async function send() {
-    const text = input.trim();
+  async function startListening() {
+    speaker.current?.stop(); // Mochi shouldn't hear itself
+    setHeardNothing(false);
+    setError(null);
+    setListening("waiting");
+    setLevel(0);
+    const id = newId();
+    listenId.current = id;
+    const current = () => listenId.current === id;
+    try {
+      const text = await listenOnce(id, (e) => {
+        if (!current()) return;
+        if (e.kind === "level") setLevel(e.level);
+        else if (e.kind === "speaking") setListening("hearing");
+        else setListening("transcribing");
+      });
+      if (!current()) return; // replaced by a newer listen, or the panel closed
+      listenId.current = 0;
+      setListening("off");
+      if (text) send(text, true);
+      else setHeardNothing(true);
+    } catch (e) {
+      if (!current()) return;
+      listenId.current = 0;
+      setListening("off");
+      setError(String(e));
+    }
+  }
+
+  function toggleListening() {
+    if (listening === "off") startListening();
+    else stopListening(listenId.current, false); // done talking: use what was said so far
+  }
+
+  async function send(said?: string, spoken = false) {
+    const text = (said ?? input).trim();
     if (!text || busy) return;
+    speaker.current?.stop();
+    setHeardNothing(false);
     const attach = look !== null;
     setInput("");
     setAsked(text);
@@ -78,19 +141,41 @@ export default function ChatPanel({ lookFirst = false, onClose }: { lookFirst?: 
     setCopied(false);
     setBusy(true);
 
+    let full = "";
+    let failed = false;
     const events = new Channel<ChatEvent>();
     events.onmessage = (ev) => {
-      if (ev.kind === "delta") setReply((r) => r + ev.text);
-      else if (ev.kind === "error") setError(ev.message);
+      if (ev.kind === "delta") {
+        full += ev.text;
+        setReply((r) => r + ev.text);
+      } else if (ev.kind === "error") {
+        failed = true;
+        setError(ev.message);
+      }
     };
     try {
-      await invoke("chat_send", { text, attachLook: attach, onEvent: events });
+      await invoke("chat_send", { text, attachLook: attach, spoken, onEvent: events });
     } catch (e) {
+      failed = true;
       setError(String(e));
     } finally {
       setBusy(false);
       inputRef.current?.focus();
     }
+    // You talked out loud, so Mochi answers out loud.
+    if (spoken && !failed && canSpeak.current && full.trim()) speaker.current?.say(full).catch((e) => setError(String(e)));
+  }
+
+  function toggleSpeaking() {
+    if (speaking) speaker.current?.stop();
+    else speaker.current?.say(reply).catch((e) => setError(String(e)));
+  }
+
+  function onKeyDown(e: React.KeyboardEvent) {
+    if (e.key !== "Escape") return;
+    if (listening !== "off") stopListening(listenId.current, true);
+    else if (speaking) speaker.current?.stop();
+    else onClose();
   }
 
   async function copyReply() {
@@ -102,13 +187,16 @@ export default function ChatPanel({ lookFirst = false, onClose }: { lookFirst?: 
   let placeholder = "Mmm? I'm listening… (Esc to close)";
   if (status.state === "starting") placeholder = "Waking up my brain… (first load takes a few seconds)";
   if (busy && !shown) placeholder = askedLook ? "Looking closely…" : "…";
+  if (heardNothing && !shown) placeholder = "Hmm? I didn't hear anything. Click 🎤 and try again?";
+
+  let inputHint = look ? "Ask about it, e.g. 翻译 / summarize" : "Say something to Mochi";
+  if (busy) inputHint = "Mochi is thinking…";
+  if (listening === "waiting") inputHint = "Listening… go ahead and talk";
+  if (listening === "hearing") inputHint = "Listening… pause when you're done";
+  if (listening === "transcribing") inputHint = "Got it, one moment…";
 
   return (
-    <div
-      className="chat"
-      onKeyDown={(e) => e.key === "Escape" && onClose()}
-      onPointerDown={(e) => e.stopPropagation()}
-    >
+    <div className="chat" onKeyDown={onKeyDown} onPointerDown={(e) => e.stopPropagation()}>
       <button className="chat-close" onClick={onClose} aria-label="Close chat">
         ×
       </button>
@@ -125,9 +213,16 @@ export default function ChatPanel({ lookFirst = false, onClose }: { lookFirst?: 
           <div className={shown ? "reply" : "reply placeholder"}>{shown || placeholder}</div>
         )}
         {shown && !busy && (
-          <button className="copy" onClick={copyReply}>
-            {copied ? "Copied ✓" : "Copy"}
-          </button>
+          <div className="reply-tools">
+            {voice.speak && (
+              <button className="copy" onClick={toggleSpeaking} aria-label={speaking ? "Stop talking" : "Read aloud"}>
+                {speaking ? "⏹ Stop" : "🔊"}
+              </button>
+            )}
+            <button className="copy" onClick={copyReply}>
+              {copied ? "Copied ✓" : "Copy"}
+            </button>
+          </div>
         )}
       </div>
 
@@ -171,14 +266,25 @@ export default function ChatPanel({ lookFirst = false, onClose }: { lookFirst?: 
         >
           {looking ? "…" : "👁"}
         </button>
+        {voice.listen && (
+          <button
+            type="button"
+            className={listening === "off" ? "mic-btn" : "mic-btn on"}
+            style={{ "--level": level } as React.CSSProperties}
+            onClick={toggleListening}
+            disabled={busy || listening === "transcribing"}
+            title={listening === "off" ? "Talk to Mochi (pause when you're done)" : "Done talking"}
+            aria-label={listening === "off" ? "Talk by voice" : "Done talking"}
+          >
+            🎤
+          </button>
+        )}
         <input
           ref={inputRef}
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder={
-            busy ? "Mochi is thinking…" : look ? "Ask about it, e.g. 翻译 / summarize" : "Say something to Mochi"
-          }
-          disabled={busy}
+          placeholder={inputHint}
+          disabled={busy || listening !== "off"}
           maxLength={500}
         />
       </form>

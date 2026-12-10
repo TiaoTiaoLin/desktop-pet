@@ -1,6 +1,7 @@
-# Downloads the offline AI runtime (llama.cpp server, CUDA build) and the
-# vision-language chat model. Files land in runtime/llama and models/, which git
-# ignores. Safe to re-run: what is already installed and verified is skipped,
+# Downloads the offline AI runtime (llama.cpp server, CUDA build), the
+# vision-language chat model, and the voice models (speech-to-text, voice
+# activity detection, text-to-speech). Files land in runtime/llama and models/,
+# which git ignores. Safe to re-run: what is already installed and verified is skipped,
 # and partial downloads resume.
 #
 #   powershell -ExecutionPolicy Bypass -File scripts/fetch-ai.ps1
@@ -10,7 +11,8 @@ $root = Split-Path -Parent $PSScriptRoot
 $downloads = Join-Path $root "runtime\downloads"
 $llamaDir = Join-Path $root "runtime\llama"
 $modelsDir = Join-Path $root "models"
-New-Item -ItemType Directory -Force $llamaDir, $modelsDir | Out-Null
+$voiceDir = Join-Path $modelsDir "voice"
+New-Item -ItemType Directory -Force $llamaDir, $modelsDir, $voiceDir | Out-Null
 
 $build = "b13097"
 
@@ -41,6 +43,35 @@ $models = @(
         Name = "mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf"
         Url = "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/main/mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf"
         Sha = "30ba2c7dd3127a4561b6cba9d13d0f711c91bdb38742e2f56d73c8cb596bd06d"
+    }
+)
+
+# Voice models (sherpa-onnx, run on the CPU inside the app). The archives are
+# unpacked into models/voice/<Folder> and then deleted.
+$voiceArchives = @(
+    @{
+        # Speech-to-text: Chinese, English, Japanese, Korean, Cantonese.
+        Name = "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09.tar.bz2"
+        Url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09.tar.bz2"
+        Sha = "7305f7905bfcf77fa0b39388a313f3da35c68d971661a65475b56fb2162c8e63"
+        Folder = "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09"
+    },
+    @{
+        # Text-to-speech: Mochi's voice, Chinese and English. Full precision on
+        # purpose: on desktop CPUs the int8 version is ~2.5x slower, too slow to
+        # speak in real time.
+        Name = "kokoro-multi-lang-v1_1.tar.bz2"
+        Url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_1.tar.bz2"
+        Sha = "b78e1ac42b852e839cceaafbe88f66806bf5860992d1d7b9a3f2ad1198427aed"
+        Folder = "kokoro-multi-lang-v1_1"
+    }
+)
+$voiceFiles = @(
+    @{
+        # Voice activity detection: notices when you stop talking.
+        Name = "silero_vad.onnx"
+        Url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
+        Sha = "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
     }
 )
 
@@ -98,5 +129,26 @@ if ($haveRuntime) {
 foreach ($model in $models) {
     Get-Verified $model $modelsDir | Out-Null
 }
+
+# --- Voice --------------------------------------------------------------------
+foreach ($f in $voiceFiles) {
+    Get-Verified $f $voiceDir | Out-Null
+}
+foreach ($a in $voiceArchives) {
+    $folder = Join-Path $voiceDir $a.Folder
+    if (Test-Path (Join-Path $folder "tokens.txt")) {
+        Write-Host "ok        $($a.Folder)"
+        continue
+    }
+    New-Item -ItemType Directory -Force $downloads | Out-Null
+    $path = Get-Verified $a $downloads
+    # Windows' own bsdtar (unpacks .bz2 by itself), not a tar from another toolset on PATH.
+    & (Join-Path $env:SystemRoot "System32\tar.exe") -xjf $path -C $voiceDir
+    if ($LASTEXITCODE -ne 0) { throw "unpack failed: $($a.Name)" }
+    if (-not (Test-Path (Join-Path $folder "tokens.txt"))) { throw "unexpected archive layout: $($a.Name)" }
+    Remove-Item $path
+    Write-Host "installed $($a.Folder) (archive removed)"
+}
+if (Test-Path $downloads) { Remove-Item -Recurse -Force $downloads }
 
 Write-Host "ready     $serverExe"

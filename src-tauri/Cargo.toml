@@ -8,7 +8,9 @@ edition = "2024"
 [lib]
 # The `_lib` suffix avoids a bin/lib name clash on Windows (rust-lang/cargo#8519).
 name = "desktop_pet_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+# Desktop only needs the Rust library. (The template's staticlib/cdylib are for
+# mobile, and with the voice engine linked in each costs ~1 GB per build.)
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -25,6 +27,8 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "str
 tokio = { version = "1", features = ["time", "sync"] }
 base64 = "0.22"
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
+sherpa-onnx = "2.0.4"
+cpal = "0.18.2"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = [
