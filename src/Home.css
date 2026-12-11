@@ -1,0 +1,199 @@
+/* Mochi's room (journal) and cottage (garden). Same ink as the rest of Mochi. */
+.room {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1.5px solid #d8c9ad;
+  border-radius: 12px;
+  background: #f6ead6;
+}
+.room path,
+.room rect,
+.room circle,
+.room ellipse,
+.cottage path,
+.cottage rect,
+.cottage circle,
+.cottage ellipse {
+  stroke: #3b2f4a;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+/* ---------- The room ---------- */
+.room .r-wall { fill: #f6ead6; stroke: none; }
+.room .r-dots circle { fill: #ead9bd; stroke: none; }
+.room .r-floor { fill: #dcbc93; stroke: none; }
+.room .r-planks { fill: none; stroke: #c29c72; stroke-width: 1; }
+.room .r-skirting { stroke-width: 1.6; }
+.room .r-dusk { fill: rgba(40, 36, 90, 0.28); stroke: none; pointer-events: none; }
+.room .r-sky { fill: #bfe3f5; stroke: none; }
+.room .r-sky.night { fill: #2f3a63; }
+.room .r-sun { fill: #ffd76a; stroke: none; }
+.room .r-moon { fill: #fff4c2; stroke: none; }
+.room .r-star { fill: #fff4c2; stroke: none; }
+.room .r-hill { fill: #9ccc86; stroke: none; }
+.room .r-hill.winter { fill: #f4f7fb; }
+.room .r-hill.autumn { fill: #d9a35b; }
+.room .r-hill.spring { fill: #b6dc9c; }
+.room .r-snow { fill: #fff; stroke: none; }
+.room .r-petal { fill: #f7b8cf; stroke: none; }
+.room .r-leaf { fill: #e0823d; stroke: none; }
+.room .r-frame { fill: none; stroke-width: 2.4; }
+.room .r-bars { fill: none; stroke-width: 2; }
+.room .r-sill,
+.room .r-wood { fill: #b98a5e; }
+.room .r-bracket { fill: none; }
+.room .r-keepsake { font: 11px "Segoe UI Emoji", system-ui, sans-serif; }
+
+/* Beds */
+.room .r-straw { fill: #edc96b; }
+.room .r-strands { fill: none; stroke: #b98d2f; stroke-width: 1; }
+.room .r-sheet { fill: #fffaf0; }
+.room .r-blanket { fill: #b9a7d6; }
+.room .r-quilt { fill: #9cc3e6; }
+.room .r-feather { fill: none; stroke: #5d84b5; stroke-width: 1.2; }
+.room .r-shell { fill: #f6c9c3; }
+.room .r-shellbase { fill: #f1b6b0; }
+.room .r-spiral { fill: none; stroke-width: 1.1; }
+
+/* Lamps */
+.room .r-pole { fill: none; stroke-width: 2; }
+.room .r-bulb { fill: #fff1b8; }
+.room .r-acorn { fill: #9a6a3e; }
+.room .r-stem { fill: none; }
+.room .r-crystal { fill: #bfe6ff; }
+.room .r-facet { fill: none; stroke-width: 0.8; }
+.room .r-rays { fill: none; stroke: #8fc9ef; stroke-width: 1.2; }
+.room .r-pumpkin { fill: #f19a3e; }
+.room .r-ribs { fill: none; stroke-width: 1; }
+.room .r-face { fill: #ffe08a; stroke-width: 1; }
+.room .r-candle { fill: #fff6df; }
+.room .r-flame { fill: #ffb547; animation: flicker 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
+@keyframes flicker {
+  0%, 100% { transform: scale(1, 1); }
+  50% { transform: scale(0.9, 1.1); }
+}
+
+/* Rugs */
+.room .r-rug-woven { fill: #e9d2a6; }
+.room .r-rug-ring { fill: none; stroke: #c9a46a; stroke-width: 1.2; }
+.room .r-rug-cream { fill: #f7eedc; }
+.room .r-button { stroke-width: 1.1; }
+.room .r-hole { fill: #3b2f4a; stroke: none; }
+.room .r-patch { fill: #c9b6e4; }
+.room .r-patch-b { fill: #f3c3d2; stroke: none; }
+.room .r-patch-c { fill: #b9dcc4; stroke: none; }
+.room .r-patch-lines { fill: none; stroke-dasharray: 2 2; stroke-width: 1; }
+.room .r-patch-edge { fill: none; }
+.room .r-rug-maple { fill: #f4c27a; }
+.room .r-maple { fill: #d9603b; stroke-width: 0.8; }
+
+/* Tables */
+.room .r-crate { fill: #d6a874; }
+.room .r-slats { fill: none; stroke-width: 1; }
+.room .r-berry-stamp { fill: #e8556b; stroke-width: 1; }
+.room .r-berry-leaf { fill: none; stroke: #5b8a3c; stroke-width: 1.4; }
+.room .r-glow { stroke: none; }
+.room .r-mush-stem { fill: #fbf1df; }
+.room .r-mush-cap { fill: #e8556b; }
+.room .r-mush-spot { fill: #fff; stroke: none; }
+.room .r-cup { fill: #fff; }
+.room .r-steam { fill: none; stroke: #b7aac9; stroke-width: 1; }
+
+/* Wall art */
+.room .r-nail { fill: none; stroke-width: 1; }
+.room .r-canvas { fill: #fffaf0; }
+.room .r-canvas.night { fill: #2f3a63; }
+.room .r-feather-big { fill: #7fb3d5; }
+.room .r-quill { fill: none; stroke-width: 1; }
+.room .r-wreath { fill: none; stroke: #8f6a2e; stroke-width: 2; }
+.room .r-gold-leaf { fill: #f2c14e; stroke-width: 1; }
+.room .r-bow { fill: #e8556b; stroke-width: 1; }
+.room .r-constellation { fill: none; stroke: #fff4c2; stroke-width: 0.8; stroke-dasharray: 2 1.5; }
+.room .r-burst path { stroke-width: 1.4; }
+
+/* Window decorations */
+.room .r-string { fill: none; stroke-width: 1; }
+.room .r-mini-shell { fill: #f6c9c3; stroke-width: 1; }
+.room .r-lace { fill: rgba(255, 255, 255, 0.92); stroke-width: 1.1; }
+.room .r-rod { fill: #b98a5e; }
+.room .r-lantern { fill: #e5484d; }
+.room .r-lantern-ribs { fill: none; stroke-width: 0.9; }
+.room .r-tassel { fill: none; stroke: #f2c14e; stroke-width: 1.6; }
+.room .r-starfish { fill: #f5a65b; stroke-width: 1; }
+
+/* Corners */
+.room .r-moss { fill: #8fd18b; }
+.room .r-sprig { fill: none; stroke: #5b8a3c; stroke-width: 1.6; }
+.room .r-pot { fill: #c97a55; }
+.room .r-pebble { fill: #c8c2cf; stroke-width: 1; }
+.room .r-chair { fill: #b9a7d6; }
+.room .r-chair-arm { fill: #a48fc9; }
+.room .r-chair-seat { fill: #cfc1e6; }
+.room .r-branch { fill: none; stroke: #7a5a3d; stroke-width: 1.8; }
+.room .r-blossom { fill: #f7b8cf; stroke-width: 1; }
+.room .r-vase { fill: #9cc3e6; }
+.room .r-trunk { fill: #8a5f3c; }
+.room .r-fir { fill: #5f9e5a; }
+.room .r-bauble { stroke-width: 0.8; }
+.room .r-tree-star { fill: #f5c542; stroke-width: 1; }
+.room .r-present { fill: #e8556b; }
+.room .r-ribbon { fill: none; stroke: #f5c542; stroke-width: 1.6; }
+.room .r-globe { fill: rgba(191, 230, 255, 0.55); }
+.room .r-globe-hill { fill: #fff; stroke-width: 1; }
+.room .r-mini-fir { fill: #5f9e5a; stroke-width: 1; }
+.room .r-glint { fill: none; stroke: #fff; stroke-width: 1.4; }
+
+/* ---------- The cottage ---------- */
+.cottage .c-wall { fill: #f6ead6; }
+.cottage .c-roof { fill: #c7684f; }
+.cottage .c-chimney { fill: #a7835f; }
+.cottage .c-smoke circle { fill: #e9e4ef; stroke: none; opacity: 0.8; }
+.cottage .c-smoke {
+  animation: smoke 4s ease-in-out infinite;
+}
+@keyframes smoke {
+  0% { transform: translate(0, 2px); opacity: 0; }
+  30% { opacity: 0.9; }
+  100% { transform: translate(3px, -6px); opacity: 0; }
+}
+.cottage .c-door { fill: #a7835f; }
+.cottage .c-knob { fill: #f2c14e; stroke: none; }
+.cottage .c-window { fill: #bfe3f5; stroke-width: 1.2; }
+.cottage .c-bars { fill: none; stroke-width: 1; }
+.cottage .c-lace { fill: #fff; stroke-width: 0.6; }
+.cottage .c-lantern,
+.cottage .c-red-lantern { fill: #e5484d; stroke-width: 0.8; }
+.cottage .c-shell { fill: #f6c9c3; stroke-width: 0.7; }
+.cottage .c-star { fill: #f5a65b; stroke-width: 0.7; }
+.cottage .c-snowcap { fill: #fff; stroke-width: 1; }
+.cottage .c-blossom { fill: #f7b8cf; stroke-width: 0.6; }
+.cottage .c-leaf { fill: #e0823d; stroke-width: 0.5; }
+.cottage .c-box { fill: #b98a5e; stroke-width: 0.8; }
+.cottage .c-flower { stroke-width: 0.6; }
+.cottage .c-wreath { fill: none; stroke: #5f9e5a; stroke-width: 1.8; }
+.cottage .c-berry { fill: #e8556b; stroke: none; }
+.cottage .c-pumpkin { fill: #f19a3e; stroke-width: 1; }
+.cottage .c-pumpkin-face { fill: none; stroke-width: 0.8; }
+.cottage .c-string { fill: none; stroke-width: 0.8; }
+.cottage .c-flag { fill: #e8556b; stroke-width: 0.8; }
+.cottage .c-step { fill: none; stroke-width: 1.6; }
+
+/* Clickable spots in the journal's room. */
+.room .r-hit {
+  fill: transparent;
+  stroke: transparent;
+  cursor: pointer;
+}
+.room .r-hit:hover {
+  fill: rgba(217, 154, 108, 0.12);
+  stroke: rgba(217, 154, 108, 0.6);
+  stroke-dasharray: 3 3;
+}
+.room .r-hit.on {
+  stroke: #d99a6c;
+  stroke-width: 1.6;
+  stroke-dasharray: 4 3;
+}

@@ -30,6 +30,12 @@ pub(super) enum Goods {
     Gear(&'static str),
     /// Opens the next hidden place a rare treasure would have opened.
     Map,
+    /// A piece for Mochi's home.
+    Furniture(&'static str),
+}
+
+const fn furniture_ware(id: &'static str, name: &'static str, icon: &'static str, note: &'static str, common: u32, rare: u32) -> Ware {
+    Ware { id, name, icon, note, common, rare, goods: Goods::Furniture(id), season: None }
 }
 
 #[derive(Serialize, Debug)]
@@ -103,6 +109,11 @@ pub const WARES: &[Ware] = &[
         goods: Goods::Map,
         season: None,
     },
+    furniture_ware("shell_bed", "Shell bed", "🐚", "For Mochi's room: a bed that curls around you. Only Shelby makes them.", 6, 0),
+    furniture_ware("patchwork_rug", "Patchwork rug", "🟪", "For Mochi's room: stitched from Shelby's travel bags.", 4, 0),
+    furniture_ware("armchair", "Armchair", "🛋️", "For Mochi's room: a comfy chair for the corner.", 5, 0),
+    furniture_ware("lace_curtains", "Lace curtains", "🪟", "For Mochi's room: soft curtains for the window.", 4, 0),
+    furniture_ware("star_chart", "Star chart", "🌌", "For Mochi's room: Shelby's map of the night sky, for the wall.", 3, 1),
     season_ware("tulip_seed", "Tulip seed", "🌷", Kind::Tulip, Season::Spring),
     season_ware("watermelon_seed", "Watermelon seed", "🍉", Kind::Watermelon, Season::Summer),
     season_ware("grape_seed", "Grape seed", "🍇", Kind::Grapes, Season::Autumn),
@@ -136,6 +147,7 @@ pub(super) enum Bought {
     Seed(Kind),
     Gear(&'static Item),
     Place(&'static str),
+    Furniture(&'static Furniture),
 }
 
 impl Save {
@@ -156,6 +168,7 @@ impl Save {
     fn gone(&self, ware: &Ware, day: &str) -> Option<&'static str> {
         match ware.goods {
             Goods::Gear(id) if self.owned.contains_key(id) => Some("Mochi has it"),
+            Goods::Furniture(id) if self.home.owned.contains(id) => Some("It's in Mochi's room"),
             Goods::Map if self.hidden_place().is_none() => Some("Mochi knows every place"),
             _ if self.shop.day == day && self.shop.bought.iter().any(|b| b == ware.id) => Some("Sold out until next visit"),
             _ => None,
@@ -210,6 +223,11 @@ impl Save {
                 let place = self.hidden_place().ok_or("Mochi knows every place")?;
                 self.unlocked.insert(format!("place:{}", place.key));
                 Bought::Place(place.en)
+            }
+            Goods::Furniture(id) => {
+                let f = furniture_by_id(id).ok_or("no such furniture")?;
+                self.add_furniture(f);
+                Bought::Furniture(f)
             }
         })
     }

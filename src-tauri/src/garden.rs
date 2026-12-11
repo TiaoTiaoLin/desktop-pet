@@ -197,6 +197,9 @@ pub struct Garden {
     /// Seeds from adventures, waiting to be planted.
     #[serde(default)]
     pub pouch: Vec<Kind>,
+    /// New plants stay right of this (logical px), clear of Mochi's cottage.
+    #[serde(skip)]
+    pub keep_clear: f64,
 }
 
 impl Garden {
@@ -235,7 +238,7 @@ impl Garden {
             return None;
         }
         let margin = SPACING / 2.0;
-        let free = |c: f64| c >= margin && c <= width - margin && self.plants.iter().all(|p| (p.x - c).abs() >= SPACING);
+        let free = |c: f64| c >= margin.max(self.keep_clear) && c <= width - margin && self.plants.iter().all(|p| (p.x - c).abs() >= SPACING);
         // Search outward from x in small steps.
         (0..=(width / 10.0) as i32)
             .flat_map(|i| [x + i as f64 * 10.0, x - i as f64 * 10.0])
@@ -318,6 +321,15 @@ pub fn now() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn new_plants_keep_clear_of_the_cottage() {
+        let mut g = Garden::default();
+        assert!(g.free_spot(0.0, 1000.0).unwrap() < 50.0);
+        g.keep_clear = 100.0;
+        assert_eq!(g.free_spot(0.0, 1000.0), Some(100.0));
+        assert!(g.free_spot(600.0, 1000.0).unwrap() >= 100.0);
+    }
 
     #[test]
     fn plants_grow_through_their_stages() {

@@ -140,6 +140,9 @@ pub(super) struct Save {
     /// Which friend visits the garden today, if any.
     #[serde(default)]
     pub(super) visit: FriendVisit,
+    /// Mochi's room.
+    #[serde(default)]
+    pub(super) home: Home,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -172,6 +175,7 @@ impl Default for Save {
             seen: BTreeSet::new(),
             shop: ShopVisit::default(),
             visit: FriendVisit::default(),
+            home: Home::default(),
         }
     }
 }

@@ -38,7 +38,7 @@ Start a focus session and Mochi sets off exploring. It comes home with treasures
 - **Power** opens far-off places ⛰ ☁, finds rarer things ✨ and makes for braver stories.
 - **Make friends** 🐿️ 🦉 🦇: a critter lives in each place. Bring along what it likes (gear, a snack, a garden helper) and it joins your friends album and helps on every trip after. Now and then a friend visits the garden for the day, with a little gift that fits how it helps.
 - **Collect** every treasure for a satchel and a badge, make wishes at the wishing well 🌠, and cook treats for the road 🍳.
-- **Shelby the traveling snail** 🐌 visits the garden every few days. Trade your extra treasures for rare seeds, gear you can't find anywhere else, or a map to a hidden place.
+- **Shelby the traveling snail** 🐌 visits the garden every few days. Trade your extra treasures for rare seeds, gear you can't find anywhere else, furniture, or a map to a hidden place.
 
 ### 🍂 Follows the seasons
 The trails and the garden change with the real calendar: blossoms in spring, falling leaves in autumn, snow in winter (flipped below the equator if you set a weather city). Each season has a keepsake Mochi can only find then, and a plant that only grows then. On New Year, Spring Festival, Halloween and Christmas, Mochi greets you specially, decorates the garden and brings you a little gift.
@@ -61,6 +61,9 @@ Plants grow along the bottom of your screen in real time, even while Mochi is cl
 
 Season-only plants rest out of their season. Mochi plants and harvests on its own, and makes room when the garden is full; from the journal you can pull up a plant or pick which seed goes in next.
 
+### 🏠 Has a little home
+A cottage stands at the end of the garden, and Mochi sometimes naps by its door. Inside is a room you furnish from the journal: pick a bed, lamp, rug, table, something for the wall, the window and the corner. Pieces are made from extra treasures, traded from Shelby, or inspired by the season's and holidays' keepsakes, which sit on the shelf. The cottage's window shows your curtains and glows with your lamp in the evening. Purely cozy, and you can hide the cottage in Settings.
+
 ## Privacy
 
 - 🔒 **Everything runs locally:** chat, speech and voice. Your data stays in one local database.
@@ -80,8 +83,8 @@ You need Windows 10 or 11 (64-bit), an NVIDIA GPU (tested on an RTX 5070 Laptop 
 ## Using Mochi
 
 - **Hover** over Mochi for its menu bar (right-click pins it open): 💬 chat · 🎤 talk · 👁 screen · 🍅 focus · 🗺 journal · ⋯ more (toys, 🧠 memories, settings).
-- **The journal** 🗺 is Mochi's notebook: stories, a sticker album of finds, keepsakes and friends, gear, garden, kitchen and Shelby's shop. Hover a story and press × to delete it.
-- **Settings** ⚙: language and voice, Hi Mochi, weather, adventure mode, start with Windows, and storage: see what Mochi takes up, remove an AI part, or back Mochi up to a file.
+- **The journal** 🗺 is Mochi's notebook: stories, a sticker album of finds, keepsakes and friends, gear, garden, Mochi's home, kitchen and Shelby's shop. Hover a story and press × to delete it.
+- **Settings** ⚙: language and voice, Hi Mochi, weather, adventure mode and the cottage, start with Windows, and storage: see what Mochi takes up, remove an AI part, or back Mochi up to a file.
 - **Keys in the chat:** Enter sends. Esc stops listening, then speaking, then closes the chat.
 
 ## Build from source
@@ -110,11 +113,11 @@ Built with [Tauri 2](https://tauri.app/) (Rust) and React + TypeScript. Chat run
 | `src-tauri/src/platforms.rs` | Finding the window tops Mochi can stand on |
 | `src-tauri/src/focus.rs`, `greeting.rs`, `notice.rs` | Focus timer, break nudges, morning greeting and notices |
 | `src-tauri/src/weather.rs`, `media.rs`, `toy.rs` | Weather, music and toys |
-| `src-tauri/src/adventure/`, `garden.rs` | Adventures (trips, gear catalog, finds, critters and their visits, Shelby's shop, save), wishes and cooking; the garden |
+| `src-tauri/src/adventure/`, `garden.rs` | Adventures (trips, gear catalog, finds, critters and their visits, Shelby's shop, Mochi's home, save), wishes and cooking; the garden |
 | `src-tauri/src/season.rs` | Seasons and holidays from the calendar |
 | `src-tauri/src/db.rs`, `settings.rs`, `mood.rs` | Storage, settings and mood |
 | `src-tauri/src/setup.rs` | The installed app's AI file downloader |
-| `src/` | The React views: the pet, chat, hover bar, toy, garden, trail, journal, memories and settings |
+| `src/` | The React views: the pet, chat, hover bar, toy, garden, cottage and room, trail, journal, memories and settings |
 | `scripts/fetch-ai.ps1` | Downloads the AI runtime and models for dev mode |
 
 </details>

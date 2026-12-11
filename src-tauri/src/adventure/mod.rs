@@ -22,6 +22,7 @@ use crate::settings::{Language, SettingsStore};
 
 mod catalog;
 mod critters;
+mod home;
 mod loot;
 mod save;
 mod shop;
@@ -29,6 +30,7 @@ mod visits;
 
 pub use catalog::*;
 pub use critters::*;
+pub use home::*;
 use loot::*;
 pub use save::*;
 pub use shop::*;
@@ -142,6 +144,8 @@ pub struct View {
     critters: Vec<CritterView>,
     /// Shelby the traveling snail's wares.
     shop: ShopView,
+    /// Mochi's room.
+    home: HomeView,
 }
 
 /// What power does right now, for the journal.
@@ -340,6 +344,7 @@ impl Adventure {
                 let today = crate::season::date(chrono::Local::now());
                 s.shop_view(today, s.snail_here(today), crate::season::Season::of(today, self.latitude()))
             },
+            home: s.home_view(),
         }
     }
 
@@ -451,6 +456,7 @@ impl Adventure {
             }
             Bought::Gear(item) => format!("{} Shelby gave me its {}! Thank you, Shelby~", item.icon, item.name.to_lowercase()),
             Bought::Place(place) => format!("🗺️ Shelby's old map shows the way to {place}! I can go there now."),
+            Bought::Furniture(f) => format!("{} Shelby helped me carry the {} home! It's in my room now.", f.icon, f.name.to_lowercase()),
         };
         notice::show(app, Notice::new("shelby", "🐌", text).button("dismiss", "Yay!"));
         self.check_power(app);
@@ -509,7 +515,35 @@ impl Adventure {
         true
     }
 
+    /// Crafts a piece of furniture from spare treasures.
+    pub fn make_furniture(&self, app: &AppHandle, id: &str) -> Result<(), String> {
+        {
+            let mut s = self.lock();
+            s.make_furniture(id)?;
+            self.store(&s);
+        }
+        self.changed(app);
+        Ok(())
+    }
+
+    /// Puts a piece in its spot, or clears an optional one.
+    pub fn place_furniture(&self, app: &AppHandle, spot: Spot, id: Option<&str>) -> Result<(), String> {
+        {
+            let mut s = self.lock();
+            s.place_furniture(spot, id)?;
+            self.store(&s);
+        }
+        self.changed(app);
+        Ok(())
+    }
+
+    /// What the room looks like, for the garden's cottage.
+    pub fn home_look(&self) -> HomeLook {
+        self.lock().home_look()
+    }
+
     fn changed(&self, app: &AppHandle) {
+        let _ = app.emit("home", self.home_look());
         let _ = app.emit("adventure-changed", self.view());
     }
 

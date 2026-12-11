@@ -36,6 +36,8 @@ pub struct Settings {
     pub place: Option<Place>,
     /// Richer adventures that may use more CPU, like the live trip window. Off by default.
     pub adventure_mode: bool,
+    /// Mochi's little cottage at the left end of the garden. On by default.
+    pub cottage: bool,
     /// "Hi Mochi": keeps the microphone open for the wake word. Off by default.
     pub wake_word: bool,
     /// How easily the wake word is heard: 1 (strict) to 5 (eager).
@@ -53,7 +55,7 @@ pub struct Place {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { language: Language::Auto, voice_zh: 3, voice_en: 0, pitch: 1.3, speed: 1.0, weather: false, place: None, adventure_mode: false, wake_word: false, wake_sensitivity: crate::wake::DEFAULT_SENSITIVITY }
+        Self { language: Language::Auto, voice_zh: 3, voice_en: 0, pitch: 1.3, speed: 1.0, weather: false, place: None, adventure_mode: false, cottage: true, wake_word: false, wake_sensitivity: crate::wake::DEFAULT_SENSITIVITY }
     }
 }
 

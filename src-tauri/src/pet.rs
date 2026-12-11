@@ -57,6 +57,10 @@ const CLIMB_SPEED: f64 = 45.0;
 const RUN_SPEED: f64 = 110.0;
 /// The garden strip along the bottom of the screen (logical px).
 pub const GARDEN_HEIGHT: f64 = 60.0;
+/// Mochi's cottage sits at the garden's left end; plants keep right of this,
+/// and Mochi naps by its door with its feet here (logical px from the left).
+const COTTAGE_CLEAR: f64 = 100.0;
+const NAP_BY_COTTAGE: f64 = 118.0;
 /// The scenery strip around Mochi on a trip in adventure mode, logical px.
 pub const TRAIL_SIZE: (f64, f64) = (640.0, 170.0);
 /// Energy from eating a strawberry.
@@ -124,6 +128,8 @@ pub enum Cmd {
     Cook,
     /// Adventure mode on or off: trips are walked on the taskbar, or away.
     AdventureMode(bool),
+    /// Mochi's cottage shown in the garden, or hidden.
+    Cottage(bool),
 }
 
 /// What the scenery strip needs to know, sent when it changes.
@@ -143,6 +149,8 @@ enum Task {
     Plant { x: f64, kind: Kind, replace: Option<i64> },
     /// Going to pick a strawberry from this plant.
     Harvest { id: i64 },
+    /// Off to nap by the cottage door.
+    Nap,
 }
 
 /// Where the pet, bar and panel are drawn, as the webview last reported.
@@ -412,6 +420,8 @@ struct Pet {
     garden_shown: Option<bool>,
     /// Shelby is visiting, so the garden shows even with nothing planted.
     visitor: bool,
+    /// Mochi's cottage is out, so the garden always shows.
+    cottage: bool,
     task: Option<Task>,
     /// Out on an adventure.
     exploring: bool,
@@ -489,6 +499,7 @@ pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::R
         garden_geometry: None,
         garden_shown: None,
         visitor: false,
+        cottage: app.state::<crate::settings::SettingsStore>().get().cottage,
         task: None,
         exploring: false,
         berries: 0,
@@ -507,6 +518,7 @@ pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::R
     }
     // The size Mochi expects, whatever the window was created at.
     let _ = pet.win.set_size(LogicalSize::new(PET_SIZE.0, PET_SIZE.1));
+    pet.garden.keep_clear = if pet.cottage { COTTAGE_CLEAR } else { 0.0 };
     pet.refresh_metrics();
     pet.place_at_start();
     pet.apply_position();
@@ -634,7 +646,7 @@ impl Pet {
             let _ = win.set_ignore_cursor_events(true);
             self.garden_geometry = Some(geo);
         }
-        let show = !self.garden.plants.is_empty() || self.visitor;
+        let show = !self.garden.plants.is_empty() || self.visitor || self.cottage;
         if self.garden_shown != Some(show) {
             let _ = if show { win.show() } else { win.hide() };
             self.garden_shown = Some(show);
@@ -814,6 +826,11 @@ impl Pet {
             }
             Cmd::Visitor(here) => {
                 self.visitor = here;
+                self.place_garden();
+            }
+            Cmd::Cottage(on) => {
+                self.cottage = on;
+                self.garden.keep_clear = if on { COTTAGE_CLEAR } else { 0.0 };
                 self.place_garden();
             }
             Cmd::Cook => {
@@ -1308,6 +1325,11 @@ impl Pet {
         if anim == Anim::Walk && rng.random_bool(0.5) {
             self.facing = -self.facing;
         }
+        // Sometimes it naps by its cottage instead of right here.
+        if anim == Anim::Sleep && free && self.cottage && rng.random_bool(0.5) {
+            self.task = Some(Task::Nap);
+            return Mode::Grounded { anim: Anim::Fetch, until: Instant::now() + Duration::from_secs(60) };
+        }
         Mode::Grounded { anim, until: Instant::now() + Duration::from_secs_f64(secs) }
     }
 
@@ -1508,7 +1530,7 @@ impl Pet {
                 self.garden.pouch.insert(0, kind);
                 None
             }
-            Task::Harvest { .. } => None,
+            Task::Harvest { .. } | Task::Nap => None,
         }
     }
 
@@ -1552,6 +1574,7 @@ impl Pet {
         let target = match self.task {
             Some(Task::Plant { x, .. }) => Some(x),
             Some(Task::Harvest { id }) => self.garden.plants.iter().find(|p| p.id == id).map(|p| p.x),
+            Some(Task::Nap) => self.cottage.then_some(NAP_BY_COTTAGE),
             None => None,
         };
         let Some(target) = target.filter(|_| Instant::now() < until && self.surface == Surface::Floor) else {
@@ -1590,6 +1613,12 @@ impl Pet {
                     }
                     None => self.next_action(anim),
                 },
+                Some(Task::Nap) => {
+                    // Curls up facing out, its back to the cottage.
+                    self.facing = 1;
+                    let secs = rand::rng().random_range(40.0..120.0);
+                    Mode::Grounded { anim: Anim::Sleep, until: Instant::now() + Duration::from_secs_f64(secs) }
+                }
                 None => self.next_action(anim),
             };
         }

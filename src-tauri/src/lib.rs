@@ -295,6 +295,21 @@ fn adventure_undo_delete(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn home_make(app: AppHandle, id: String) -> Result<(), String> {
+    app.state::<adventure::Adventure>().make_furniture(&app, &id)
+}
+
+#[tauri::command]
+fn home_place(app: AppHandle, spot: adventure::Spot, id: Option<String>) -> Result<(), String> {
+    app.state::<adventure::Adventure>().place_furniture(&app, spot, id.as_deref())
+}
+
+#[tauri::command]
+fn home_look(app: AppHandle) -> adventure::HomeLook {
+    app.state::<adventure::Adventure>().home_look()
+}
+
+#[tauri::command]
 fn adventure_equip(app: AppHandle, slot: adventure::Slot, id: Option<String>) -> Result<(), String> {
     app.state::<adventure::Adventure>().equip(&app, slot, id)
 }
@@ -312,6 +327,7 @@ fn settings_set(app: AppHandle, settings: Settings) -> Result<Settings, String> 
     let _ = app.emit("settings-changed", &saved);
     app.state::<Weather>().refresh_now();
     send(&app, Cmd::AdventureMode(saved.adventure_mode));
+    send(&app, Cmd::Cottage(saved.cottage));
     app.state::<wake::Wake>().configure(&app, saved.wake_word, saved.wake_sensitivity);
     Ok(saved)
 }
@@ -809,6 +825,9 @@ pub fn run() {
             adventure_explore,
             adventure_recall,
             adventure_equip,
+            home_make,
+            home_place,
+            home_look,
             adventure_delete_story,
             adventure_undo_delete,
             adventure_polish,

@@ -18,6 +18,7 @@ export type Settings = {
   weather: boolean;
   place: Place | null;
   adventure_mode: boolean;
+  cottage: boolean;
   wake_word: boolean;
   wake_sensitivity: number;
 };
@@ -73,7 +74,7 @@ const SECTIONS: { id: Section; icon: string; label: string; title: string; blurb
   { id: "voice", icon: "🗣", label: "Voice", title: "Language & voice", blurb: "How Mochi listens, talks and sounds." },
   { id: "wake", icon: "🐹", label: "Hi Mochi", title: "Hi Mochi", blurb: "Wake Mochi just by saying hello." },
   { id: "weather", icon: "⛅", label: "Weather", title: "Weather", blurb: "Mochi dresses for the day outside." },
-  { id: "adventures", icon: "🗺", label: "Trips", title: "Adventures", blurb: "How Mochi's trips look on your desktop." },
+  { id: "adventures", icon: "🗺", label: "Trips", title: "Adventures", blurb: "How Mochi's trips and cottage look on your desktop." },
   { id: "startup", icon: "🚀", label: "Startup", title: "Starting up", blurb: "When Mochi wakes up with your PC." },
   { id: "storage", icon: "💾", label: "Storage", title: "Storage", blurb: "What Mochi keeps, and backing it up." },
 ];
@@ -259,6 +260,14 @@ export default function SettingsView() {
             <p className="hint">
               Richer adventures: instead of leaving a signpost, Mochi walks its trips right on your taskbar while the place
               goes by around it, with more to come. Off, Mochi still explores and finds just as much, out of sight.
+            </p>
+            <label className={settings.cottage ? "choice wide on" : "choice wide"}>
+              <input type="checkbox" checked={settings.cottage} onChange={(e) => save({ cottage: e.target.checked })} />
+              <span className="choice-label">Cottage in the garden</span>
+            </label>
+            <p className="hint">
+              Mochi's little home at the left end of your taskbar garden, where it sometimes naps. Its window shows the room
+              you furnish in the journal. Off, the room is still there in the journal, and the taskbar stays clear.
             </p>
           </>
         )}

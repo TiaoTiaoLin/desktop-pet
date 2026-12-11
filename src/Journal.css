@@ -231,8 +231,9 @@ html:has(.journal) #root {
   position: sticky;
   top: -16px;
   z-index: 5;
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  /* Eight tabs: the open one shows its name and gets more room; the rest
+     are just an icon and a count (their names are in the tooltip). */
+  display: flex;
   gap: 3px;
   margin: 16px -22px 0;
   padding: 10px 22px 0;
@@ -296,6 +297,16 @@ html:has(.journal) #root {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 12px;
+}
+.journal .tabs button {
+  flex: 1 1 0;
+  justify-content: center;
+}
+.journal .tabs button.on {
+  flex: 2.2 1 0;
+}
+.journal .tabs button:not(.on) .tab-label {
+  display: none;
 }
 .journal .tab-count {
   font-size: 10px;
@@ -717,4 +728,121 @@ html:has(.journal) #root {
   font-size: 11px;
   font-weight: normal;
   white-space: nowrap;
+}
+
+/* ---------- Mochi's home ---------- */
+.journal .tabs .tab-home { --tab: #d99a6c; }
+.journal .page-home .room {
+  margin-top: 8px;
+}
+/* Spot tabs under the room. */
+.journal .spot-tabs {
+  display: flex;
+  gap: 3px;
+  margin: 8px 0 6px;
+}
+.journal .spot-tabs button {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px 0 3px;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  background: #f6eedf;
+  color: var(--ink-soft);
+  font: inherit;
+  cursor: pointer;
+}
+.journal .spot-tabs button.on {
+  border-color: #d99a6c;
+  background: #fbe7d6;
+  color: var(--ink);
+}
+.journal .spot-icon {
+  font: 15px "Segoe UI Emoji", system-ui, sans-serif;
+}
+.journal .spot-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10.5px;
+}
+.journal .ready-dot {
+  position: absolute;
+  top: 3px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #5b8a3c;
+}
+/* The pieces for the picked spot. */
+.journal .tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 6px;
+}
+.journal .tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 4px;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  background: #fffdf7;
+  text-align: center;
+}
+.journal .tile.owned {
+  cursor: pointer;
+}
+.journal .tile.owned:hover {
+  border-color: #e6bd9a;
+}
+.journal .tile.placed {
+  border-color: #d99a6c;
+  background: #fbe7d6;
+  cursor: default;
+}
+.journal .tile:not(.owned) .tile-icon {
+  opacity: 0.55;
+}
+.journal .tile-icon {
+  font: 22px "Segoe UI Emoji", system-ui, sans-serif;
+}
+.journal .tile-name {
+  font-size: 12px;
+  line-height: 1.2;
+}
+.journal .tile-status,
+.journal .tile-cost {
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+.journal .tile-status.locked {
+  opacity: 0.7;
+}
+.journal .tile-cost {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+}
+.journal .tile-cost .short {
+  color: #b0a596;
+}
+.journal .tile button {
+  margin-top: 2px;
+  padding: 1px 12px;
+  font-size: 12px;
+}
+.journal .tile-note {
+  min-height: 1.4em;
+  margin: 8px 2px 0;
+  color: var(--ink-soft);
+  font-size: 13px;
 }

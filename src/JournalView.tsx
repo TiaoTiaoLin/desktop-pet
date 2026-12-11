@@ -7,6 +7,7 @@ import MochiPortrait from "./MochiPortrait";
 import { lowFpsAnimations } from "./lowFps";
 import type { Kind } from "./HeldItem";
 import { useToday, type Holiday, type Season } from "./season";
+import { Room, isNight, type HomeLook, type Spot } from "./Home";
 import "./Memories.css";
 import "./Journal.css";
 
@@ -17,6 +18,14 @@ type When = { kind: "always" } | { kind: "season"; of: Season } | { kind: "holid
 type Find = { id: string; name: string; icon: string; rare: boolean; when: When; count: number };
 type Ware = { id: string; name: string; icon: string; note: string; common: number; rare: number; gone: string | null };
 type Shop = { here: boolean; back_in: number; wares: Ware[] };
+type Need = { icon: string; name: string; need: number; have: number };
+type How =
+  | { kind: "start" }
+  | { kind: "craft"; needs: Need[]; ready: boolean }
+  | { kind: "shelby"; common: number; rare: number }
+  | { kind: "keepsake"; needs: Need[]; ready: boolean };
+type Furniture = { id: string; name: string; icon: string; spot: Spot; note: string; owned: boolean; how: How };
+type HomeView = { spots: { spot: Spot; placed: string | null; optional: boolean }[]; furniture: Furniture[]; look: HomeLook };
 type Loot =
   | { kind: "treasure"; id: string }
   | { kind: "gear"; id: string; level: number }
@@ -97,6 +106,7 @@ type View = {
   odds: Odds;
   critters: Critter[];
   shop: Shop;
+  home: HomeView;
 };
 type Recipe = "acorn_cake" | "forest_soup" | "blueberry_pie" | "pumpkin_feast" | "cookies";
 type RecipeView = {
@@ -143,8 +153,8 @@ const PERKS: Record<Perk, string> = {
   rarer: "Rare finds more likely",
 };
 
-type Tab = "stories" | "finds" | "friends" | "gear" | "garden" | "kitchen" | "shop";
-const TAB_IDS: Tab[] = ["stories", "finds", "friends", "gear", "garden", "kitchen", "shop"];
+type Tab = "stories" | "finds" | "friends" | "gear" | "garden" | "home" | "kitchen" | "shop";
+const TAB_IDS: Tab[] = ["stories", "finds", "friends", "gear", "garden", "home", "kitchen", "shop"];
 
 /** A tab asked for in the window's address (a notice's "See wares"). */
 function startTab(): Tab {
@@ -232,6 +242,7 @@ export default function JournalView() {
             ["friends", "🐾", "Friends", `${friends}/${view.critters.length}`],
             ["gear", "🗡️", "Gear", `${view.owned.length}/${view.items_total}`],
             ["garden", "🌱", "Garden", `${view.garden.length}`],
+            ["home", "🏠", "Home", `${view.home.furniture.filter((f) => f.owned).length}/${view.home.furniture.length}`],
             ["kitchen", "🍳", "Kitchen", `${view.recipes.filter((r) => r.known).length}/${view.recipes.length}`],
             ["shop", "🐌", "Shelby", view.shop.here ? "here!" : `in ${view.shop.back_in}d`],
           ] as const
@@ -265,10 +276,125 @@ export default function JournalView() {
           onPlantNext={(kind) => run("garden_plant_next", { kind })}
         />
       )}
+      {tab === "home" && <HomeTab view={view} season={today?.season ?? null} run={run} />}
       {tab === "kitchen" && <Kitchen view={view} onCook={(recipe) => run("adventure_cook", { recipe })} />}
       {tab === "shop" && <ShelbyShop view={view} onBuy={(id) => run("adventure_buy", { id })} />}
       </div>
     </main>
+  );
+}
+
+const SPOTS: [Spot, string, string][] = [
+  ["bed", "🛏️", "Bed"],
+  ["lamp", "💡", "Lamp"],
+  ["rug", "🧶", "Rug"],
+  ["table", "🪑", "Table"],
+  ["wall", "🖼️", "Wall"],
+  ["window", "🪟", "Window"],
+  ["corner", "🪴", "Corner"],
+];
+
+/** Mochi's room: pick a spot (in the room or the row below it), then what goes there. */
+function HomeTab({ view, season, run }: { view: View; season: Season | null; run: (cmd: string, args?: Record<string, unknown>) => void }) {
+  const [night, setNight] = useState(isNight);
+  const [spot, setSpot] = useState<Spot>("bed");
+  const [hovered, setHovered] = useState<string | null>(null);
+  useEffect(() => {
+    const clock = setInterval(() => setNight(isNight()), 60_000);
+    return () => clearInterval(clock);
+  }, []);
+  useEffect(() => setHovered(null), [spot]);
+
+  const { home } = view;
+  const ready = (f: Furniture) => !f.owned && "ready" in f.how && f.how.ready;
+  const here = home.spots.find((s) => s.spot === spot)!;
+  const pieces = home.furniture.filter((f) => f.spot === spot);
+  const shown = pieces.find((f) => f.id === hovered) ?? pieces.find((f) => f.id === here.placed);
+  const place = (id: string | null) => id !== here.placed && run("home_place", { spot, id });
+
+  return (
+    <>
+      <Room look={home.look} season={season} night={night} selected={spot} onPick={setSpot} />
+      <nav className="spot-tabs">
+        {SPOTS.map(([id, icon, name]) => (
+          <button key={id} className={id === spot ? "on" : ""} onClick={() => setSpot(id)} title={name}>
+            <span className="spot-icon">{icon}</span>
+            <span className="spot-label">{name}</span>
+            {home.furniture.some((f) => f.spot === id && ready(f)) && <span className="ready-dot" title="Something's ready to make" />}
+          </button>
+        ))}
+      </nav>
+      <div className="tiles">
+        {pieces.map((f) => (
+          <div
+            key={f.id}
+            className={`tile${f.id === here.placed ? " placed" : ""}${f.owned ? " owned" : ""}`}
+            onPointerEnter={() => setHovered(f.id)}
+            onClick={() => f.owned && place(f.id)}
+            title={f.owned && f.id !== here.placed ? `Use the ${f.name.toLowerCase()}` : undefined}
+          >
+            <span className="tile-icon">{f.icon}</span>
+            <span className="tile-name">{f.name}</span>
+            <TileStatus f={f} placed={f.id === here.placed} shelbyHere={view.shop.here} onMake={() => run("home_make", { id: f.id })} />
+          </div>
+        ))}
+        {here.optional && (
+          <div className={`tile owned${here.placed === null ? " placed" : ""}`} onClick={() => place(null)} onPointerEnter={() => setHovered(null)}>
+            <span className="tile-icon">⬜</span>
+            <span className="tile-name">Nothing</span>
+            <span className="tile-status">{here.placed === null ? "in use" : "leave it bare"}</span>
+          </div>
+        )}
+      </div>
+      <p className="tile-note">{shown ? `${shown.icon} ${shown.note}` : "Left bare, for now."}</p>
+      <p className="hint">Furniture uses extra treasures only. Keepsake pieces just need the keepsake found, and it stays on the shelf.</p>
+    </>
+  );
+}
+
+/** Under a tile: in use, a cost and a Make button, Shelby's price, or what's missing. */
+function TileStatus({ f, placed, shelbyHere, onMake }: { f: Furniture; placed: boolean; shelbyHere: boolean; onMake: () => void }) {
+  if (f.owned) return <span className="tile-status">{placed ? "✓ in use" : "use it"}</span>;
+  const how = f.how;
+  if (how.kind === "shelby") {
+    return (
+      <span className="tile-status" title={shelbyHere ? "Shelby is here: trade in the Shelby tab" : "Trade with Shelby when it visits"}>
+        🐌 Shelby's
+        <br />
+        {how.common} common{how.rare > 0 && `, ${how.rare} rare`}
+      </span>
+    );
+  }
+  if (how.kind === "start") return null;
+  const [keepsake] = how.needs;
+  if (how.kind === "keepsake" && !keepsake.have) {
+    return (
+      <span className="tile-status locked" title={`Find the ${keepsake.name.toLowerCase()} first`}>
+        🔒 {keepsake.icon}
+      </span>
+    );
+  }
+  const needs = how.kind === "keepsake" ? how.needs.slice(1) : how.needs;
+  return (
+    <>
+      <span className="tile-cost">
+        {needs.map((n) => (
+          <span key={n.name} className={n.have >= n.need ? "" : "short"} title={n.name}>
+            {n.icon}
+            {Math.min(n.have, n.need)}/{n.need}
+          </span>
+        ))}
+      </span>
+      <button
+        disabled={!how.ready}
+        onClick={(e) => {
+          e.stopPropagation();
+          onMake();
+        }}
+      >
+        Make
+      </button>
+    </>
   );
 }
 

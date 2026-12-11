@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import Strawberry from "./Strawberry";
 import type { Kind } from "./HeldItem";
 import { lowFpsAnimations } from "./lowFps";
 import { useToday, type Holiday, type Season } from "./season";
+import { Cottage, isNight, type HomeLook } from "./Home";
 import "./Garden.css";
 
 type Stage = "seed" | "sprout" | "bush" | "flower" | "fruit";
@@ -21,6 +23,9 @@ export default function GardenView() {
   const [plants, setPlants] = useState<Plant[]>([]);
   const today = useToday();
   const [width, setWidth] = useState(0);
+  const [cottage, setCottage] = useState(false);
+  const [home, setHome] = useState<HomeLook | null>(null);
+  const [night, setNight] = useState(isNight);
   const svg = useRef<SVGSVGElement>(null);
   useEffect(() => {
     const el = svg.current;
@@ -33,6 +38,20 @@ export default function GardenView() {
   // Slow, gentle swaying: a few frames a second is plenty, and this window
   // spans the whole screen.
   useEffect(() => lowFpsAnimations(6), []);
+  // The cottage: whether it's out (Settings), what's in the room, and dusk.
+  useEffect(() => {
+    invoke<{ cottage: boolean }>("settings_get").then((s) => setCottage(s.cottage));
+    invoke<HomeLook>("home_look").then(setHome);
+    const offs = [
+      listen<{ cottage: boolean }>("settings-changed", (e) => setCottage(e.payload.cottage)),
+      listen<HomeLook>("home", (e) => setHome(e.payload)),
+    ];
+    const clock = setInterval(() => setNight(isNight()), 60_000);
+    return () => {
+      offs.forEach((off) => off.then((f) => f()));
+      clearInterval(clock);
+    };
+  }, []);
   useEffect(() => {
     const off = listen<Plant[]>("garden", (e) => setPlants(e.payload));
     return () => {
@@ -45,6 +64,7 @@ export default function GardenView() {
   const xs = plants.map((p) => p.x).sort((a, b) => a - b);
   return (
     <svg ref={svg} className={`garden${season ? ` season-${season}` : ""}`} aria-hidden>
+      {cottage && <Cottage look={home} season={season ?? null} holiday={holiday} night={night} />}
       {holiday === "christmas" && <Lights xs={xs} />}
       {plants.map((p, i) => (
         <g key={p.id} transform={`translate(${p.x} 60)`}>
@@ -55,7 +75,7 @@ export default function GardenView() {
       ))}
       {season && <Falling season={season} xs={xs} />}
       {today?.snail && width > 0 && <Shelby x={shelbySpot(xs, width)} />}
-      {today?.visitor && width > 0 && <FriendVisit icon={today.visitor.icon} x={friendSpot(xs, width)} />}
+      {today?.visitor && width > 0 && <FriendVisit icon={today.visitor.icon} x={friendSpot(xs, width, cottage)} />}
     </svg>
   );
 }
@@ -187,9 +207,9 @@ function shelbySpot(xs: number[], width: number) {
 }
 
 /** Where a visiting friend sits: toward the left, between the plants. */
-function friendSpot(xs: number[], width: number) {
+function friendSpot(xs: number[], width: number, cottage: boolean) {
   const clear = (x: number) => xs.every((p) => Math.abs(p - x) > 40);
-  for (let x = 70; x < width - 160; x += 10) {
+  for (let x = cottage ? 110 : 70; x < width - 160; x += 10) {
     if (clear(x)) return x;
   }
   return 40;
