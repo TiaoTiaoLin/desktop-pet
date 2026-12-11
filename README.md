@@ -38,6 +38,8 @@ Start a focus session and Mochi sets off exploring. It comes home with treasures
 - **Power** opens far-off places ⛰ ☁, finds rarer things ✨ and makes for braver stories.
 - **Make friends** 🐿️ 🦉 🦇: a critter lives in each place. Bring along what it likes (gear, a snack, a garden helper) and it joins your friends album and helps on every trip after. Now and then a friend visits the garden for the day, with a little gift that fits how it helps.
 - **Meet travellers** 🦡 🤖 ☁️: wanderers with lives of their own, made up by the local AI as Mochi meets them. They help out on the road, sometimes ask for a spare treasure (giving is always up to you) and come back to say thank you, and one day they move on to faraway places.
+
+  <img src="docs/travellers.png" alt="Travellers Mochi met on the road, in the journal" width="380">
 - **Collect** every treasure for a satchel and a badge, make wishes at the wishing well 🌠, and cook treats for the road 🍳.
 - **Shelby the traveling snail** 🐌 visits the garden every few days. Trade your extra treasures for rare seeds, gear you can't find anywhere else, furniture, or a map to a hidden place.
 
@@ -64,6 +66,8 @@ Season-only plants rest out of their season. Mochi plants and harvests on its ow
 
 ### 🏠 Has a little home
 A cottage stands at the end of the garden, and Mochi sometimes naps by its door. Inside is a room you furnish from the journal: pick a bed, lamp, rug, table, something for the wall, the window and the corner. Pieces are made from extra treasures, traded from Shelby, or inspired by the season's and holidays' keepsakes, which sit on the shelf. The cottage's window shows your curtains and glows with your lamp in the evening. Purely cozy, and you can hide the cottage in Settings.
+
+<img src="docs/home-room.png" alt="Mochi's furnished room" width="520">
 
 ## Privacy
 
