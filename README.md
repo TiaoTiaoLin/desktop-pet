@@ -130,7 +130,7 @@ Built with [Tauri 2](https://tauri.app/) (Rust) and React + TypeScript. Chat run
 ## Make it your own
 
 - **Personality:** edit [src-tauri/persona.md](src-tauri/persona.md), or drop your own `persona.md` into `%APPDATA%\com.desktoppet.app\` without rebuilding.
-- **Art:** Mochi is SVG in [src/Pet.tsx](src/Pet.tsx), with animations in [src/App.css](src/App.css).
+- **Art:** Mochi is SVG in [src/Pet.tsx](src/Pet.tsx), with animations in [src/App.css](src/App.css). The critters and travellers are drawn in [src/Critters.tsx](src/Critters.tsx), and the buttons' icons in [src/Icons.tsx](src/Icons.tsx).
 
 ## Tests
 
