@@ -245,7 +245,7 @@ pub(super) const SPECIAL_PLACES: &[SpecialPlace] = &[
         favour: Favour::Rare,
         good_for: "Rare finds more likely.",
         needs: Needs::Treasure("crystal"),
-        opened: "🗺 A new place to explore: the crystal caves!",
+        opened: "A new place to explore: the crystal caves!",
     },
     SpecialPlace {
         key: "golden_leaf",
@@ -254,7 +254,7 @@ pub(super) const SPECIAL_PLACES: &[SpecialPlace] = &[
         favour: Favour::Seed(Kind::Sunflower),
         good_for: "More seeds, mostly sunflowers.",
         needs: Needs::Treasure("golden_leaf"),
-        opened: "🗺 A new place to explore: the golden forest!",
+        opened: "A new place to explore: the golden forest!",
     },
     SpecialPlace {
         key: "moonstone",
@@ -263,7 +263,7 @@ pub(super) const SPECIAL_PLACES: &[SpecialPlace] = &[
         favour: Favour::Seed(Kind::Moonflower),
         good_for: "More seeds, often moonflowers.",
         needs: Needs::Treasure("moonstone"),
-        opened: "🗺 A new place to explore: the moonlit pond!",
+        opened: "A new place to explore: the moonlit pond!",
     },
     SpecialPlace {
         key: "tiny_key",
@@ -272,7 +272,7 @@ pub(super) const SPECIAL_PLACES: &[SpecialPlace] = &[
         favour: Favour::Gear,
         good_for: "Gear more likely.",
         needs: Needs::Treasure("tiny_key"),
-        opened: "🗺 A new place to explore: the locked garden gate!",
+        opened: "A new place to explore: the locked garden gate!",
     },
     SpecialPlace {
         key: "summit",
@@ -281,7 +281,7 @@ pub(super) const SPECIAL_PLACES: &[SpecialPlace] = &[
         favour: Favour::Summit,
         good_for: "Two extra finds every trip.",
         needs: Needs::Power(13),
-        opened: "⛰ Mochi feels brave enough for the mountain top now!",
+        opened: "Mochi feels brave enough for the mountain top now!",
     },
     SpecialPlace {
         key: "clouds",
@@ -290,7 +290,7 @@ pub(super) const SPECIAL_PLACES: &[SpecialPlace] = &[
         favour: Favour::Clouds,
         good_for: "Rare finds much more likely, and more gear.",
         needs: Needs::Power(20),
-        opened: "☁ Mochi is strong enough to reach the cloud island!",
+        opened: "Mochi is strong enough to reach the cloud island!",
     },
 ];
 

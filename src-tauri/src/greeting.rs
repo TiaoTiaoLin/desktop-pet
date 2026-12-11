@@ -54,7 +54,7 @@ async fn check(app: &AppHandle) {
             text = format!("{text}\n{gift}");
         }
     }
-    notice::show(app, Notice::new("greeting", icon, text).button("dismiss", "👋"));
+    notice::show(app, Notice::new("greeting", icon, text).button("dismiss", "Hi!"));
 }
 
 #[cfg(test)]

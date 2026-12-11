@@ -1,0 +1,82 @@
+/* Mochi's drawn icons: a soft fill with a rounded plum outline. */
+.icon {
+  display: inline-block;
+  width: 1.15em;
+  height: 1.15em;
+  vertical-align: -0.2em;
+  overflow: visible;
+  flex: none;
+  --ink-line: #3b2f4a;
+}
+.icon path,
+.icon rect,
+.icon circle,
+.icon ellipse {
+  stroke: var(--ink-line);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.icon .line,
+.icon .dash {
+  fill: none;
+}
+.icon .thin {
+  stroke-width: 1.2;
+}
+.icon .dash {
+  stroke-width: 1.2;
+  stroke-dasharray: 1.6 2;
+}
+.icon .dot,
+.icon .seed {
+  stroke: none;
+  fill: var(--ink-line);
+}
+.icon .seed {
+  fill: #fff4c2;
+}
+.icon .f-cream { fill: #fff6e3; }
+.icon .f-white { fill: #fffdfb; }
+.icon .f-pink { fill: #f6b7c8; }
+.icon .f-red { fill: #f08a8a; }
+.icon .f-green { fill: #9fd68f; }
+.icon .f-blue { fill: #bfe0f5; }
+.icon .f-lilac { fill: #d6c8ec; }
+.icon .f-plum { fill: var(--ink-line); }
+.icon .f-sand { fill: #f6e2b3; }
+.icon .f-yellow { fill: #f8d468; }
+.icon .f-peach { fill: #f6cfae; }
+.icon .f-brown { fill: #d9a877; }
+.icon .f-steel { fill: #e3e9f0; }
+.icon .f-clay { fill: #d98b67; }
+
+/* The "Hi Mochi" button: a tiny Mochi, ears perked or drooped. */
+.ears-icon {
+  width: 18px;
+  height: 18px;
+  margin-top: -2px;
+  vertical-align: middle;
+  overflow: visible;
+}
+.ears-skin {
+  fill: #b9a7d6;
+  stroke: #3b2f4a;
+  stroke-width: 1.8;
+}
+.ears-eye {
+  fill: #3b2f4a;
+}
+.ears-shut {
+  fill: none;
+  stroke: #3b2f4a;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+.ears-icon.paused .ears-skin {
+  fill: #d9d0e6;
+  stroke: #7d7290;
+}
+.ears-icon.paused .ears-shut {
+  stroke: #7d7290;
+}

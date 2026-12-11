@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { EarsIcon, Icon } from "./Icons";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Outfit } from "./Pet";
@@ -40,18 +41,18 @@ type Place = { name: string; lat: number; lon: number };
 type WeatherStatus = { outfit: Outfit | null; summary: string | null; fetched_at: number | null; error: string | null };
 
 const OUTFITS: Record<Outfit, string> = {
-  rain: "☔ a rain hat",
-  snow: "❄️ a snow hat and scarf",
-  cold: "🧣 a beanie and scarf",
-  hot: "😎 sunglasses",
-  sunny: "nothing special (it's sunny ☀️)",
+  rain: "a rain hat",
+  snow: "a snow hat and scarf",
+  cold: "a beanie and scarf",
+  hot: "sunglasses",
+  sunny: "nothing special (it's sunny)",
 };
 const PREVIEWS: { outfit: Outfit; label: string }[] = [
-  { outfit: "rain", label: "☔ Rain" },
-  { outfit: "snow", label: "❄️ Snow" },
-  { outfit: "cold", label: "🧣 Cold" },
-  { outfit: "hot", label: "😎 Hot" },
-  { outfit: "sunny", label: "☀️ Sunny" },
+  { outfit: "rain", label: "Rain" },
+  { outfit: "snow", label: "Snow" },
+  { outfit: "cold", label: "Cold" },
+  { outfit: "hot", label: "Hot" },
+  { outfit: "sunny", label: "Sunny" },
 ];
 
 /** Kokoro v1.1 speakers: 0–2 English, 3–57 Chinese female, 58–102 Chinese male. */
@@ -70,13 +71,13 @@ const SAMPLE = {
 };
 
 type Section = "voice" | "wake" | "weather" | "adventures" | "startup" | "storage";
-const SECTIONS: { id: Section; icon: string; label: string; title: string; blurb: string }[] = [
-  { id: "voice", icon: "🗣", label: "Voice", title: "Language & voice", blurb: "How Mochi listens, talks and sounds." },
-  { id: "wake", icon: "🐹", label: "Hi Mochi", title: "Hi Mochi", blurb: "Wake Mochi just by saying hello." },
-  { id: "weather", icon: "⛅", label: "Weather", title: "Weather", blurb: "Mochi dresses for the day outside." },
-  { id: "adventures", icon: "🗺", label: "Trips", title: "Adventures", blurb: "How Mochi's trips and cottage look on your desktop." },
-  { id: "startup", icon: "🚀", label: "Startup", title: "Starting up", blurb: "When Mochi wakes up with your PC." },
-  { id: "storage", icon: "💾", label: "Storage", title: "Storage", blurb: "What Mochi keeps, and backing it up." },
+const SECTIONS: { id: Section; icon: ReactNode; label: string; title: string; blurb: string }[] = [
+  { id: "voice", icon: <Icon name="speaker" />, label: "Voice", title: "Language & voice", blurb: "How Mochi listens, talks and sounds." },
+  { id: "wake", icon: <EarsIcon perked />, label: "Hi Mochi", title: "Hi Mochi", blurb: "Wake Mochi just by saying hello." },
+  { id: "weather", icon: <Icon name="cloud" />, label: "Weather", title: "Weather", blurb: "Mochi dresses for the day outside." },
+  { id: "adventures", icon: <Icon name="map" />, label: "Trips", title: "Adventures", blurb: "How Mochi's trips and cottage look on your desktop." },
+  { id: "startup", icon: <Icon name="power" />, label: "Startup", title: "Starting up", blurb: "When Mochi wakes up with your PC." },
+  { id: "storage", icon: <Icon name="box" />, label: "Storage", title: "Storage", blurb: "What Mochi keeps, and backing it up." },
 ];
 
 /** The settings window: one section at a time, picked from the sidebar. */
@@ -130,7 +131,7 @@ export default function SettingsView() {
       <div className="voice-row">
         <span className="voice-lang">{lang === "zh" ? "中文" : "English"}</span>
         <button onClick={() => step(-1)} aria-label="Previous voice">
-          ◀
+          <Icon name="left" />
         </button>
         <select value={current} onChange={(e) => pickVoice(lang, Number(e.target.value))}>
           {list.map((v) => (
@@ -140,10 +141,10 @@ export default function SettingsView() {
           ))}
         </select>
         <button onClick={() => step(1)} aria-label="Next voice">
-          ▶
+          <Icon name="right" />
         </button>
         <button className="play" onClick={() => (playing ? speaker.current?.stop() : preview(lang, settings!))}>
-          {playing ? "⏹" : "🔊 Play"}
+          {playing ? "Stop" : "Play"}
         </button>
       </div>
     );
@@ -240,7 +241,7 @@ export default function SettingsView() {
                   />
                   <span className="meta">{settings.speed.toFixed(2)}×</span>
                 </label>
-                <p className="hint">Mochi speaks out loud when you talk to it with 🎤. Press 🔊 Play to hear a change.</p>
+                <p className="hint">Mochi speaks out loud when you talk to it with the microphone. Press Play to hear a change.</p>
               </>
             )}
           </>
@@ -323,14 +324,14 @@ function WakeSection({ settings, save, canListen }: { settings: Settings; save: 
   const status = !wake?.on
     ? null
     : wake.error
-      ? `⚠️ ${wake.error}`
+      ? wake.error
       : wake.paused
-        ? "⏸ Paused from the hover bar."
+        ? "Paused from the hover bar."
         : wake.waiting_for.length > 0
-          ? `⏸ Waiting while ${wake.waiting_for.join(", ")} ${wake.waiting_for.length === 1 ? "uses" : "use"} the microphone.`
+          ? `Waiting while ${wake.waiting_for.join(", ")} ${wake.waiting_for.length === 1 ? "uses" : "use"} the microphone.`
           : wake.listening
-          ? "🟢 Listening for “Hi Mochi”."
-          : "💤 Not listening right now (Mochi is talking or listening, or a fullscreen app is up).";
+          ? "Listening for “Hi Mochi”."
+          : "Not listening right now (Mochi is talking or listening, or a fullscreen app is up).";
 
   return (
     <>
@@ -360,7 +361,7 @@ function WakeSection({ settings, save, canListen }: { settings: Settings; save: 
       {problem && <p className="error">{problem}</p>}
       {bluetooth && (
         <p className="warning">
-          🎧 Your microphone is a Bluetooth headset ({bluetooth}). While “Hi Mochi” listens, Windows switches the headset
+          Your microphone is a Bluetooth headset ({bluetooth}). While “Hi Mochi” listens, Windows switches the headset
           to hands-free mode, and music, videos and games sound like a phone call. Use your computer's own or a wired
           mic as the default for best sound, or keep this off.
         </p>
@@ -421,8 +422,8 @@ type PartInfo = { part: Part; installed: boolean; bytes: number; download_bytes:
 type StorageStatus = { parts: PartInfo[]; data_bytes: number; folder: string };
 
 const PARTS: Record<Part, { name: string; what: string }> = {
-  chat: { name: "💬 Chat", what: "chatting and 👁 looking at the screen" },
-  voice: { name: "🎤 Voice", what: "talking out loud and Mochi's voice" },
+  chat: { name: "Chat", what: "chatting and looking at the screen" },
+  voice: { name: "Voice", what: "talking out loud and Mochi's voice" },
 };
 
 function formatBytes(n: number) {
@@ -511,19 +512,19 @@ function StorageSection() {
         ))}
         <li>
           <div className="storage-text">
-            <span className="choice-label">🌱 Mochi</span>
+            <span className="choice-label">Mochi</span>
             <span className="meta">{formatBytes(status.data_bytes)} · chats, memories, reminders, journal, gear and garden</span>
           </div>
         </li>
       </ul>
 
       <div className="storage-actions">
-        <button onClick={() => act("storage_open_folder")}>📂 Open folder</button>
+        <button onClick={() => act("storage_open_folder")}>Open folder</button>
         <button disabled={busy} onClick={backup}>
-          💾 Back up…
+          Back up…
         </button>
         <button disabled={busy} onClick={() => setConfirm("restore")}>
-          ↩ Restore…
+          Restore…
         </button>
       </div>
       {confirm === "restore" && (
@@ -616,7 +617,7 @@ function WeatherSection({ settings, save }: { settings: Settings; save: (change:
           {error && <p className="error">{error}</p>}
           {settings.place && !found ? (
             <div className="weather-now">
-              <div>📍 {settings.place.name}</div>
+              <div className="place-name">{settings.place.name}</div>
               {status?.summary && <div className="meta">{status.summary}</div>}
               <div>Mochi is wearing {status?.outfit ? OUTFITS[status.outfit] : "nothing special"}.</div>
               {status?.error && <div className="error">{status.error}</div>}

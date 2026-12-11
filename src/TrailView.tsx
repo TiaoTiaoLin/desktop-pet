@@ -394,7 +394,7 @@ function Scene({
 
       {sign && (
         <div className="sign" style={state.mochi_x > 230 ? { right: TRAIL_W - state.mochi_x + 58 } : { left: state.mochi_x + 58 }}>
-          🥾 {capitalize(trip.place)}
+          {capitalize(trip.place)}
         </div>
       )}
       {line && (

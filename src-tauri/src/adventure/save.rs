@@ -221,10 +221,10 @@ impl Save {
             if self.charm.is_none() {
                 self.charm = Some(SATCHEL.into());
             }
-            new.push("🎒 Every common treasure! Mochi earned the Explorer's satchel.".into());
+            new.push("Every common treasure! Mochi earned the Explorer's satchel.".into());
         }
         if TREASURES.iter().filter(|t| t.everyday()).all(|t| self.found(t.id)) && self.unlocked.insert("badge".into()) {
-            new.push("🏅 Every treasure found! Mochi wears its explorer's badge now.".into());
+            new.push("Every treasure found! Mochi wears its explorer's badge now.".into());
         }
         new
     }

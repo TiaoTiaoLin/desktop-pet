@@ -1,3 +1,5 @@
+import { Icon } from "./Icons";
+
 export type Notice = {
   id: string;
   icon: string;
@@ -19,8 +21,8 @@ export default function NoticeCard({ notice, onAction }: { notice: Notice; onAct
             {b.label}
           </button>
         ))}
-        <button className="notice-reply" onClick={() => onAction("reply")} title="Talk to Mochi">
-          💬
+        <button className="notice-reply" onClick={() => onAction("reply")} title="Talk to Mochi" aria-label="Talk to Mochi">
+          <Icon name="chat" />
         </button>
       </div>
     </div>

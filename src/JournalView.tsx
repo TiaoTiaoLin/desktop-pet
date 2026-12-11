@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { WeaponIcon } from "./Weapon";
 import { HatIcon } from "./Hat";
 import MochiPortrait from "./MochiPortrait";
+import { Icon, type IconName } from "./Icons";
 import { lowFpsAnimations } from "./lowFps";
 import type { Kind } from "./HeldItem";
 import { useToday, type Holiday, type Season } from "./season";
@@ -187,7 +188,6 @@ function startTab(): Tab {
   return asked && TAB_IDS.includes(asked) ? asked : "stories";
 }
 
-const SEASON_ICONS: Record<Season, string> = { spring: "🌸", summer: "☀️", autumn: "🍁", winter: "❄️" };
 const HOLIDAY_NAMES: Record<Holiday, string> = {
   new_year: "New Year's Day",
   spring_festival: "the Spring Festival",
@@ -239,8 +239,8 @@ export default function JournalView() {
           <span className="meta">
             {today && (
               <span className="season-chip" title={`It's ${today.season}${today.holiday ? `, and today is ${HOLIDAY_NAMES[today.holiday]}` : ""}`}>
-                {SEASON_ICONS[today.season]} {today.season}
-                {today.holiday && " 🎉"}
+                {capitalize(today.season)}
+                {today.holiday && ` · ${capitalize(HOLIDAY_NAMES[today.holiday].replace(/^the /, ""))}`}
               </span>
             )}
             {view.odds.rare}% of finds are rare · about {view.odds.gear}% are gear
@@ -263,14 +263,14 @@ export default function JournalView() {
       <nav className="tabs" role="tablist">
         {(
           [
-            ["stories", "📖", "Stories", `${view.journal.length}`],
-            ["finds", "💎", "Finds", `${found}/${everyday.length}`],
-            ["friends", "🐾", "Friends", `${friends}/${view.critters.length}`],
-            ["gear", "🗡️", "Gear", `${view.owned.length}/${view.items_total}`],
-            ["garden", "🌱", "Garden", `${view.garden.length}`],
-            ["home", "🏠", "Home", `${view.home.furniture.filter((f) => f.owned).length}/${view.home.furniture.length}`],
-            ["kitchen", "🍳", "Kitchen", `${view.recipes.filter((r) => r.known).length}/${view.recipes.length}`],
-            ["shop", "🐌", "Shelby", view.shop.here ? "here!" : `in ${view.shop.back_in}d`],
+            ["stories", "book", "Stories", `${view.journal.length}`],
+            ["finds", "gem", "Finds", `${found}/${everyday.length}`],
+            ["friends", "paw", "Friends", `${friends}/${view.critters.length}`],
+            ["gear", "sword", "Gear", `${view.owned.length}/${view.items_total}`],
+            ["garden", "sprout", "Garden", `${view.garden.length}`],
+            ["home", "house", "Home", `${view.home.furniture.filter((f) => f.owned).length}/${view.home.furniture.length}`],
+            ["kitchen", "pot", "Kitchen", `${view.recipes.filter((r) => r.known).length}/${view.recipes.length}`],
+            ["shop", "snail", "Shelby", view.shop.here ? "here!" : `in ${view.shop.back_in}d`],
           ] as const
         ).map(([id, icon, label, count]) => (
           <button
@@ -281,7 +281,7 @@ export default function JournalView() {
             title={`${label} · ${count}`}
             onClick={() => setTab(id)}
           >
-            <span className="tab-icon">{icon}</span>
+            <span className="tab-icon"><Icon name={icon} /></span>
             <span className="tab-label">{label}</span>
             <span className="tab-count">{count}</span>
             {id === "friends" && canGive && <span className="ready-dot" title="A traveller asked for something you can give" />}
@@ -311,14 +311,14 @@ export default function JournalView() {
   );
 }
 
-const SPOTS: [Spot, string, string][] = [
-  ["bed", "🛏️", "Bed"],
-  ["lamp", "💡", "Lamp"],
-  ["rug", "🧶", "Rug"],
-  ["table", "🪑", "Table"],
-  ["wall", "🖼️", "Wall"],
-  ["window", "🪟", "Window"],
-  ["corner", "🪴", "Corner"],
+const SPOTS: [Spot, IconName, string][] = [
+  ["bed", "bed", "Bed"],
+  ["lamp", "lamp", "Lamp"],
+  ["rug", "rug", "Rug"],
+  ["table", "table", "Table"],
+  ["wall", "frame", "Wall"],
+  ["window", "window", "Window"],
+  ["corner", "plant", "Corner"],
 ];
 
 /** Mochi's room: pick a spot (in the room or the row below it), then what goes there. */
@@ -345,7 +345,7 @@ function HomeTab({ view, season, run }: { view: View; season: Season | null; run
       <nav className="spot-tabs">
         {SPOTS.map(([id, icon, name]) => (
           <button key={id} className={id === spot ? "on" : ""} onClick={() => setSpot(id)} title={name}>
-            <span className="spot-icon">{icon}</span>
+            <span className="spot-icon"><Icon name={icon} /></span>
             <span className="spot-label">{name}</span>
             {home.furniture.some((f) => f.spot === id && ready(f)) && <span className="ready-dot" title="Something's ready to make" />}
           </button>
@@ -386,7 +386,7 @@ function TileStatus({ f, placed, shelbyHere, onMake }: { f: Furniture; placed: b
   if (how.kind === "shelby") {
     return (
       <span className="tile-status" title={shelbyHere ? "Shelby is here: trade in the Shelby tab" : "Trade with Shelby when it visits"}>
-        🐌 Shelby's
+        Shelby's
         <br />
         {how.common} common{how.rare > 0 && `, ${how.rare} rare`}
       </span>
@@ -397,7 +397,7 @@ function TileStatus({ f, placed, shelbyHere, onMake }: { f: Furniture; placed: b
   if (how.kind === "keepsake" && !keepsake.have) {
     return (
       <span className="tile-status locked" title={`Find the ${keepsake.name.toLowerCase()} first`}>
-        🔒 {keepsake.icon}
+        needs {keepsake.icon}
       </span>
     );
   }
@@ -453,12 +453,12 @@ function TripCard({ view, onExplore, onRecall }: { view: View; onExplore: () => 
     return (
       <section className="trip">
         <div className="trip-text">
-          <strong>🏡 Mochi is home</strong>
+          <strong>Mochi is home</strong>
           <span className="meta">Start a focus session and Mochi explores while you work: the longer, the more it finds.</span>
           {packed}
         </div>
         <button className="primary" onClick={onExplore}>
-          🥾 Explore · {view.explore_minutes} min
+          Explore · {view.explore_minutes} min
         </button>
       </section>
     );
@@ -470,7 +470,7 @@ function TripCard({ view, onExplore, onRecall }: { view: View; onExplore: () => 
   return (
     <section className="trip out">
       <div className="trip-text">
-        <strong>🥾 Exploring {trip.place}</strong>
+        <strong>Exploring {trip.place}</strong>
         <span className="meta">
           {trip.kind === "focus" ? `Home when your focus session ends (${clock}).` : `Back in ${clock}.`}
           {trip.critter?.companion && ` ${trip.critter.icon} The ${trip.critter.name.toLowerCase()} came along.`}
@@ -478,7 +478,7 @@ function TripCard({ view, onExplore, onRecall }: { view: View; onExplore: () => 
         <span className="trail-bar" aria-hidden>
           <span style={{ width: `${done * 100}%` }} />
           <span className="trail-walker" style={{ left: `${done * 100}%` }}>
-            🐾
+            <Icon name="paw" />
           </span>
         </span>
         {packed}
@@ -500,7 +500,6 @@ function WishingWell({ view, onWish }: { view: View; onWish: (wish: Wish | null)
   if (wished) {
     return (
       <section className="well wished">
-        <span className="well-icon">🌠</span>
         <span className="well-line">Mochi wished for {describe(wished)}. It comes true on the next trip.</span>
         <button className="small" onClick={() => onWish(null)}>
           Take it back
@@ -511,7 +510,6 @@ function WishingWell({ view, onWish }: { view: View; onWish: (wish: Wish | null)
   return (
     <section className={open ? "well open" : "well"}>
       <button className="well-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <span className="well-icon">🌠</span>
         <span className="well-line">
           <strong>Wishing well</strong>
           <span className="meta"> · {spares > 0 ? `${spares} extra treasure${spares === 1 ? "" : "s"} to wish with` : "no extras yet"}</span>
@@ -523,7 +521,7 @@ function WishingWell({ view, onWish }: { view: View; onWish: (wish: Wish | null)
           <span className="meta">Toss in an extra treasure to wish for the next trip. {spareLine(total, spares)}</span>
           <div className="wishes">
             <button disabled={spares === 0} onClick={() => onWish({ kind: "luck" })}>
-              🍀 Luck
+              Luck
             </button>
             {places.map((p) => (
               <button key={p.key} disabled={spares === 0} onClick={() => onWish({ kind: "place", treasure: p.key })}>
@@ -583,7 +581,7 @@ function Stories({ view, run }: { view: View; run: (cmd: string, args?: Record<s
             >
               ×
             </button>
-            {(e.rare ?? 0) > 0 && <span className="chip rare">✨ {e.rare === 1 ? "A rare find" : `${e.rare} rare finds`}</span>}
+            {(e.rare ?? 0) > 0 && <span className="chip rare">{e.rare === 1 ? "A rare find" : `${e.rare} rare finds`}</span>}
           </div>
           <p className="story">{e.story}</p>
           {e.meeting && <MeetingLine view={view} meeting={e.meeting} />}
@@ -593,7 +591,7 @@ function Stories({ view, run }: { view: View; run: (cmd: string, args?: Record<s
               {e.traveller.news && <span className="traveller-news">{e.traveller.news}</span>}
             </p>
           )}
-          {e.lucky && <p className="unlock">🌠 A lucky wish came along.</p>}
+          {e.lucky && <p className="unlock">A lucky wish came along.</p>}
           {e.treats?.length > 0 && (
             <div className="loot">
               <span className="meta">Snacks</span>
@@ -831,7 +829,7 @@ function Friends({ view, onGive }: { view: View; onGive: (id: string) => void })
   return (
     <>
       <Road view={view} onGive={onGive} />
-      <h2>🐾 Critter friends</h2>
+      <h2>Critter friends</h2>
       <p className="hint">
         A critter lives in each place. Bring along what it likes (gear, a snack, a garden helper) and it becomes a friend for
         good, helping a little on every trip after, and now and then it visits the garden with a little gift. A shy one leaves a
@@ -882,7 +880,7 @@ export function Road({ view, onGive }: { view: View; onGive: (id: string) => voi
   const { roster, farewells } = view.travellers;
   return (
     <section className="road">
-      <h2>🧳 On the road</h2>
+      <h2>On the road</h2>
       {roster.length === 0 ? (
         <p className="hint">No travellers yet. Mochi meets them now and then on its trips: wanderers with lives of their own.</p>
       ) : (
@@ -998,7 +996,7 @@ function Gear({
                         title={`Polish to +${item.level + 1} with ${view.polish_cost[item.level]} extra common treasures (you have ${view.spare_common})`}
                         onClick={() => onPolish(item.id)}
                       >
-                        🧽 {view.polish_cost[item.level]}
+                        Polish · {view.polish_cost[item.level]}
                       </button>
                     )}
                     <button onClick={() => onEquip(slot, on ? null : item.id)}>{on ? "Unequip" : "Equip"}</button>
@@ -1011,7 +1009,7 @@ function Gear({
         );
       })}
       <p className="hint">
-        Finding something again makes it stronger, up to +{view.max_level}. So does polishing it 🧽 with extra common treasures:
+        Finding something again makes it stronger, up to +{view.max_level}. So does polishing it with extra common treasures:
         Mochi keeps the first of each kind for its collection, and only copies after that can be spent. Extra common treasures
         now: {view.spare_common}.
       </p>
@@ -1048,7 +1046,7 @@ function Garden({
     <>
       <h2>Growing</h2>
       {view.garden.length === 0 ? (
-        <p className="empty">Nothing planted yet. Give Mochi a 🍓, or bring seeds home from an adventure.</p>
+        <p className="empty">Nothing planted yet. Give Mochi a strawberry, or bring seeds home from an adventure.</p>
       ) : (
         <ul className="growing">
           {view.garden.map((p) => (
@@ -1113,7 +1111,7 @@ function Garden({
                 <span className="meta">
                   {" · "}
                   {seed.season
-                    ? `${SEASON_ICONS[seed.season]} ${seed.season} only`
+                    ? `${seed.season} only`
                     : seed.found
                       ? seed.rare
                         ? "rare find"
@@ -1166,7 +1164,7 @@ function Kitchen({ view, onCook }: { view: View; onCook: (recipe: Recipe) => voi
           </span>
         ))}
         <span className="chip boost">
-          🎒 treats {view.treats.length}/{view.treat_limit}
+          Treats {view.treats.length}/{view.treat_limit}
         </span>
       </div>
       <p className="hint">

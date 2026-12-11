@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Icon } from "./Icons";
 
 export type FocusSession = {
   phase: "focus" | "break";
@@ -20,7 +21,7 @@ export default function FocusTimer({ session }: { session: FocusSession }) {
   const ss = String(left % 60).padStart(2, "0");
   return (
     <div className={`focus-timer ${session.phase}`} title={session.phase === "focus" ? "Focus time" : "Break"}>
-      {session.phase === "focus" ? "🍅" : "☕"} {mm}:{ss}
+      <Icon name={session.phase === "focus" ? "tomato" : "cup"} /> {mm}:{ss}
     </div>
   );
 }

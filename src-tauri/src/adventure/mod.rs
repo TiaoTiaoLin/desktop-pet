@@ -387,9 +387,9 @@ impl Adventure {
             first_ever
         };
         let text = if first {
-            "🐌 A traveling snail named Shelby just crawled into the garden! It trades rare seeds and snail-made gear for our extra treasures. It'll stay until the end of the day, and comes back every few days."
+            "A traveling snail named Shelby just crawled into the garden! It trades rare seeds and snail-made gear for our extra treasures. It'll stay until the end of the day, and comes back every few days."
         } else {
-            "🐌 Shelby the traveling snail is visiting the garden today! Want to see what it brought?"
+            "Shelby the traveling snail is visiting the garden today! Want to see what it brought?"
         };
         notice::show(app, Notice::new("shelby", "🐌", text).button("journal:shop", "See wares").button("dismiss", "Later"));
         self.changed(app);
@@ -460,7 +460,7 @@ impl Adventure {
                 format!("{} A {} seed from Shelby! I'll plant it right away.", seed_info(kind).icon, seed_info(kind).name.to_lowercase())
             }
             Bought::Gear(item) => format!("{} Shelby gave me its {}! Thank you, Shelby~", item.icon, item.name.to_lowercase()),
-            Bought::Place(place) => format!("🗺️ Shelby's old map shows the way to {place}! I can go there now."),
+            Bought::Place(place) => format!("Shelby's old map shows the way to {place}! I can go there now."),
             Bought::Furniture(f) => format!("{} Shelby helped me carry the {} home! It's in my room now.", f.icon, f.name.to_lowercase()),
         };
         notice::show(app, Notice::new("shelby", "🐌", text).button("dismiss", "Yay!"));
@@ -858,8 +858,8 @@ impl Adventure {
         let mut found_line = if found.is_empty() { String::new() } else { format!("\nFound: {}", found.join(", ")) };
         match entry.rare {
             0 => {}
-            1 => found_line.push_str("\n✨ A rare find!"),
-            n => found_line.push_str(&format!("\n✨ {n} rare finds!")),
+            1 => found_line.push_str("\nA rare find!"),
+            n => found_line.push_str(&format!("\n{n} rare finds!")),
         }
         if let Some(m) = &entry.meeting {
             found_line.push_str(&format!("\n{}", m.line(won_with.as_deref())));
@@ -1273,4 +1273,3 @@ mod tests {
         assert_eq!(story, "I went exploring the mossy woods with my twig sword! I brought back an acorn and 2 wild strawberries!");
     }
 }
-

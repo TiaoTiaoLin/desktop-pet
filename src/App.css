@@ -947,6 +947,9 @@ body,
 .look-btn,
 .mic-btn {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 34px;
   border: 2px solid #3b2f4a;
   border-radius: 50%;
@@ -957,7 +960,7 @@ body,
 .look-btn.on {
   background: #e9defa;
 }
-/* While listening, a ring around the 🎤 grows with your voice. */
+/* While listening, a ring around the microphone grows with your voice. */
 .mic-btn.on {
   background: #fde4ec;
   box-shadow: 0 0 0 calc(2px + var(--level, 0) * 7px) rgba(232, 120, 160, 0.35);
@@ -1388,32 +1391,34 @@ body,
   65% { transform: translate(1px, -5px) rotate(16deg); }
 }
 
-/* The "Hi Mochi" button: a tiny Mochi, ears perked or drooped. */
-.ears-icon {
+
+
+/* Drawn icons in the hover bar and music strip sit centred in their buttons. */
+.bar-btn,
+.music-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.bar-btn .icon {
+  width: 17px;
+  height: 17px;
+}
+.music-btn .icon {
+  width: 11px;
+  height: 11px;
+}
+.look-btn .icon,
+.mic-btn .icon {
   width: 18px;
   height: 18px;
-  margin-top: -2px;
-  vertical-align: middle;
-  overflow: visible;
 }
-.ears-skin {
-  fill: #b9a7d6;
-  stroke: #3b2f4a;
-  stroke-width: 1.8;
+.notice-reply .icon {
+  width: 18px;
+  height: 18px;
 }
-.ears-eye {
-  fill: #3b2f4a;
-}
-.ears-shut {
-  fill: none;
-  stroke: #3b2f4a;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-}
-.ears-icon.paused .ears-skin {
-  fill: #d9d0e6;
-  stroke: #7d7290;
-}
-.ears-icon.paused .ears-shut {
-  stroke: #7d7290;
+.focus-timer .icon {
+  width: 13px;
+  height: 13px;
+  vertical-align: -2px;
 }

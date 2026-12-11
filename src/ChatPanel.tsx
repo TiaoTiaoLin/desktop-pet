@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { Icon } from "./Icons";
 import { listen } from "@tauri-apps/api/event";
 import { listenOnce, newId, Speaker, stopListening, type VoiceStatus } from "./voice";
 
@@ -17,9 +18,9 @@ type LookInfo = { title: string; thumbnail: string; text_chars: number };
 type Listening = "off" | "waiting" | "hearing" | "transcribing";
 
 type Props = {
-  /** Opened from the bar's 👁: look at the window you were using right away. */
+  /** Opened from the bar's eye: look at the window you were using right away. */
   lookFirst?: boolean;
-  /** Opened from the bar's 🎤: start listening right away. */
+  /** Opened from the bar's microphone: start listening right away. */
   listenFirst?: boolean;
   /** Counts "Hi Mochi"s heard while the chat is open: each starts listening. */
   wakes?: number;
@@ -197,7 +198,7 @@ export default function ChatPanel({ lookFirst = false, listenFirst = false, wake
   let placeholder = "Mmm? I'm listening… (Esc to close)";
   if (status.state === "starting") placeholder = "Waking up my brain… (first load takes a few seconds)";
   if (busy && !shown) placeholder = askedLook ? "Looking closely…" : "…";
-  if (heardNothing && !shown) placeholder = "Hmm? I didn't hear anything. Click 🎤 and try again?";
+  if (heardNothing && !shown) placeholder = "Hmm? I didn't hear anything. Click the microphone and try again?";
 
   let inputHint = look ? "Ask about it, e.g. 翻译 / summarize" : "Say something to Mochi";
   if (busy) inputHint = "Mochi is thinking…";
@@ -213,7 +214,7 @@ export default function ChatPanel({ lookFirst = false, listenFirst = false, wake
       <div ref={bubbleRef} className="speech">
         {asked && (
           <div className="asked">
-            {askedLook && <span className="asked-look">👁 {askedLook} · </span>}
+            {askedLook && <span className="asked-look"><Icon name="eye" /> {askedLook} · </span>}
             {asked}
           </div>
         )}
@@ -226,7 +227,7 @@ export default function ChatPanel({ lookFirst = false, listenFirst = false, wake
           <div className="reply-tools">
             {voice.speak && (
               <button className="copy" onClick={toggleSpeaking} aria-label={speaking ? "Stop talking" : "Read aloud"}>
-                {speaking ? "⏹ Stop" : "🔊"}
+                {speaking ? "Stop" : <Icon name="speaker" />}
               </button>
             )}
             <button className="copy" onClick={copyReply}>
@@ -274,7 +275,7 @@ export default function ChatPanel({ lookFirst = false, listenFirst = false, wake
           title="Let Mochi look at the window you were using"
           aria-label="Look at my screen"
         >
-          {looking ? "…" : "👁"}
+          {looking ? "…" : <Icon name="eye" />}
         </button>
         {voice.listen && (
           <button
@@ -286,7 +287,7 @@ export default function ChatPanel({ lookFirst = false, listenFirst = false, wake
             title={listening === "off" ? "Talk to Mochi (pause when you're done)" : "Done talking"}
             aria-label={listening === "off" ? "Talk by voice" : "Done talking"}
           >
-            🎤
+            <Icon name="mic" />
           </button>
         )}
         <input
