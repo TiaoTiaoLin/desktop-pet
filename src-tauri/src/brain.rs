@@ -223,11 +223,13 @@ impl Brain {
         let last_chat_at = self.last_chat_at.lock().ok().and_then(|mut t| t.replace(db::now()));
         let settings = app.state::<SettingsStore>().get();
         let weather = weather_line(app);
+        let season = crate::season::chat_line(app);
         let music = app.state::<crate::media::Media>().now().filter(|n| n.playing).map(|n| n.describe());
         let adventure = app.state::<crate::adventure::Adventure>().chat_line();
         let rules: Vec<&str> = settings
             .reply_rule()
             .into_iter()
+            .chain([season.as_str()])
             .chain(weather.as_deref())
             .chain(music.as_deref())
             .chain(adventure.as_deref())
@@ -336,10 +338,12 @@ impl Brain {
 
     pub async fn greet(&self, app: &AppHandle) -> (&'static str, String) {
         let now = Local::now();
-        let icon = match now.hour() {
-            5..=11 => "☀️",
-            12..=17 => "🌤️",
-            _ => "🌙",
+        let holiday = crate::season::today(app).holiday;
+        let icon = match (holiday, now.hour()) {
+            (Some(h), _) => h.icon(),
+            (None, 5..=11) => "☀️",
+            (None, 12..=17) => "🌤️",
+            (None, _) => "🌙",
         };
         let settings = app.state::<SettingsStore>().get();
         let chinese = settings.language == crate::settings::Language::Zh;
@@ -361,7 +365,16 @@ impl Brain {
 
         let last_chat_at = self.last_chat_at.lock().ok().and_then(|t| *t);
         let weather = weather_line(app);
-        let rules: Vec<&str> = settings.reply_rule().into_iter().chain(weather.as_deref()).chain([GREET_RULES]).collect();
+        let season = crate::season::chat_line(app);
+        let festive = holiday.map(|h| format!("Today is {}! Wish your human a happy {} warmly, in your own way.", h.name(), h.name()));
+        let rules: Vec<&str> = settings
+            .reply_rule()
+            .into_iter()
+            .chain([season.as_str()])
+            .chain(festive.as_deref())
+            .chain(weather.as_deref())
+            .chain([GREET_RULES])
+            .collect();
         let mut messages = vec![Message::new("system", self.system_prompt(last_chat_at, &rules))];
         // Recent chats, so it can follow up on something.
         let since = db::now() - GREET_LOOKBACK_SECS;
@@ -389,7 +402,10 @@ impl Brain {
                 }
                 text
             }
-            None => fallback_greeting(now.hour(), chinese, &today),
+            None => match holiday {
+                Some(h) => h.hello(chinese).to_string(),
+                None => fallback_greeting(now.hour(), chinese, &today),
+            },
         };
         (icon, text)
     }

@@ -109,6 +109,8 @@ pub enum Cmd {
     Berries(u32),
     /// Seeds brought home from an adventure, for the garden.
     Seeds(Vec<Kind>),
+    /// Shelby the traveling snail is (or isn't) in the garden today.
+    Visitor(bool),
     /// These plants (sunflowers that cheered on a trip) wither away.
     Wither(Vec<i64>),
     /// Stir a pot: something's cooking.
@@ -397,6 +399,8 @@ struct Pet {
     garden_sent: Option<Vec<PlantView>>,
     garden_geometry: Option<(i32, i32, u32, u32)>,
     garden_shown: Option<bool>,
+    /// Shelby is visiting, so the garden shows even with nothing planted.
+    visitor: bool,
     task: Option<Task>,
     /// Out on an adventure.
     exploring: bool,
@@ -471,6 +475,7 @@ pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::R
         garden_sent: None,
         garden_geometry: None,
         garden_shown: None,
+        visitor: false,
         task: None,
         exploring: false,
         berries: 0,
@@ -608,7 +613,7 @@ impl Pet {
             let _ = win.set_ignore_cursor_events(true);
             self.garden_geometry = Some(geo);
         }
-        let show = !self.garden.plants.is_empty();
+        let show = !self.garden.plants.is_empty() || self.visitor;
         if self.garden_shown != Some(show) {
             let _ = if show { win.show() } else { win.hide() };
             self.garden_shown = Some(show);
@@ -776,6 +781,10 @@ impl Pet {
             Cmd::Seeds(seeds) => {
                 self.garden.pouch.extend(seeds);
                 self.update_garden(true);
+            }
+            Cmd::Visitor(here) => {
+                self.visitor = here;
+                self.place_garden();
             }
             Cmd::Cook => {
                 if let (false, Mode::Grounded { .. }) = (self.exploring, &self.mode) {

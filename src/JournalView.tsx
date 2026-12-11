@@ -5,13 +5,17 @@ import { WeaponIcon } from "./Weapon";
 import { HatIcon } from "./Hat";
 import MochiPortrait from "./MochiPortrait";
 import type { Kind } from "./HeldItem";
+import { useToday, type Holiday, type Season } from "./season";
 import "./Memories.css";
 import "./Journal.css";
 
 type Slot = "weapon" | "charm" | "hat";
 type Perk = "none" | "extra_find" | "more_berries" | "rarer";
 type Item = { id: string; slot: Slot; name: string; icon: string; power: number; perk: Perk; note: string; level: number };
-type Find = { id: string; name: string; icon: string; rare: boolean; count: number };
+type When = { kind: "always" } | { kind: "season"; of: Season } | { kind: "holiday"; of: Holiday };
+type Find = { id: string; name: string; icon: string; rare: boolean; when: When; count: number };
+type Ware = { id: string; name: string; icon: string; note: string; common: number; rare: number; gone: string | null };
+type Shop = { here: boolean; back_in: number; wares: Ware[] };
 type Loot =
   | { kind: "treasure"; id: string }
   | { kind: "gear"; id: string; level: number }
@@ -82,6 +86,7 @@ type View = {
   recipes: RecipeView[];
   odds: Odds;
   critters: Critter[];
+  shop: Shop;
 };
 type Recipe = "acorn_cake" | "forest_soup" | "blueberry_pie" | "pumpkin_feast" | "cookies";
 type RecipeView = {
@@ -126,19 +131,38 @@ const PERKS: Record<Perk, string> = {
   rarer: "Rare finds more likely",
 };
 
-type Tab = "stories" | "finds" | "friends" | "gear" | "garden" | "kitchen";
+type Tab = "stories" | "finds" | "friends" | "gear" | "garden" | "kitchen" | "shop";
+const TAB_IDS: Tab[] = ["stories", "finds", "friends", "gear", "garden", "kitchen", "shop"];
+
+/** A tab asked for in the window's address (a notice's "See wares"). */
+function startTab(): Tab {
+  const asked = new URLSearchParams(window.location.search).get("tab") as Tab | null;
+  return asked && TAB_IDS.includes(asked) ? asked : "stories";
+}
+
+const SEASON_ICONS: Record<Season, string> = { spring: "🌸", summer: "☀️", autumn: "🍁", winter: "❄️" };
+const HOLIDAY_NAMES: Record<Holiday, string> = {
+  new_year: "New Year's Day",
+  spring_festival: "the Spring Festival",
+  halloween: "Halloween",
+  christmas: "Christmas",
+};
 
 /** Mochi's adventures: where it went, what it found, and what it carries. */
 export default function JournalView() {
   const [view, setView] = useState<View | null>(null);
-  const [tab, setTab] = useState<Tab>("stories");
+  const [tab, setTab] = useState<Tab>(startTab);
   const [error, setError] = useState<string | null>(null);
+  const today = useToday();
 
   useEffect(() => {
     invoke<View>("adventure_view").then(setView);
-    const off = listen<View>("adventure-changed", (e) => setView(e.payload));
+    const offs = [
+      listen<View>("adventure-changed", (e) => setView(e.payload)),
+      listen<Tab>("journal-tab", (e) => TAB_IDS.includes(e.payload) && setTab(e.payload)),
+    ];
     return () => {
-      off.then((f) => f());
+      offs.forEach((off) => off.then((f) => f()));
     };
   }, []);
 
@@ -153,7 +177,8 @@ export default function JournalView() {
     }
   }
 
-  const found = view.finds.filter((f) => f.count > 0).length;
+  const everyday = view.finds.filter((f) => f.when.kind === "always");
+  const found = everyday.filter((f) => f.count > 0).length;
   const friends = view.critters.filter((c) => c.friend).length;
 
   return (
@@ -163,6 +188,12 @@ export default function JournalView() {
         <div className="nb-title">
           <h1>Mochi's adventures</h1>
           <span className="meta">
+            {today && (
+              <span className="season-chip" title={`It's ${today.season}${today.holiday ? `, and today is ${HOLIDAY_NAMES[today.holiday]}` : ""}`}>
+                {SEASON_ICONS[today.season]} {today.season}
+                {today.holiday && " 🎉"}
+              </span>
+            )}
             {view.odds.rare}% of finds are rare · about {view.odds.gear}% are gear
           </span>
         </div>
@@ -184,11 +215,12 @@ export default function JournalView() {
         {(
           [
             ["stories", "📖", "Stories", `${view.journal.length}`],
-            ["finds", "💎", "Finds", `${found}/${view.finds.length}`],
+            ["finds", "💎", "Finds", `${found}/${everyday.length}`],
             ["friends", "🐾", "Friends", `${friends}/${view.critters.length}`],
             ["gear", "🗡️", "Gear", `${view.owned.length}/${view.items_total}`],
             ["garden", "🌱", "Garden", `${view.garden.length}`],
             ["kitchen", "🍳", "Kitchen", `${view.recipes.filter((r) => r.known).length}/${view.recipes.length}`],
+            ["shop", "🐌", "Shelby", view.shop.here ? "here!" : `in ${view.shop.back_in}d`],
           ] as const
         ).map(([id, icon, label, count]) => (
           <button
@@ -215,6 +247,7 @@ export default function JournalView() {
       )}
       {tab === "garden" && <Garden view={view} />}
       {tab === "kitchen" && <Kitchen view={view} onCook={(recipe) => run("adventure_cook", { recipe })} />}
+      {tab === "shop" && <ShelbyShop view={view} onBuy={(id) => run("adventure_buy", { id })} />}
       </div>
     </main>
   );
@@ -442,9 +475,11 @@ function LootChip({ loot, view }: { loot: Loot; view: View }) {
 }
 
 function Finds({ view }: { view: View }) {
-  const common = view.finds.filter((f) => !f.rare);
+  const everyday = view.finds.filter((f) => f.when.kind === "always");
+  const keepsakes = view.finds.filter((f) => f.when.kind !== "always");
+  const common = everyday.filter((f) => !f.rare);
   const commonFound = common.filter((f) => f.count > 0).length;
-  const allFound = view.finds.filter((f) => f.count > 0).length;
+  const allFound = everyday.filter((f) => f.count > 0).length;
   return (
     <>
       <ul className="goals">
@@ -462,7 +497,7 @@ function Finds({ view }: { view: View }) {
           <div className="gear-text">
             <span className="gear-name">Explorer's badge</span>
             <span className="meta">
-              {view.badge ? "Earned! Mochi wears it everywhere." : `Find every treasure (${allFound}/${view.finds.length}).`}
+              {view.badge ? "Earned! Mochi wears it everywhere." : `Find every treasure (${allFound}/${everyday.length}).`}
             </span>
           </div>
         </li>
@@ -498,7 +533,7 @@ function Finds({ view }: { view: View }) {
 
       <h2>Treasures</h2>
       <ul className="finds">
-      {view.finds.map((f) =>
+      {everyday.map((f) =>
         f.count > 0 ? (
           <li key={f.id} className={f.rare ? "rare" : ""} title={f.rare ? "Rare find" : undefined}>
             <span className="find-icon">{f.icon}</span>
@@ -513,6 +548,85 @@ function Finds({ view }: { view: View }) {
         ),
       )}
       </ul>
+
+      <h2>Keepsakes</h2>
+      <p className="hint">
+        Each season has a keepsake Mochi can only find then, and on holidays Mochi brings you one. They're just for keeping:
+        never spent, and not needed for the badge.
+      </p>
+      <ul className="finds">
+        {keepsakes.map((f) =>
+          f.count > 0 ? (
+            <li key={f.id} className="keepsake">
+              <span className="find-icon">{f.icon}</span>
+              <span className="find-name">{f.name}</span>
+              <span className="meta">×{f.count}</span>
+            </li>
+          ) : (
+            <li key={f.id} className="unfound" title="Not found yet">
+              <span className="find-icon">?</span>
+              <span className="find-name">{whenText(f.when)}</span>
+            </li>
+          ),
+        )}
+      </ul>
+    </>
+  );
+}
+
+function whenText(when: When) {
+  if (when.kind === "season") return `Found in ${when.of}`;
+  if (when.kind === "holiday") return `A gift on ${HOLIDAY_NAMES[when.of]}`;
+  return "Not found yet";
+}
+
+/** Shelby the traveling snail's wares, for extra treasures. */
+function ShelbyShop({ view, onBuy }: { view: View; onBuy: (id: string) => void }) {
+  const { shop } = view;
+  return (
+    <>
+      <div className="shelby-card">
+        <span className="shelby-icon">🐌</span>
+        <div>
+          <span className="gear-name">Shelby, the traveling snail</span>
+          <span className="meta">
+            {shop.here
+              ? "is visiting the garden today! “Slow and steady, friend. Spare treasures for my wares?”"
+              : `is out on the road. Back in about ${shop.back_in} day${shop.back_in === 1 ? "" : "s"}.`}
+          </span>
+        </div>
+      </div>
+      <p className="hint">
+        Shelby takes extra treasures only: Mochi keeps the first of each kind. Extras now: {view.spare_common} common,{" "}
+        {view.spare_rare} rare.
+      </p>
+      <ul className="gear wares">
+        {shop.wares.map((w) => {
+          const short = view.spare_common < w.common || view.spare_rare < w.rare;
+          const why = !shop.here ? "Shelby isn't here today" : w.gone ?? (short ? "Not enough extra treasures yet" : null);
+          return (
+            <li key={w.id} className={w.gone ? "unfound" : ""}>
+              <span className="emoji-icon" style={{ fontSize: 22 }}>
+                {w.icon}
+              </span>
+              <div className="gear-text">
+                <span className="gear-name">{w.name}</span>
+                <span className="ingredients">
+                  <span className={view.spare_common >= w.common ? "chip" : "chip short"}>
+                    {w.common} common
+                  </span>
+                  {w.rare > 0 && <span className={view.spare_rare >= w.rare ? "chip rare" : "chip short"}>{w.rare} rare</span>}
+                </span>
+                <span className="meta">{w.gone ?? w.note}</span>
+              </div>
+              <button disabled={why !== null} title={why ?? `Trade for the ${w.name.toLowerCase()}`} onClick={() => onBuy(w.id)}>
+                Trade
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="hint">Shelby comes by every few days and stays the whole day. Seeds restock every visit.</p>
     </>
   );
 }

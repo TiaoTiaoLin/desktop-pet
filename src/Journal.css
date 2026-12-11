@@ -232,7 +232,7 @@ html:has(.journal) #root {
   top: -16px;
   z-index: 5;
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 3px;
   margin: 16px -22px 0;
   padding: 10px 22px 0;
@@ -283,6 +283,7 @@ html:has(.journal) #root {
 .journal .tabs .tab-gear { --tab: #7fb3d5; }
 .journal .tabs .tab-garden { --tab: #8fd18b; }
 .journal .tabs .tab-kitchen { --tab: #f08aa8; }
+.journal .tabs .tab-shop { --tab: #c9a46a; }
 .journal .tabs button.on::before {
   height: 5px;
 }
@@ -611,4 +612,40 @@ html:has(.journal) #root {
 }
 .journal .gear li button + button {
   margin-left: -4px;
+}
+
+/* ---------- The season, keepsakes and Shelby's shop ---------- */
+.journal .season-chip {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: #f1e7d3;
+  color: var(--ink);
+  text-transform: capitalize;
+}
+.journal .finds li.keepsake {
+  background: #fdf3f7;
+  border-color: #efc7d8;
+}
+.journal .shelby-card {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 4px 0 8px;
+  padding: 10px 12px;
+  border: 1.5px dashed #c9a46a;
+  border-radius: 12px;
+  background: #fbf3e2;
+}
+.journal .shelby-card > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.journal .shelby-icon {
+  font: 30px "Segoe UI Emoji", system-ui, sans-serif;
+}
+.journal .wares li.unfound {
+  opacity: 0.6;
 }

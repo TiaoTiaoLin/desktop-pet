@@ -24,11 +24,13 @@ mod catalog;
 mod critters;
 mod loot;
 mod save;
+mod shop;
 
 pub use catalog::*;
 pub use critters::*;
 use loot::*;
 pub use save::*;
+pub use shop::*;
 
 const STATE_KEY: &str = "adventure";
 /// One find per this many minutes away.
@@ -134,6 +136,8 @@ pub struct View {
     recipes: Vec<RecipeView>,
     odds: Odds,
     critters: Vec<CritterView>,
+    /// Shelby the traveling snail's wares.
+    shop: ShopView,
 }
 
 /// What power does right now, for the journal.
@@ -315,7 +319,87 @@ impl Adventure {
                     },
                 })
                 .collect(),
+            shop: {
+                let today = crate::season::date(chrono::Local::now());
+                s.shop_view(today, s.snail_here(today))
+            },
         }
+    }
+
+    /// Whether Shelby is in the garden on this day.
+    pub fn snail_here(&self, date: chrono::NaiveDate) -> bool {
+        self.lock().snail_here(date)
+    }
+
+    /// Shelby is here: Mochi tells you, once a visit.
+    pub fn snail_arrived(&self, app: &AppHandle) {
+        let today = crate::season::date(chrono::Local::now());
+        let first = {
+            let mut s = self.lock();
+            if !s.snail_here(today) {
+                return;
+            }
+            let first_ever = s.shop.day.is_empty();
+            if !s.announce_shop(today) {
+                return;
+            }
+            self.store(&s);
+            first_ever
+        };
+        let text = if first {
+            "🐌 A traveling snail named Shelby just crawled into the garden! It trades rare seeds and snail-made gear for our extra treasures. It'll stay until the end of the day, and comes back every few days."
+        } else {
+            "🐌 Shelby the traveling snail is visiting the garden today! Want to see what it brought?"
+        };
+        notice::show(app, Notice::new("shelby", "🐌", text).button("journal:shop", "See wares").button("dismiss", "Later"));
+        self.changed(app);
+    }
+
+    /// Trades extra treasures with Shelby.
+    pub fn buy(&self, app: &AppHandle, id: &str) -> Result<(), String> {
+        let today = crate::season::date(chrono::Local::now());
+        let bought = {
+            let mut s = self.lock();
+            if !s.snail_here(today) {
+                return Err("Shelby has moved on for now".into());
+            }
+            let bought = s.buy(id, today)?;
+            self.store(&s);
+            bought
+        };
+        let text = match bought {
+            Bought::Seed(kind) => {
+                let _ = app.state::<PetHandle>().tx.send(Cmd::Seeds(vec![kind]));
+                format!("{} A {} seed from Shelby! I'll plant it right away.", seed_info(kind).icon, seed_info(kind).name.to_lowercase())
+            }
+            Bought::Gear(item) => format!("{} Shelby gave me its {}! Thank you, Shelby~", item.icon, item.name.to_lowercase()),
+            Bought::Place(place) => format!("🗺️ Shelby's old map shows the way to {place}! I can go there now."),
+        };
+        notice::show(app, Notice::new("shelby", "🐌", text).button("dismiss", "Yay!"));
+        self.check_power(app);
+        self.changed(app);
+        Ok(())
+    }
+
+    /// On a holiday, Mochi gives you its keepsake, once a year. Returns a
+    /// line about it for the greeting.
+    pub fn holiday_gift(&self, app: &AppHandle, holiday: crate::season::Holiday, chinese: bool) -> Option<String> {
+        let t = holiday_keepsake(holiday)?;
+        let year = crate::season::date(chrono::Local::now()).format("%Y").to_string();
+        {
+            let mut s = self.lock();
+            if !s.unlocked.insert(format!("gift:{}:{year}", t.id)) {
+                return None;
+            }
+            *s.finds.entry(t.id.into()).or_default() += 1;
+            self.store(&s);
+        }
+        self.changed(app);
+        Some(if chinese {
+            format!("{} 我给你准备了一份小礼物：{}！放在我的宝贝里啦。", t.icon, t.name)
+        } else {
+            format!("{} I found something for you: {}! It's with my treasures now.", t.icon, a(&t.name.to_lowercase()))
+        })
     }
 
     /// The pet loop tells us what's growing, for the journal and for sunflowers.
@@ -599,7 +683,8 @@ impl Adventure {
                 }
             }
             let (place, place_zh, favour) = place_at(trip.place);
-            let loot = roll_loot(&mut rand::rng(), finds, power, &perks, &s.owned, favour, &FriendBonus::of(&s.friends));
+            let season = crate::season::Season::of(crate::season::date(chrono::Local::now()), crate::season::latitude(app));
+            let loot = roll_loot(&mut rand::rng(), finds, power, &perks, &s.owned, favour, &FriendBonus::of(&s.friends), Some(season));
             // A critter only counts on a trip long enough to find something.
             let mut won_with = None;
             let meeting = trip.critter.as_deref().and_then(critter_by_id).filter(|_| finds > 0).map(|c| {
@@ -759,7 +844,7 @@ mod tests {
     #[test]
     fn no_time_away_finds_nothing() {
         let mut rng = StdRng::seed_from_u64(1);
-        assert!(roll_loot(&mut rng, 0, 10, &[Perk::ExtraFind], &BTreeMap::new(), Favour::None, &FriendBonus::default()).is_empty());
+        assert!(roll_loot(&mut rng, 0, 10, &[Perk::ExtraFind], &BTreeMap::new(), Favour::None, &FriendBonus::default(), None).is_empty());
     }
 
     #[test]
@@ -767,13 +852,13 @@ mod tests {
         let mut rng = StdRng::seed_from_u64(2);
         let mut save = Save::default();
         for _ in 0..400 {
-            let loot = roll_loot(&mut rng, 12, 20, &[Perk::Rarer], &save.owned, Favour::Gear, &FriendBonus::default());
+            let loot = roll_loot(&mut rng, 12, 20, &[Perk::Rarer], &save.owned, Favour::Gear, &FriendBonus::default(), None);
             save.keep(&loot);
         }
         assert!(save.owned.values().all(|l| *l <= MAX_LEVEL));
         // After that many trips everything has been found, except the satchel,
-        // which is only ever earned.
-        assert_eq!(save.owned.len(), ITEMS.len() - 1);
+        // which is only ever earned, and what only Shelby sells.
+        assert_eq!(save.owned.len(), ITEMS.len() - 1 - SNAIL_ONLY.len());
         assert!(!save.owned.contains_key(SATCHEL));
     }
 
@@ -782,7 +867,7 @@ mod tests {
         let mut rng = StdRng::seed_from_u64(3);
         let owned: BTreeMap<String, u32> = ITEMS.iter().map(|i| (i.id.to_string(), MAX_LEVEL - 1)).collect();
         for _ in 0..50 {
-            let loot = roll_loot(&mut rng, 12, 20, &[], &owned, Favour::None, &FriendBonus::default());
+            let loot = roll_loot(&mut rng, 12, 20, &[], &owned, Favour::None, &FriendBonus::default(), None);
             let mut seen = BTreeMap::new();
             for l in &loot {
                 if let Loot::Gear { id, level } = l {
@@ -835,7 +920,7 @@ mod tests {
     fn berries_are_capped() {
         let mut rng = StdRng::seed_from_u64(4);
         for _ in 0..50 {
-            let loot = roll_loot(&mut rng, 12, 0, &[Perk::MoreBerries, Perk::MoreBerries], &BTreeMap::new(), Favour::None, &FriendBonus::default());
+            let loot = roll_loot(&mut rng, 12, 0, &[Perk::MoreBerries, Perk::MoreBerries], &BTreeMap::new(), Favour::None, &FriendBonus::default(), None);
             let berries: Vec<_> = loot.iter().filter(|l| matches!(l, Loot::Berries { .. })).collect();
             assert!(berries.len() <= 1);
             if let Some(Loot::Berries { count }) = berries.first() {
@@ -889,8 +974,8 @@ mod tests {
         let finds = |loot: &[Loot]| loot.iter().filter(|l| !matches!(l, Loot::Berries { .. })).count();
         let (mut plain, mut summit) = (0, 0);
         for _ in 0..200 {
-            plain += finds(&roll_loot(&mut a, 3, 10, &[], &BTreeMap::new(), Favour::None, &FriendBonus::default()));
-            summit += finds(&roll_loot(&mut b, 3, 10, &[], &BTreeMap::new(), Favour::Summit, &FriendBonus::default()));
+            plain += finds(&roll_loot(&mut a, 3, 10, &[], &BTreeMap::new(), Favour::None, &FriendBonus::default(), None));
+            summit += finds(&roll_loot(&mut b, 3, 10, &[], &BTreeMap::new(), Favour::Summit, &FriendBonus::default(), None));
         }
         assert!(summit > plain + 200, "{summit} vs {plain}");
     }
@@ -899,7 +984,7 @@ mod tests {
     fn weak_mochi_finds_only_weak_gear() {
         let mut rng = StdRng::seed_from_u64(8);
         for _ in 0..300 {
-            for l in roll_loot(&mut rng, 12, 1, &[Perk::Rarer], &BTreeMap::new(), Favour::Gear, &FriendBonus::default()) {
+            for l in roll_loot(&mut rng, 12, 1, &[Perk::Rarer], &BTreeMap::new(), Favour::Gear, &FriendBonus::default(), None) {
                 if let Loot::Gear { id, .. } = l {
                     assert!(item_by_id(&id).unwrap().power <= 2, "{id}");
                 }

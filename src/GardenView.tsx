@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import Strawberry from "./Strawberry";
 import type { Kind } from "./HeldItem";
 import { lowFpsAnimations } from "./lowFps";
+import { useToday, type Holiday, type Season } from "./season";
 import "./Garden.css";
 
 type Stage = "seed" | "sprout" | "bush" | "flower" | "fruit";
@@ -18,6 +19,16 @@ const FRUIT_SPOTS = [
 /** Mochi's garden: a click-through strip along the bottom of the screen. */
 export default function GardenView() {
   const [plants, setPlants] = useState<Plant[]>([]);
+  const today = useToday();
+  const [width, setWidth] = useState(0);
+  const svg = useRef<SVGSVGElement>(null);
+  useEffect(() => {
+    const el = svg.current;
+    if (!el) return;
+    const watch = new ResizeObserver(() => setWidth(el.clientWidth));
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
 
   useEffect(() => lowFpsAnimations(10), []);
   useEffect(() => {
@@ -27,14 +38,175 @@ export default function GardenView() {
     };
   }, []);
 
+  const season = today?.season;
+  const holiday = today?.holiday ?? null;
+  const xs = plants.map((p) => p.x).sort((a, b) => a - b);
   return (
-    <svg className="garden" aria-hidden>
-      {plants.map((p) => (
+    <svg ref={svg} className={`garden${season ? ` season-${season}` : ""}`} aria-hidden>
+      {holiday === "christmas" && <Lights xs={xs} />}
+      {plants.map((p, i) => (
         <g key={p.id} transform={`translate(${p.x} 60)`}>
           <PlantArt plant={p} />
+          {season && <SeasonTouch season={season} i={i} />}
+          {holiday && <HolidayTouch holiday={holiday} i={i} />}
         </g>
       ))}
+      {season && <Falling season={season} xs={xs} />}
+      {today?.snail && width > 0 && <Shelby x={shelbySpot(xs, width)} />}
     </svg>
+  );
+}
+
+/** A little of the season on each mound. */
+function SeasonTouch({ season, i }: { season: Season; i: number }) {
+  switch (season) {
+    case "winter":
+      return <path className="snow-cap" d="M-14 -4 C -10 -9, 10 -9, 14 -4 C 8 -2, -8 -2, -14 -4 Z" />;
+    case "autumn":
+      return (
+        <g transform={`translate(${i % 2 ? 16 : -17} -2) rotate(${i % 2 ? 25 : -30})`}>
+          <path className="fallen-leaf" d="M0 -4 L 1.5 -1 L 4.5 -2 L 3 1 L 5 3 L 0 2.5 L -5 3 L -3 1 L -4.5 -2 L -1.5 -1 Z" />
+        </g>
+      );
+    case "spring":
+      return (
+        <g transform={`translate(${i % 2 ? 15 : -15} -3)`}>
+          {[0, 72, 144, 216, 288].map((a) => (
+            <circle key={a} className="blossom" cx={2 * Math.cos((a * Math.PI) / 180)} cy={2 * Math.sin((a * Math.PI) / 180)} r="1.6" />
+          ))}
+          <circle className="flower-heart" r="0.9" />
+        </g>
+      );
+    case "summer":
+      return <path className="tuft" d={`M${i % 2 ? 14 : -16} -2 l 1 -6 M ${i % 2 ? 16 : -14} -2 l 2 -5 M ${i % 2 ? 12 : -18} -2 l -1 -4`} />;
+  }
+}
+
+/** Holiday decorations by every other plant. */
+function HolidayTouch({ holiday, i }: { holiday: Holiday; i: number }) {
+  if (i % 2 === 1) return null;
+  switch (holiday) {
+    case "halloween":
+      return (
+        <g transform="translate(-24 -1)">
+          <circle className="lantern-glow" cy="-6" r="10" />
+          <ellipse className="pumpkin" cy="-6" rx="7" ry="5.5" />
+          <path className="jack-face" d="M-4 -8 l 1.5 -2 l 1.5 2 Z M 1 -8 l 1.5 -2 l 1.5 2 Z M -3.5 -4.5 Q 0 -2 3.5 -4.5 Q 0 -3.5 -3.5 -4.5 Z" />
+          <path className="stem" d="M0 -11 L 1 -13" />
+        </g>
+      );
+    case "spring_festival":
+      return (
+        <g transform="translate(-24 0)">
+          <path className="stem" d="M0 0 L 0 -30 L 6 -30" />
+          <g transform="translate(6 -30)">
+            <g className="hang">
+              <path className="stem" d="M0 0 L 0 4" />
+              <ellipse className="red-lantern" cy="8" rx="5.5" ry="4.5" />
+              <path className="lantern-band" d="M-3 4 L 3 4 M -3 12 L 3 12" />
+              <path className="tassel" d="M0 12.5 L 0 17" />
+            </g>
+          </g>
+        </g>
+      );
+    case "new_year":
+      return (
+        <g transform={`translate(${i % 4 ? 22 : -22} -40)`}>
+          <g className="burst" style={{ animationDelay: `${(i % 3) * 0.8}s` }}>
+            {Array.from({ length: 8 }, (_, k) => k * 45).map((a) => (
+              <line key={a} className="spark" x1="0" y1="0" x2={7 * Math.cos((a * Math.PI) / 180)} y2={7 * Math.sin((a * Math.PI) / 180)} />
+            ))}
+          </g>
+        </g>
+      );
+    case "christmas":
+      return null;
+  }
+}
+
+/** A string of little lights from plant to plant. */
+function Lights({ xs }: { xs: number[] }) {
+  if (xs.length < 2) return null;
+  const y = 36;
+  let d = `M${xs[0]} ${y}`;
+  const bulbs: [number, number][] = [];
+  for (let i = 1; i < xs.length; i++) {
+    const [a, b] = [xs[i - 1], xs[i]];
+    d += ` Q ${(a + b) / 2} ${y + 14} ${b} ${y}`;
+    for (let t = 0.2; t < 1; t += 0.2) {
+      // A point on the sagging curve.
+      const x = (1 - t) * (1 - t) * a + 2 * (1 - t) * t * ((a + b) / 2) + t * t * b;
+      bulbs.push([x, y + 2 * (1 - t) * t * 14]);
+    }
+  }
+  const colours = ["#e26d6d", "#f6d65b", "#7fc8e8", "#8fd18a"];
+  return (
+    <g>
+      <path className="light-wire" d={d} />
+      {bulbs.map(([x, by], k) => (
+        <circle key={k} className="bulb" cx={x} cy={by + 3} r="2.4" fill={colours[k % colours.length]} style={{ animationDelay: `${(k % 4) * 0.4}s` }} />
+      ))}
+    </g>
+  );
+}
+
+/** Snow, leaves or petals drifting down around the plants. */
+function Falling({ season, xs }: { season: Season; xs: number[] }) {
+  if (season === "summer" || xs.length === 0) return null;
+  return (
+    <g className={`falling falling-${season}`}>
+      {xs.flatMap((x, i) =>
+        [0, 1, 2].map((k) => (
+          <g key={`${i}-${k}`} transform={`translate(${x - 24 + k * 22 + (i % 3) * 5} 0)`}>
+            <g className="drift" style={{ animationDelay: `${-(i * 1.7 + k * 2.3) % 7}s`, animationDuration: `${6 + ((i + k) % 3)}s` }}>
+              {season === "winter" ? (
+                <circle className="flake" r="1.6" />
+              ) : season === "autumn" ? (
+                <path className="fallen-leaf" d="M0 -2.5 C 2.5 -2.5, 3 1, 0 2.5 C -3 1, -2.5 -2.5, 0 -2.5 Z" />
+              ) : (
+                <ellipse className="blossom" rx="1.8" ry="1.3" />
+              )}
+            </g>
+          </g>
+        )),
+      )}
+    </g>
+  );
+}
+
+/** Where Shelby sets up: near the right edge, clear of the plants (its sign stands to its left). */
+function shelbySpot(xs: number[], width: number) {
+  const clear = (x: number) => xs.every((p) => p < x - 80 || p > x + 40);
+  for (let x = width - 60; x > 90; x -= 20) {
+    if (clear(x)) return x;
+  }
+  return width - 60;
+}
+
+/** Shelby the traveling snail, visiting with its pack of wares. */
+function Shelby({ x }: { x: number }) {
+  return (
+    <g transform={`translate(${x} 58)`} className="shelby">
+      <g className="shelby-bob">
+        {/* Body */}
+        <path className="snail-body" d="M-20 0 C -22 -6, -10 -8, 6 -7 L 14 -14 C 16 -18, 22 -16, 20 -12 L 18 -2 C 18 0, 16 1, 12 1 L -18 1 Z" />
+        <path className="stalk" d="M16 -14 L 15 -21 M 19 -13 L 21 -20" />
+        <circle className="eye" cx="15" cy="-22" r="1.6" />
+        <circle className="eye" cx="21" cy="-21" r="1.6" />
+        <path className="smile" d="M16 -8 Q 18 -6 19.5 -8.5" />
+        {/* Shell, with a little pack of wares on top */}
+        <circle className="snail-shell" cx="-4" cy="-14" r="11" />
+        <path className="spiral" d="M-4 -14 C -1 -14, -1 -18, -4 -18 C -9 -18, -9 -10, -4 -9.5 C 3 -9, 4 -20, -3 -21.5" />
+        <rect className="pack" x="-14" y="-33" width="16" height="10" rx="2.5" />
+        <path className="pack-strap" d="M-14 -28 L 2 -28" />
+        <text className="pack-ware" x="-6" y="-35">🌙</text>
+      </g>
+      <g transform="translate(-48 0)">
+        <path className="stem" d="M0 0 L 0 -22" />
+        <rect className="shop-sign" x="-18" y="-36" width="36" height="14" rx="3" />
+        <text className="shop-text" x="0" y="-26">Shelby</text>
+      </g>
+    </g>
   );
 }
 

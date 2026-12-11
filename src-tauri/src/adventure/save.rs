@@ -134,6 +134,19 @@ pub(super) struct Save {
     pub(super) friends: BTreeSet<String>,
     #[serde(default)]
     pub(super) seen: BTreeSet<String>,
+    /// What was bought from Shelby, on the day of its latest visit.
+    #[serde(default)]
+    pub(super) shop: ShopVisit,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+pub(super) struct ShopVisit {
+    /// The visit's day, as YYYY-MM-DD.
+    pub(super) day: String,
+    pub(super) bought: Vec<String>,
+    /// Mochi already told you Shelby is here.
+    #[serde(default)]
+    pub(super) announced: bool,
 }
 
 impl Default for Save {
@@ -154,6 +167,7 @@ impl Default for Save {
             treats: Vec::new(),
             friends: BTreeSet::new(),
             seen: BTreeSet::new(),
+            shop: ShopVisit::default(),
         }
     }
 }
@@ -187,14 +201,14 @@ impl Save {
                 new.push(p.opened.to_string());
             }
         }
-        if TREASURES.iter().filter(|t| !t.rare).all(|t| self.found(t.id)) && self.unlocked.insert("satchel".into()) {
+        if TREASURES.iter().filter(|t| t.everyday() && !t.rare).all(|t| self.found(t.id)) && self.unlocked.insert("satchel".into()) {
             self.owned.entry(SATCHEL.into()).or_insert(0);
             if self.charm.is_none() {
                 self.charm = Some(SATCHEL.into());
             }
             new.push("🎒 Every common treasure! Mochi earned the Explorer's satchel.".into());
         }
-        if TREASURES.iter().all(|t| self.found(t.id)) && self.unlocked.insert("badge".into()) {
+        if TREASURES.iter().filter(|t| t.everyday()).all(|t| self.found(t.id)) && self.unlocked.insert("badge".into()) {
             new.push("🏅 Every treasure found! Mochi wears its explorer's badge now.".into());
         }
         new
@@ -210,9 +224,9 @@ impl Save {
     }
 
     /// Extra treasures beyond the one of each the collection keeps:
-    /// (common, rare).
+    /// (common, rare). Keepsakes are never spent.
     pub(super) fn spares(&self) -> (u32, u32) {
-        TREASURES.iter().fold((0, 0), |(c, r), t| {
+        TREASURES.iter().filter(|t| t.everyday()).fold((0, 0), |(c, r), t| {
             let spare = self.finds.get(t.id).map_or(0, |n| n.saturating_sub(1));
             if t.rare { (c, r + spare) } else { (c + spare, r) }
         })
@@ -223,7 +237,7 @@ impl Save {
     pub(super) fn take_spare(&mut self, rare: bool) -> Option<String> {
         let id = TREASURES
             .iter()
-            .filter(|t| t.rare == rare)
+            .filter(|t| t.everyday() && t.rare == rare)
             .map(|t| (t.id, self.finds.get(t.id).copied().unwrap_or(0)))
             .filter(|(_, n)| *n > 1)
             .max_by_key(|(_, n)| *n)?

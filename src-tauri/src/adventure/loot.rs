@@ -6,6 +6,7 @@ use rand::Rng;
 
 #[allow(unused_imports)]
 use super::*;
+use crate::season::Season;
 
 /// Rolls what Mochi finds. `finds` is how many things (before perks); power
 /// makes rare finds and gear more likely, never less of anything.
@@ -17,6 +18,7 @@ pub(super) fn roll_loot(
     owned: &BTreeMap<String, u32>,
     favour: Favour,
     friends: &FriendBonus,
+    season: Option<Season>,
 ) -> Vec<Loot> {
     if finds == 0 {
         return Vec::new();
@@ -38,7 +40,7 @@ pub(super) fn roll_loot(
         let found = if rare {
             match rng.random_range(0..3) {
                 0 => pick_gear(rng, &mut owned, 4, power).or_else(|| pick_treasure(rng, true, fav)),
-                1 => Some(pick_seed(rng, true)),
+                1 => Some(pick_seed(rng, true, season)),
                 _ => pick_treasure(rng, true, fav),
             }
         } else if roll < c.gear {
@@ -49,10 +51,14 @@ pub(super) fn roll_loot(
         } else if roll < c.gear + c.berry + c.seed {
             match favoured_seed {
                 Some(seed) if rng.random_bool(0.5) => Some(Loot::Seed { seed }),
-                _ => Some(pick_seed(rng, false)),
+                _ => Some(pick_seed(rng, false, season)),
             }
         } else {
-            pick_treasure(rng, false, fav)
+            // Now and then, the season's keepsake instead.
+            match season.and_then(season_keepsake) {
+                Some(t) if rng.random_bool(KEEPSAKE_CHANCE) => Some(Loot::Treasure { id: t.id.into() }),
+                _ => pick_treasure(rng, false, fav),
+            }
         };
         loot.extend(found);
     }
@@ -110,7 +116,7 @@ pub(super) fn pick_gear(rng: &mut impl Rng, owned: &mut BTreeMap<String, u32>, m
     let cap = gear_cap(power);
     let open: Vec<&Item> = ITEMS
         .iter()
-        .filter(|i| i.id != SATCHEL && (min_power..=cap).contains(&i.power) && owned.get(i.id).is_none_or(|l| *l < MAX_LEVEL))
+        .filter(|i| i.id != SATCHEL && !SNAIL_ONLY.contains(&i.id) && (min_power..=cap).contains(&i.power) && owned.get(i.id).is_none_or(|l| *l < MAX_LEVEL))
         .collect();
     let total: u32 = open.iter().map(|i| 6 - i.power).sum();
     if total == 0 {
@@ -130,15 +136,31 @@ pub(super) fn pick_gear(rng: &mut impl Rng, owned: &mut BTreeMap<String, u32>, m
     Some(Loot::Gear { id: item.id.into(), level })
 }
 
-/// Common seeds: blueberry and mint more often than sunflower. Rare: moonflower or pumpkin.
-pub(super) fn pick_seed(rng: &mut impl Rng, rare: bool) -> Loot {
+/// Common seeds: blueberry and mint more often than sunflower. Rare:
+/// moonflower or pumpkin. The season tilts it: sunflowers in summer,
+/// pumpkins in autumn (even among common finds), moonflowers in the long
+/// winter nights.
+pub(super) fn pick_seed(rng: &mut impl Rng, rare: bool, season: Option<Season>) -> Loot {
     let seed = if rare {
-        if rng.random_bool(0.5) { Kind::Moonflower } else { Kind::Pumpkin }
+        let moon = match season {
+            Some(Season::Winter) => 0.75,
+            Some(Season::Autumn) => 0.25,
+            _ => 0.5,
+        };
+        if rng.random_bool(moon) { Kind::Moonflower } else { Kind::Pumpkin }
     } else {
+        // (blueberry, mint, sunflower) out of 100; the rest are pumpkins.
+        let (blue, mint, sun) = match season {
+            Some(Season::Spring) => (45, 40, 15),
+            Some(Season::Summer) => (30, 30, 40),
+            Some(Season::Autumn) => (35, 30, 25),
+            _ => (40, 35, 25),
+        };
         match rng.random_range(0..100) {
-            0..40 => Kind::Blueberry,
-            40..75 => Kind::Mint,
-            _ => Kind::Sunflower,
+            r if r < blue => Kind::Blueberry,
+            r if r < blue + mint => Kind::Mint,
+            r if r < blue + mint + sun => Kind::Sunflower,
+            _ => Kind::Pumpkin,
         }
     };
     Loot::Seed { seed }
@@ -146,7 +168,7 @@ pub(super) fn pick_seed(rng: &mut impl Rng, rare: bool) -> Loot {
 
 /// A treasure; `favoured` ones (friends' doing) turn up twice as often.
 pub(super) fn pick_treasure(rng: &mut impl Rng, rare: bool, favoured: &[&str]) -> Option<Loot> {
-    let pool: Vec<&Treasure> = TREASURES.iter().filter(|t| t.rare == rare).collect();
+    let pool: Vec<&Treasure> = TREASURES.iter().filter(|t| t.everyday() && t.rare == rare).collect();
     let weight = |t: &Treasure| if favoured.contains(&t.id) { 2 } else { 1 };
     let mut roll = rng.random_range(0..pool.iter().map(|t| weight(t)).sum::<u32>().max(1));
     let t = pool.into_iter().find(|t| {

@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 #[allow(unused_imports)]
 use super::*;
+use crate::season::{Holiday, Season};
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Debug)]
 #[serde(rename_all = "snake_case")]
@@ -61,7 +62,12 @@ pub const ITEMS: &[Item] = &[
     item("explorers_hat", Slot::Hat, "Explorer's hat", "🤠", 2, Perk::None, "Makes every trail feel like a real expedition."),
     item("miners_helmet", Slot::Hat, "Miner's helmet", "⛑️", 3, Perk::Rarer, "Its little lamp spots what glitters in the dark."),
     item("explorers_satchel", Slot::Charm, "Explorer's satchel", "🎒", 3, Perk::ExtraFind, "Earned by collecting every common treasure."),
+    item("shell_helmet", Slot::Hat, "Shell helmet", "🐚", 3, Perk::ExtraFind, "Shelby's spare shell. Slow and steady finds more."),
+    item("spiral_charm", Slot::Charm, "Spiral charm", "🌀", 4, Perk::MoreBerries, "Swirls like a snail shell. Berries can't resist it."),
 ];
+
+/// Gear only Shelby the traveling snail sells, never found lying around.
+pub(super) const SNAIL_ONLY: &[&str] = &["shell_helmet", "spiral_charm"];
 
 /// Earned by collecting, never found lying around.
 pub(super) const SATCHEL: &str = "explorers_satchel";
@@ -74,10 +80,33 @@ pub struct Treasure {
     pub name: &'static str,
     pub icon: &'static str,
     pub rare: bool,
+    /// Keepsakes turn up only in their season, or as a holiday gift.
+    pub when: When,
+}
+
+/// When a treasure can be had.
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Debug)]
+#[serde(tag = "kind", content = "of", rename_all = "snake_case")]
+pub enum When {
+    Always,
+    Season(Season),
+    Holiday(Holiday),
+}
+
+impl Treasure {
+    /// An ordinary treasure: counts toward the satchel and badge, and its
+    /// extras can be spent. Keepsakes are only kept.
+    pub fn everyday(&self) -> bool {
+        self.when == When::Always
+    }
 }
 
 pub(super) const fn treasure(id: &'static str, name: &'static str, icon: &'static str, rare: bool) -> Treasure {
-    Treasure { id, name, icon, rare }
+    Treasure { id, name, icon, rare, when: When::Always }
+}
+
+const fn keepsake(id: &'static str, name: &'static str, icon: &'static str, when: When) -> Treasure {
+    Treasure { id, name, icon, rare: false, when }
 }
 
 pub const TREASURES: &[Treasure] = &[
@@ -91,7 +120,27 @@ pub const TREASURES: &[Treasure] = &[
     treasure("golden_leaf", "Golden leaf", "🍂", true),
     treasure("moonstone", "Moonstone", "🔮", true),
     treasure("tiny_key", "Tiny key", "🗝️", true),
+    keepsake("cherry_blossom", "Cherry blossom", "🌸", When::Season(Season::Spring)),
+    keepsake("starfish", "Starfish", "⭐", When::Season(Season::Summer)),
+    keepsake("maple_leaf", "Maple leaf", "🍁", When::Season(Season::Autumn)),
+    keepsake("snowflake", "Snowflake that won't melt", "❄️", When::Season(Season::Winter)),
+    keepsake("sparkler", "New Year sparkler", "🎇", When::Holiday(Holiday::NewYear)),
+    keepsake("red_envelope", "Red envelope", "🧧", When::Holiday(Holiday::SpringFestival)),
+    keepsake("candy", "Halloween candy", "🍬", When::Holiday(Holiday::Halloween)),
+    keepsake("tiny_present", "Tiny present", "🎁", When::Holiday(Holiday::Christmas)),
 ];
+
+/// The keepsake Mochi can find this season.
+pub(super) fn season_keepsake(season: Season) -> Option<&'static Treasure> {
+    TREASURES.iter().find(|t| t.when == When::Season(season))
+}
+
+pub(super) fn holiday_keepsake(holiday: Holiday) -> Option<&'static Treasure> {
+    TREASURES.iter().find(|t| t.when == When::Holiday(holiday))
+}
+
+/// How often a common treasure is the season's keepsake instead.
+pub(super) const KEEPSAKE_CHANCE: f64 = 0.15;
 
 #[derive(Serialize, Debug)]
 pub struct SeedInfo {

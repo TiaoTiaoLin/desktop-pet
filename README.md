@@ -36,6 +36,10 @@ Start a focus session and Mochi sets off exploring. It comes home with treasures
 - **Power** opens far-off places ⛰ ☁, finds rarer things ✨ and makes for braver stories.
 - **Make friends** 🐿️ 🦉 🦇: a critter lives in each place. Bring along what it likes (gear, a snack, a garden helper) and it joins your friends album and helps on every trip after.
 - **Collect** every treasure for a satchel and a badge, make wishes at the wishing well 🌠, and cook treats for the road 🍳.
+- **Shelby the traveling snail** 🐌 visits the garden every few days. Trade your extra treasures for rare seeds, gear you can't find anywhere else, or a map to a hidden place.
+
+### 🍂 Follows the seasons
+The trails and the garden change with the real calendar: blossoms in spring, falling leaves in autumn, snow in winter (flipped below the equator if you set a weather city). Each season has a keepsake Mochi can only find then. On New Year, Spring Festival, Halloween and Christmas, Mochi greets you specially, decorates the garden and brings you a little gift.
 
 ### 🌻 Tends a garden
 Plants grow along the bottom of your screen in real time, even while Mochi is closed.
@@ -68,7 +72,7 @@ You need Windows 10 or 11 (64-bit), an NVIDIA GPU (tested on an RTX 5070 Laptop 
 ## Using Mochi
 
 - **Hover** over Mochi for its menu bar (right-click pins it open): 💬 chat · 🎤 talk · 👁 screen · 🍅 focus · 🗺 journal · ⋯ more (toys, 🧠 memories, settings).
-- **The journal** 🗺 is Mochi's notebook: stories, a sticker album of finds and friends, gear, garden and kitchen. Hover a story and press × to delete it.
+- **The journal** 🗺 is Mochi's notebook: stories, a sticker album of finds, keepsakes and friends, gear, garden, kitchen and Shelby's shop. Hover a story and press × to delete it.
 - **Settings** ⚙: language and voice, Hi Mochi, weather, adventure mode, start with Windows, and storage: see what Mochi takes up, remove an AI part, or back Mochi up to a file.
 - **Keys in the chat:** Enter sends. Esc stops listening, then speaking, then closes the chat.
 
@@ -98,7 +102,8 @@ Built with [Tauri 2](https://tauri.app/) (Rust) and React + TypeScript. Chat run
 | `src-tauri/src/platforms.rs` | Finding the window tops Mochi can stand on |
 | `src-tauri/src/focus.rs`, `greeting.rs`, `notice.rs` | Focus timer, break nudges, morning greeting and notices |
 | `src-tauri/src/weather.rs`, `media.rs`, `toy.rs` | Weather, music and toys |
-| `src-tauri/src/adventure/`, `garden.rs` | Adventures (trips, gear catalog, finds, critters, save), wishes and cooking; the garden |
+| `src-tauri/src/adventure/`, `garden.rs` | Adventures (trips, gear catalog, finds, critters, Shelby's shop, save), wishes and cooking; the garden |
+| `src-tauri/src/season.rs` | Seasons and holidays from the calendar |
 | `src-tauri/src/db.rs`, `settings.rs`, `mood.rs` | Storage, settings and mood |
 | `src-tauri/src/setup.rs` | The installed app's AI file downloader |
 | `src/` | The React views: the pet, chat, hover bar, toy, garden, trail, journal, memories and settings |

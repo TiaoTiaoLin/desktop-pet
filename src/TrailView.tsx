@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { SpriteArt, hillPath, hillY, peaksPath, snowCaps, type Sprite } from "./Scenery";
+import { useToday, type Holiday, type Season } from "./season";
 import "./Trail.css";
 
 type TripCritter = { id: string; name: string; icon: string; companion: boolean };
@@ -13,7 +14,7 @@ type TrailState = { walking: boolean; mochi_x: number };
 /** A sprite, optionally in its own colour. */
 type Prop = Sprite | [Sprite, string];
 /** Little things floating about. */
-type Fx = "none" | "leaves" | "fireflies" | "sparkles" | "bubbles" | "seeds" | "petals";
+type Fx = "none" | "leaves" | "fireflies" | "sparkles" | "bubbles" | "seeds" | "petals" | "snow";
 
 type Theme = {
   /** Sky, top to bottom (the top fades into the desktop). */
@@ -222,6 +223,75 @@ const THEMES: Record<string, Theme> = {
 };
 const FALLBACK = THEMES["a sleepy meadow"];
 
+/** Places above the weather: caves and the cloud island look the same all year. */
+const SEASONLESS = new Set(["the cloud island"]);
+
+const SEASON_LINES: Record<Season, string> = {
+  spring: "Blossoms everywhere! Spring smells so nice.",
+  summer: "It's warm out… I'll find some shade soon.",
+  autumn: "Crunchy leaves, all the way down the path!",
+  winter: "Brr! My paws leave little prints in the snow.",
+};
+
+const HOLIDAY_LINES: Record<Holiday, string> = {
+  new_year: "Happy New Year, trail! Happy New Year, rocks!",
+  spring_festival: "I'm bringing luck home for the Spring Festival!",
+  halloween: "Was that a ghost? …No, just a very pale mushroom.",
+  christmas: "I wonder if there's a present at the end of this trail…",
+};
+
+/** Blends a #rrggbb colour toward another by t (0 to 1). */
+function mix(a: string, b: string, t: number) {
+  const ch = (c: string, i: number) => parseInt(c.slice(1 + i * 2, 3 + i * 2), 16);
+  const out = [0, 1, 2].map((i) => Math.round(ch(a, i) + (ch(b, i) - ch(a, i)) * t));
+  return `#${out.map((n) => n.toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** Recolours a place's own trees and bushes for the season (props given a colour keep it). */
+function recolour(props: Prop[], colours: Partial<Record<Sprite, string[]>>): Prop[] {
+  let n = 0;
+  return props.map((p) => {
+    if (typeof p !== "string") return p;
+    const options = colours[p];
+    return options ? [p, options[n++ % options.length]] : p;
+  });
+}
+
+/** A place as it looks this time of year. */
+function seasonal(theme: Theme, place: string, season: Season | undefined): Theme {
+  if (!season || theme.cave || SEASONLESS.has(place)) return theme;
+  switch (season) {
+    case "spring":
+      return {
+        ...theme,
+        back: recolour(theme.back, { oak: ["#f4b6cf", "#7fb069"] }),
+        props: recolour(theme.props, { oak: ["#f4b6cf"], bush: ["#a6d98f", "#f7c9dc"] }),
+        fx: theme.fx === "none" || theme.fx === "leaves" ? "petals" : theme.fx,
+      };
+    case "summer":
+      return { ...theme, ground: mix(theme.ground, "#7fbf5f", 0.15) };
+    case "autumn":
+      return {
+        ...theme,
+        mid: mix(theme.mid, "#d39c4a", 0.3),
+        back: recolour(theme.back, { oak: ["#e8a04f", "#e07a4f"], bush: ["#d9a05b"] }),
+        props: recolour(theme.props, { oak: ["#f2c45a", "#e07a4f"], bush: ["#d9a05b", "#e8a04f"] }),
+        fx: theme.fx === "bubbles" || theme.fx === "fireflies" || theme.fx === "sparkles" ? theme.fx : "leaves",
+      };
+    case "winter":
+      return {
+        ...theme,
+        far: mix(theme.far, "#ffffff", 0.45),
+        mid: mix(theme.mid, "#f4f8fb", 0.55),
+        ground: "#eef3f8",
+        path: "#c9d6e2",
+        back: recolour(theme.back, { oak: ["#dfe8ef"], bush: ["#e6eef4"], pine: ["#6f9a8a"] }),
+        props: recolour(theme.props, { oak: ["#e3ecf2"], bush: ["#e6eef4"], pine: ["#6f9a8a"], flower: ["#ffffff"] }),
+        fx: theme.fx === "fireflies" || theme.fx === "sparkles" ? theme.fx : "snow",
+      };
+  }
+}
+
 /** The strip's size (pet::TRAIL_SIZE); one tile of scenery is this wide. */
 const TRAIL_W = 640;
 const TRAIL_H = 170;
@@ -247,6 +317,7 @@ function seedOf(text: string) {
  */
 export default function TrailView() {
   const [view, setView] = useState<View | null>(null);
+  const today = useToday();
   const [state, setState] = useState<TrailState>({ walking: true, mochi_x: 320 });
   const [now, setNow] = useState(() => Date.now() / 1000);
 
@@ -265,11 +336,29 @@ export default function TrailView() {
 
   const trip = view?.trip;
   if (!view || !trip) return <main className="trail" />;
-  return <Scene view={view} trip={trip} state={state} now={now} />;
+  return <Scene view={view} trip={trip} state={state} now={now} season={today?.season} holiday={today?.holiday ?? null} />;
 }
 
-function Scene({ view, trip, state, now }: { view: View; trip: Trip; state: TrailState; now: number }) {
-  const theme = THEMES[trip.place] ?? FALLBACK;
+function Scene({
+  view,
+  trip,
+  state,
+  now,
+  season,
+  holiday,
+}: {
+  view: View;
+  trip: Trip;
+  state: TrailState;
+  now: number;
+  season?: Season;
+  holiday: Holiday | null;
+}) {
+  const theme = useMemo(() => {
+    const base = seasonal(THEMES[trip.place] ?? FALLBACK, trip.place, season);
+    const extra = [season && !base.cave && !SEASONLESS.has(trip.place) ? SEASON_LINES[season] : null, holiday ? HOLIDAY_LINES[holiday] : null];
+    return { ...base, lines: [...base.lines, ...extra.filter((l): l is string => !!l)] };
+  }, [trip.place, season, holiday]);
   const night = theme.night || isNight();
   const away = Math.max(0, Math.min(now, trip.ends_at) - trip.started_at);
   // One find every few minutes; what it is stays a surprise until Mochi is home.

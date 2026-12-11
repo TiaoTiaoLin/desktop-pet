@@ -15,6 +15,7 @@ mod numbers;
 mod pet;
 mod platforms;
 mod screen;
+mod season;
 mod settings;
 mod setup;
 mod storage;
@@ -265,6 +266,12 @@ fn adventure_wish(app: AppHandle, wish: Option<adventure::Wish>) -> Result<(), S
     app.state::<adventure::Adventure>().wish(&app, wish)
 }
 
+/// Trades extra treasures with Shelby the traveling snail.
+#[tauri::command]
+fn adventure_buy(app: AppHandle, id: String) -> Result<(), String> {
+    app.state::<adventure::Adventure>().buy(&app, &id)
+}
+
 #[tauri::command]
 fn adventure_delete_story(app: AppHandle, at: i64) -> Result<(), String> {
     app.state::<adventure::Adventure>().delete_story(&app, at)
@@ -419,6 +426,7 @@ fn notice_action(app: AppHandle, action: String) -> Result<(), String> {
         ["focus", "start", minutes] => app.state::<Focus>().start(&app, minutes.parse().unwrap_or(25)),
         ["focus", "stop"] => app.state::<Focus>().stop(&app),
         ["journal", "open"] => show_journal_window(&app),
+        ["journal", tab] => show_journal_tab(&app, tab),
         ["nudge", "ok"] => app.state::<Focus>().nudge_answer(true),
         ["nudge", "later"] => app.state::<Focus>().nudge_answer(false),
         _ => {}
@@ -477,6 +485,26 @@ fn show_memories_window(app: &AppHandle) {
 
 fn show_journal_window(app: &AppHandle) {
     show_window(app, "journal", "Mochi's adventure journal", (440.0, 580.0));
+}
+
+/// Opens the journal on one of its tabs.
+fn show_journal_tab(app: &AppHandle, tab: &str) {
+    if let Some(w) = app.get_webview_window("journal") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        let _ = app.emit_to("journal", "journal-tab", tab);
+        return;
+    }
+    let app = app.clone();
+    let url = WebviewUrl::App(format!("index.html?view=journal&tab={tab}").into());
+    tauri::async_runtime::spawn(async move {
+        let _ = WebviewWindowBuilder::new(&app, "journal", url)
+            .title("Mochi's adventure journal")
+            .inner_size(440.0, 580.0)
+            .min_inner_size(360.0, 400.0)
+            .build();
+    });
 }
 
 fn show_settings_window(app: &AppHandle) {
@@ -715,6 +743,7 @@ pub fn run() {
             focus::spawn(app.handle().clone(), mood.clone());
             spawn_reminder_clock(app.handle().clone());
             greeting::spawn(app.handle().clone());
+            season::spawn(app.handle().clone());
             adventure::spawn(app.handle().clone());
             weather::spawn(app.handle().clone());
             media::spawn(app.handle().clone());
@@ -773,6 +802,8 @@ pub fn run() {
             adventure_polish,
             adventure_cook,
             adventure_wish,
+            adventure_buy,
+            season::season_today,
             settings_get,
             settings_set,
             open_settings,

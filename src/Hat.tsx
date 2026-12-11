@@ -64,6 +64,15 @@ export function HatArt({ id }: { id: string }) {
           <circle cx="60" cy="20" r="4" fill="#fffbe0" />
         </g>
       );
+    case "shell_helmet":
+      // Shelby's spare shell: a spiral dome, worn like a helmet.
+      return (
+        <g>
+          <path d="M32 34 C 30 8, 90 6, 88 34 Z" fill="#e9b97a" {...outline} />
+          <path d="M60 31 C 48 31, 44 20, 52 15 C 60 10, 72 15, 71 24 C 70 30, 60 31, 58 25 C 57 21, 63 19, 64 23" fill="none" stroke="#a8743f" strokeWidth={2} strokeLinecap="round" />
+          <path d="M28 33 Q 60 28 92 33 L 90 39 Q 60 34 30 39 Z" fill="#d79a55" {...outline} />
+        </g>
+      );
     default:
       return null;
   }

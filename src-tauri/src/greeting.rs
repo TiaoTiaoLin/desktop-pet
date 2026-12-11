@@ -46,7 +46,14 @@ async fn check(app: &AppHandle) {
     }
     let _ = db.set_state(STATE_KEY, &today);
     let _ = app.state::<PetHandle>().tx.send(Cmd::Act(Anim::Wave));
-    let (icon, text) = app.state::<Brain>().greet(app).await;
+    let (icon, mut text) = app.state::<Brain>().greet(app).await;
+    // On a holiday, a little keepsake for you, once a year.
+    if let Some(holiday) = crate::season::today(app).holiday {
+        let chinese = app.state::<crate::settings::SettingsStore>().get().language == crate::settings::Language::Zh;
+        if let Some(gift) = app.state::<crate::adventure::Adventure>().holiday_gift(app, holiday, chinese) {
+            text = format!("{text}\n{gift}");
+        }
+    }
     notice::show(app, Notice::new("greeting", icon, text).button("dismiss", "👋"));
 }
 
