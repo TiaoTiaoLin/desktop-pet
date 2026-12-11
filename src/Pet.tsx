@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import HeldItem, { type Kind } from "./HeldItem";
 import { WeaponArt } from "./Weapon";
+import { HatArt } from "./Hat";
 
 export type Anim =
   | "idle"
@@ -41,7 +42,9 @@ export type Anim =
   | "away"
   | "return"
   | "stash"
-  | "cook";
+  | "cook"
+  // Adventure mode: walking a trip on the spot while the place goes by.
+  | "trek";
 
 /** How Mochi feels, from its mood: shown in its face and sprout. */
 export type Feel = "happy" | "content" | "lonely";
@@ -61,6 +64,8 @@ type Props = {
   outfit: Outfit | null;
   /** The equipped weapon, shown when Mochi sets off and comes home. */
   weapon: string | null;
+  /** The equipped hat, worn on the trail in place of a weather hat. */
+  hat: string | null;
   /** What Mochi has in its hands from the garden. */
   held: Kind | null;
   /** Every treasure found: Mochi wears its explorer's badge. */
@@ -71,9 +76,12 @@ type Props = {
  * "Mochi": an original, chubby, always-sleepy creature, drawn facing left.
  * Placeholder art; swap for your own later.
  */
-export default function Pet({ anim, facing, feel, tired, gaze, outfit, weapon, held, badge }: Props) {
+export default function Pet({ anim, facing, feel, tired, gaze, outfit, weapon, hat, held, badge }: Props) {
   if (anim === "away") return <Signpost />;
   const warm = outfit === "cold" || outfit === "snow";
+  // Setting out, on the trail and coming home, Mochi wears its adventure hat.
+  const trail = anim === "depart" || anim === "return" || anim === "trek";
+  const gearHat = trail ? hat : null;
   const eyesShut = ["sleep", "yawn", "dizzy", "shake", "melt"].includes(anim);
   // The art is mirrored when facing right, so flip the horizontal gaze to match.
   const style = {
@@ -148,7 +156,7 @@ export default function Pet({ anim, facing, feel, tired, gaze, outfit, weapon, h
                 <path className="medal-star" d="M0.00 -3.20 L 0.82 -1.13 L 3.04 -0.99 L 1.33 0.43 L 1.88 2.59 L 0.00 1.40 L -1.88 2.59 L -1.33 0.43 L -3.04 -0.99 L -0.82 -1.13 Z" />
               </g>
             )}
-            {weapon && (anim === "depart" || anim === "return") && (
+            {weapon && trail && (
               <g className="held-weapon" transform="translate(13 66) rotate(-18)">
                 <WeaponArt id={weapon} />
               </g>
@@ -176,14 +184,14 @@ export default function Pet({ anim, facing, feel, tired, gaze, outfit, weapon, h
                 <HeldItem kind={held ?? "mint"} x={60} y={6} scale={0.9} />
               </g>
             )}
-            {warm && (
+            {warm && !gearHat && (
               <g className="beanie">
                 <path className="knit" d="M33 33 C 36 8, 84 8, 87 33 Z" />
                 <path className="band" d="M31 33 Q 60 26 89 33 L 88 39 Q 60 32 32 39 Z" />
                 <circle className="pompom" cx="70" cy="12" r="5" />
               </g>
             )}
-            {outfit === "rain" && (
+            {outfit === "rain" && !gearHat && (
               <g className="souwester">
                 <path d="M38 31 C 40 12, 80 12, 82 31 Z" />
                 <path d="M24 33 Q 60 24 96 33 Q 98 39 90 38 Q 60 30 30 38 Q 22 39 24 33 Z" />
@@ -198,6 +206,11 @@ export default function Pet({ anim, facing, feel, tired, gaze, outfit, weapon, h
               </g>
             )}
             {outfit === "hot" && <path className="sweat" d="M92 30 Q 95 36 92 38 Q 89 36 92 30 Z" />}
+            {gearHat && (
+              <g className="gear-hat">
+                <HatArt id={gearHat} />
+              </g>
+            )}
           </g>
           {anim === "cook" && (
             <g className="cooking">

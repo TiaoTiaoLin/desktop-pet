@@ -1,7 +1,7 @@
 //! Adventures: Mochi goes exploring while you focus (or when you send it out
 //! for a short walk) and comes back with treasures, gear and wild strawberries.
 //!
-//! Deliberately light. Power is the equipped weapon and charm plus a little for
+//! Deliberately light. Power is the equipped weapon, charm and hat plus a little for
 //! a happy Mochi, and it only improves what Mochi finds: trips never fail, and
 //! nothing is lost for being away.
 
@@ -42,6 +42,8 @@ const MAX_SUNFLOWERS: usize = 2;
 pub enum Slot {
     Weapon,
     Charm,
+    /// Lighter than the others (power 1 to 3), worn on the trail.
+    Hat,
 }
 
 /// A gear item's one small extra.
@@ -85,11 +87,18 @@ pub const ITEMS: &[Item] = &[
     item("compass", Slot::Charm, "Compass", "🧭", 3, Perk::ExtraFind, "Always points toward snacks."),
     item("paper_lantern", Slot::Charm, "Paper lantern", "🏮", 4, Perk::None, "For the cave bits."),
     item("star_pin", Slot::Charm, "Star pin", "🌟", 5, Perk::Rarer, "A little piece of the night sky."),
+    item("paper_hat", Slot::Hat, "Paper hat", "📄", 1, Perk::None, "Folded from an old map. Every explorer starts somewhere."),
+    item("straw_hat", Slot::Hat, "Straw hat", "👒", 1, Perk::MoreBerries, "Shady, and good for carrying berries."),
+    item("acorn_cap", Slot::Hat, "Acorn cap", "🌰", 2, Perk::ExtraFind, "Squirrels share their secret spots with whoever wears it."),
+    item("explorers_hat", Slot::Hat, "Explorer's hat", "🤠", 2, Perk::None, "Makes every trail feel like a real expedition."),
+    item("miners_helmet", Slot::Hat, "Miner's helmet", "⛑️", 3, Perk::Rarer, "Its little lamp spots what glitters in the dark."),
     item("explorers_satchel", Slot::Charm, "Explorer's satchel", "🎒", 3, Perk::ExtraFind, "Earned by collecting every common treasure."),
 ];
 
 /// Earned by collecting, never found lying around.
 const SATCHEL: &str = "explorers_satchel";
+/// Everyone starts with it, existing saves included.
+const PAPER_HAT: &str = "paper_hat";
 
 #[derive(Serialize, Debug)]
 pub struct Treasure {
@@ -241,7 +250,7 @@ const SPECIAL_PLACES: &[SpecialPlace] = &[
         zh: "山顶",
         favour: Favour::Summit,
         good_for: "Two extra finds every trip.",
-        needs: Needs::Power(10),
+        needs: Needs::Power(13),
         opened: "⛰ Mochi feels brave enough for the mountain top now!",
     },
     SpecialPlace {
@@ -250,25 +259,25 @@ const SPECIAL_PLACES: &[SpecialPlace] = &[
         zh: "云朵岛",
         favour: Favour::Clouds,
         good_for: "Rare finds much more likely, and more gear.",
-        needs: Needs::Power(15),
+        needs: Needs::Power(20),
         opened: "☁ Mochi is strong enough to reach the cloud island!",
     },
 ];
 
 /// The strongest gear Mochi can find at this power: power 3 gear needs
-/// power 4, power 4 gear needs 7, and power 5 gear needs 10.
+/// power 5, power 4 gear needs 9, and power 5 gear needs 13.
 fn gear_cap(power: u32) -> u32 {
     match power {
-        0..4 => 2,
-        4..7 => 3,
-        7..10 => 4,
+        0..5 => 2,
+        5..9 => 3,
+        9..13 => 4,
         _ => 5,
     }
 }
 
 /// The power that lets Mochi find stronger gear next, and how strong.
 fn next_gear(power: u32) -> Option<(u32, u32)> {
-    [(4, 3), (7, 4), (10, 5)].into_iter().find(|&(need, _)| power < need)
+    [(5, 3), (9, 4), (13, 5)].into_iter().find(|&(need, _)| power < need)
 }
 
 /// A find that counts as rare: a rare treasure or seed, or strong gear.
@@ -496,6 +505,8 @@ struct Save {
     weapon: Option<String>,
     charm: Option<String>,
     #[serde(default)]
+    hat: Option<String>,
+    #[serde(default)]
     finds: BTreeMap<String, u32>,
     /// Oldest first.
     #[serde(default)]
@@ -520,12 +531,13 @@ struct Save {
 }
 
 impl Default for Save {
-    /// Every adventurer starts with a stick.
+    /// Every adventurer starts with a stick and a paper hat.
     fn default() -> Self {
         Save {
-            owned: BTreeMap::from([("twig_sword".to_string(), 0)]),
+            owned: BTreeMap::from([("twig_sword".to_string(), 0), (PAPER_HAT.to_string(), 0)]),
             weapon: Some("twig_sword".into()),
             charm: None,
+            hat: Some(PAPER_HAT.into()),
             finds: BTreeMap::new(),
             journal: Vec::new(),
             trip: None,
@@ -540,7 +552,7 @@ impl Default for Save {
 
 impl Save {
     fn equipped(&self) -> impl Iterator<Item = (&'static Item, u32)> + '_ {
-        [&self.weapon, &self.charm]
+        [&self.weapon, &self.charm, &self.hat]
             .into_iter()
             .flatten()
             .filter_map(|id| Some((item_by_id(id)?, *self.owned.get(id)?)))
@@ -700,6 +712,24 @@ impl Save {
         Ok(())
     }
 
+    fn slot_mut(&mut self, slot: Slot) -> &mut Option<String> {
+        match slot {
+            Slot::Weapon => &mut self.weapon,
+            Slot::Charm => &mut self.charm,
+            Slot::Hat => &mut self.hat,
+        }
+    }
+
+    /// Saves from before hats get the paper hat everyone starts with, once.
+    fn give_paper_hat(&mut self) {
+        if self.unlocked.insert("paper_hat".into()) && !self.owned.contains_key(PAPER_HAT) {
+            self.owned.insert(PAPER_HAT.into(), 0);
+            if self.hat.is_none() {
+                self.hat = Some(PAPER_HAT.into());
+            }
+        }
+    }
+
     fn perks(&self) -> Vec<Perk> {
         self.equipped().map(|(item, _)| item.perk).collect()
     }
@@ -713,10 +743,7 @@ impl Save {
                 Loot::Gear { id, level } => {
                     self.owned.insert(id.clone(), *level);
                     if let Some(item) = item_by_id(id) {
-                        let slot = match item.slot {
-                            Slot::Weapon => &mut self.weapon,
-                            Slot::Charm => &mut self.charm,
-                        };
+                        let slot = self.slot_mut(item.slot);
                         if slot.is_none() {
                             *slot = Some(id.clone());
                         }
@@ -806,8 +833,8 @@ impl Chances {
             _ => 1.0,
         };
         Chances {
-            rare: (0.04 + 0.01 * power as f64 + 0.05 * count(Perk::Rarer) + rare_bonus).min(0.5),
-            gear: (10.0 + power as f64 * 0.5) * gear_boost,
+            rare: (0.04 + 0.008 * power as f64 + 0.05 * count(Perk::Rarer) + rare_bonus).min(0.5),
+            gear: (10.0 + power as f64 * 0.4) * gear_boost,
             berry: 22.0 + 15.0 * count(Perk::MoreBerries),
             seed: if matches!(favour, Favour::Seed(_)) { 26.0 } else { 14.0 },
             treasure: 50.0,
@@ -925,6 +952,7 @@ pub struct View {
     mood_power: u32,
     weapon: Option<String>,
     charm: Option<String>,
+    hat: Option<String>,
     owned: Vec<OwnedItem>,
     items_total: usize,
     finds: Vec<Find>,
@@ -932,6 +960,8 @@ pub struct View {
     journal: Vec<Entry>,
     trip: Option<TripView>,
     explore_minutes: u32,
+    minutes_per_find: u32,
+    max_finds: u32,
     max_level: u32,
     /// Blooming sunflowers cheering on the next trip (already in `power`).
     sunflower_power: u32,
@@ -1018,14 +1048,17 @@ pub struct Adventure {
     db: Arc<Db>,
     mood: SharedMood,
     garden: Mutex<GardenReport>,
+    /// The story deleted last, with where it was, for undo.
+    deleted: Mutex<Option<(usize, Entry)>>,
 }
 
 impl Adventure {
     pub fn load(db: Arc<Db>, mood: SharedMood) -> Adventure {
         let mut save: Save = db.get_state(STATE_KEY).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
         // Rewards a collection earned before they existed.
+        save.give_paper_hat();
         save.unlock(save.gear_power() + mood_power(mood.lock().map(|m| m.happiness).unwrap_or(50.0)));
-        Adventure { save: Mutex::new(save), db, mood, garden: Mutex::new(GardenReport::default()) }
+        Adventure { save: Mutex::new(save), db, mood, garden: Mutex::new(GardenReport::default()), deleted: Mutex::new(None) }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Save> {
@@ -1060,6 +1093,7 @@ impl Adventure {
             mood_power,
             weapon: s.weapon.clone(),
             charm: s.charm.clone(),
+            hat: s.hat.clone(),
             owned: ITEMS
                 .iter()
                 .filter_map(|item| s.owned.get(item.id).map(|&level| OwnedItem { item, level }))
@@ -1074,6 +1108,8 @@ impl Adventure {
                 place: place_at(t.place).0,
             }),
             explore_minutes: EXPLORE_MINUTES,
+            minutes_per_find: MINUTES_PER_FIND,
+            max_finds: MAX_FINDS,
             max_level: MAX_LEVEL,
             sunflower_power,
             pack: s.pack.clone(),
@@ -1165,10 +1201,7 @@ impl Adventure {
                     return Err("Mochi doesn't have that".into());
                 }
             }
-            match slot {
-                Slot::Weapon => s.weapon = id,
-                Slot::Charm => s.charm = id,
-            }
+            *s.slot_mut(slot) = id;
             self.store(&s);
         }
         self.check_power(app);
@@ -1256,6 +1289,35 @@ impl Adventure {
             Notice::new("adventure", "🗺", lines.join("\n")).button("journal:open", "Journal").button("dismiss", "Yay!"),
         );
         self.changed(app);
+    }
+
+    /// Deletes a story from the journal. Only the record goes: what the trip
+    /// found and unlocked is kept.
+    pub fn delete_story(&self, app: &AppHandle, at: i64) -> Result<(), String> {
+        {
+            let mut s = self.lock();
+            let i = s.journal.iter().position(|e| e.at == at).ok_or("That story is already gone")?;
+            let entry = s.journal.remove(i);
+            self.store(&s);
+            *self.deleted.lock().unwrap_or_else(|e| e.into_inner()) = Some((i, entry));
+        }
+        self.changed(app);
+        Ok(())
+    }
+
+    /// Puts the story deleted last back where it was.
+    pub fn undo_delete(&self, app: &AppHandle) -> Result<(), String> {
+        {
+            let mut s = self.lock();
+            let (i, entry) = self.deleted.lock().unwrap_or_else(|e| e.into_inner()).take().ok_or("Nothing to undo")?;
+            if !s.journal.iter().any(|e| e.at == entry.at) {
+                let i = i.min(s.journal.len());
+                s.journal.insert(i, entry);
+                self.store(&s);
+            }
+        }
+        self.changed(app);
+        Ok(())
     }
 
     /// Makes a wish for the next trip, or takes it back (and the treasure) with None.
@@ -1530,11 +1592,30 @@ mod tests {
     #[test]
     fn power_counts_equipped_gear_and_levels() {
         let mut save = Save::default();
-        assert_eq!(save.gear_power(), 1);
+        // The twig sword and the paper hat.
+        assert_eq!(save.gear_power(), 2);
         save.owned.insert("compass".into(), 2);
         save.charm = Some("compass".into());
-        assert_eq!(save.gear_power(), 1 + 3 + 2);
-        assert_eq!(save.perks(), vec![Perk::None, Perk::ExtraFind]);
+        assert_eq!(save.gear_power(), 1 + 3 + 2 + 1);
+        assert_eq!(save.perks(), vec![Perk::None, Perk::ExtraFind, Perk::None]);
+    }
+
+    #[test]
+    fn old_saves_get_the_paper_hat_once() {
+        let mut save: Save = serde_json::from_str(r#"{"owned":{"twig_sword":0},"weapon":"twig_sword","charm":null,"trip":null}"#).unwrap();
+        assert_eq!(save.hat, None);
+        save.give_paper_hat();
+        assert_eq!(save.hat.as_deref(), Some(PAPER_HAT));
+        // Taken off, it stays off.
+        save.hat = None;
+        save.give_paper_hat();
+        assert_eq!(save.hat, None);
+        assert!(save.owned.contains_key(PAPER_HAT));
+    }
+
+    #[test]
+    fn hats_are_lighter_than_other_gear() {
+        assert!(ITEMS.iter().filter(|i| i.slot == Slot::Hat).all(|i| (1..=3).contains(&i.power)));
     }
 
     #[test]
@@ -1584,10 +1665,10 @@ mod tests {
     #[test]
     fn power_opens_the_mountain_and_the_clouds_for_good() {
         let mut save = Save::default();
-        assert!(save.unlock(9).is_empty());
-        assert_eq!(save.unlock(10).len(), 1);
-        assert_eq!(save.unlock(14).len(), 0, "the mountain only once");
-        assert_eq!(save.unlock(15).len(), 1);
+        assert!(save.unlock(12).is_empty());
+        assert_eq!(save.unlock(13).len(), 1);
+        assert_eq!(save.unlock(19).len(), 0, "the mountain only once");
+        assert_eq!(save.unlock(20).len(), 1);
         // Power dropping again doesn't close anything.
         assert!(save.unlock(0).is_empty());
         let places: Vec<Favour> = save.special_places().into_iter().map(|i| place_at(i).2).collect();
@@ -1619,9 +1700,9 @@ mod tests {
                 }
             }
         }
-        assert_eq!((gear_cap(3), gear_cap(4), gear_cap(7), gear_cap(10)), (2, 3, 4, 5));
-        assert_eq!(next_gear(8), Some((10, 5)));
-        assert_eq!(next_gear(10), None);
+        assert_eq!((gear_cap(4), gear_cap(5), gear_cap(9), gear_cap(13)), (2, 3, 4, 5));
+        assert_eq!(next_gear(10), Some((13, 5)));
+        assert_eq!(next_gear(13), None);
     }
 
     #[test]

@@ -33,11 +33,16 @@ A light, cozy idle game. Power only makes finds better, trips never fail, and no
 
 - **Trips:** start a focus session and Mochi sets off exploring, leaving a signpost with your timer where it stood. It comes home when the session ends, or early if you stop it. You can also send it on a 10-minute walk from the journal (🗺).
 - **Finds:** one per 5 minutes away. They can be treasures for the collection, gear, seeds, or wild strawberries. The local AI writes a short story of each trip, and Mochi remembers its adventures in chat.
-- **Gear:** a weapon (twig sword, wooden spoon, bubble wand and more), which Mochi shows off when it sets out and comes home, and a charm. Gear gets stronger, up to +3, when found again or polished 🧽.
+- **Adventure mode** (Settings, off by default, uses more CPU): instead of leaving a signpost, Mochi walks its trips right on the taskbar while the place's scenery drifts past around it, with a sign naming the place, little things it says on the way, and a 🎁 each time it finds something.
+- **Gear:** three slots. Mochi shows off its weapon and hat when it sets out and comes home, and on the trail in adventure mode (the hat stands in for any weather hat).
+  - **Weapon:** twig sword, wooden spoon, bubble wand and more.
+  - **Charm:** tucked away for luck.
+  - **Hat:** lighter than the others (power 1 to 3). Everyone starts with a paper hat.
+  - Gear gets stronger, up to +3, when found again or polished 🧽.
 - **Power:** equipped gear, plus a bit for a happy Mochi. The journal shows what it does right now:
   - Rare finds and gear get more likely. Notices and stories count each trip's rare finds ✨.
-  - Stronger gear can only be found with more power: power 3 gear needs power 4, power 4 needs 7, and power 5 needs 10.
-  - Reaching power 10 opens the mountain top ⛰ (2 extra finds), and power 15 the cloud island ☁ (rare finds much more likely). They stay open for good.
+  - Stronger gear can only be found with more power: power 3 gear needs power 5, power 4 needs 9, and power 5 needs 13.
+  - Reaching power 13 opens the mountain top ⛰ (2 extra finds), and power 20 the cloud island ☁ (rare finds much more likely). They stay open for good.
   - Stories get braver as power grows, from a careful little explorer to a seasoned one, always cozy and safe.
 - **Collection:**
   - All six common treasures earn the Explorer's satchel.
@@ -127,7 +132,7 @@ It lands in `src-tauri/target/release/bundle/nsis/`. The installed app downloads
 - **Hover bar:** rest the cursor on Mochi for a moment, or right-click it to pin the bar open. Main row: 💬 chat, 🎤 talk, 👁 ask about the screen, 🍅 focus timer (Mochi goes exploring), 🧠 what Mochi remembers, 🗺 the adventure journal, and ⋯ for more: ⚽ ball, 🍓 strawberry, ↺ reset position, 🧹 forget the conversation, ⚙ settings, ⏻ quit.
 - **Tray icon:** the same main actions, plus "Clear Mochi's garden".
 - **Adventure journal (🗺):** the current trip and the wishing well, plus five tabs:
-  - **Stories:** every trip, with what Mochi found.
+  - **Stories:** every trip, with what Mochi found. Hover a story and press × to delete it (with a moment to undo); what the trip found is kept.
   - **Finds:** the collection, its rewards and places.
   - **Gear:** equipping and polishing.
   - **Garden:** what's growing, the seed pouch and a seed guide.
@@ -136,6 +141,7 @@ It lands in `src-tauri/target/release/bundle/nsis/`. The installed app downloads
   - Language (Auto, 中文 or English). Picking one makes speech recognition more reliable with accents, and Mochi replies in it.
   - Voice, cuteness (pitch) and speed.
   - Weather on or off, with your city, and buttons to preview each kind of weather.
+  - Adventure mode on or off.
 - **Toys:** drag a toy to throw it. Double-click it, or press its button again, to put it away.
 - **Keys in the chat:** Enter sends. Esc stops listening, then stops speaking, then closes the chat.
 
@@ -159,7 +165,7 @@ Mochi keeps its data in `%APPDATA%\com.desktoppet.app\mochi.db`: conversation hi
 | `src-tauri/src/weather.rs`, `media.rs`, `toy.rs` | Weather, music and toys |
 | `src-tauri/src/adventure.rs`, `garden.rs` | Adventures, gear, collection, wishes and cooking; the garden and its plants |
 | `src-tauri/src/db.rs`, `settings.rs`, `mood.rs` | Storage, settings and mood |
-| `src/` | The React views: the pet, chat, hover bar, toy, garden, journal, memories and settings windows |
+| `src/` | The React views: the pet, chat, hover bar, toy, garden, adventure trail, journal, memories and settings windows |
 | `src-tauri/src/setup.rs` | The installed app's AI file downloader |
 | `scripts/fetch-ai.ps1` | Downloads the AI runtime and models for dev mode |
 

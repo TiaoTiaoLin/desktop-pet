@@ -9,7 +9,8 @@
     "toy",
     "garden",
     "setup",
-    "journal"
+    "journal",
+    "trail"
   ],
   "permissions": [
     "core:default",

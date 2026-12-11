@@ -23,6 +23,7 @@ export default function App() {
   const [outfit, setOutfit] = useState<Outfit | null>(null);
   const [nowPlaying, setNowPlaying] = useState<NowPlaying | null>(null);
   const [weapon, setWeapon] = useState<string | null>(null);
+  const [hat, setHat] = useState<string | null>(null);
   const [badge, setBadge] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [notices, setNotices] = useState<Notice[]>([]);
@@ -57,8 +58,9 @@ export default function App() {
       // A newer notice with the same id (e.g. the focus timer) replaces the old one.
       listen<Notice>("notice", (e) => setNotices((n) => [...n.filter((x) => x.id !== e.payload.id), e.payload])),
       listen<FocusSession | null>("focus-state", (e) => setFocus(e.payload)),
-      listen<{ weapon: string | null; badge: boolean }>("adventure-changed", (e) => {
+      listen<{ weapon: string | null; hat: string | null; badge: boolean }>("adventure-changed", (e) => {
         setWeapon(e.payload.weapon);
+        setHat(e.payload.hat);
         setBadge(e.payload.badge);
       }),
     ];
@@ -66,8 +68,9 @@ export default function App() {
     invoke<FocusSession | null>("focus_state").then(setFocus);
     invoke<Outfit | null>("weather_outfit").then(setOutfit);
     invoke<NowPlaying | null>("media_now").then(setNowPlaying);
-    invoke<{ weapon: string | null; badge: boolean }>("adventure_view").then((v) => {
+    invoke<{ weapon: string | null; hat: string | null; badge: boolean }>("adventure_view").then((v) => {
       setWeapon(v.weapon);
+      setHat(v.hat);
       setBadge(v.badge);
     });
     invoke<VoiceStatus>("voice_status").then((v) => setCanTalk(v.listen));
@@ -182,7 +185,7 @@ export default function App() {
         onDoubleClick={() => openChat()}
         onContextMenu={() => (pinned ? closeBar() : setPinned(true))}
       >
-        <Pet anim={state.anim} facing={state.facing} feel={state.feel} tired={state.tired} gaze={gaze} outfit={outfit} weapon={weapon} held={state.held} badge={badge} />
+        <Pet anim={state.anim} facing={state.facing} feel={state.feel} tired={state.tired} gaze={gaze} outfit={outfit} weapon={weapon} hat={hat} held={state.held} badge={badge} />
         {focus && <FocusTimer session={focus} />}
       </div>
     </div>

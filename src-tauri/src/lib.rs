@@ -263,6 +263,16 @@ fn adventure_wish(app: AppHandle, wish: Option<adventure::Wish>) -> Result<(), S
 }
 
 #[tauri::command]
+fn adventure_delete_story(app: AppHandle, at: i64) -> Result<(), String> {
+    app.state::<adventure::Adventure>().delete_story(&app, at)
+}
+
+#[tauri::command]
+fn adventure_undo_delete(app: AppHandle) -> Result<(), String> {
+    app.state::<adventure::Adventure>().undo_delete(&app)
+}
+
+#[tauri::command]
 fn adventure_equip(app: AppHandle, slot: adventure::Slot, id: Option<String>) -> Result<(), String> {
     app.state::<adventure::Adventure>().equip(&app, slot, id)
 }
@@ -279,6 +289,7 @@ fn settings_set(app: AppHandle, settings: Settings) -> Result<Settings, String> 
     let saved = app.state::<SettingsStore>().set(&app.state::<Arc<Db>>(), settings)?;
     let _ = app.emit("settings-changed", &saved);
     app.state::<Weather>().refresh_now();
+    send(&app, Cmd::AdventureMode(saved.adventure_mode));
     Ok(saved)
 }
 
@@ -626,6 +637,20 @@ pub fn run() {
                 .visible(false)
                 .build()?;
 
+            // The place going by while Mochi walks a trip in adventure mode: drawn only, never clicked.
+            WebviewWindowBuilder::new(app, "trail", WebviewUrl::App("index.html?view=trail".into()))
+                .title("Mochi's trail")
+                .inner_size(pet::TRAIL_SIZE.0, pet::TRAIL_SIZE.1)
+                .transparent(true)
+                .decorations(false)
+                .shadow(false)
+                .always_on_top(true)
+                .skip_taskbar(true)
+                .resizable(false)
+                .focused(false)
+                .visible(false)
+                .build()?;
+
             let handle = pet::spawn(app.handle(), mood.clone(), hits)?;
             app.manage(handle);
             build_tray(app.handle())?;
@@ -681,6 +706,8 @@ pub fn run() {
             adventure_explore,
             adventure_recall,
             adventure_equip,
+            adventure_delete_story,
+            adventure_undo_delete,
             adventure_polish,
             adventure_cook,
             adventure_wish,

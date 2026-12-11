@@ -54,6 +54,8 @@ const CLIMB_SPEED: f64 = 45.0;
 const RUN_SPEED: f64 = 110.0;
 /// The garden strip along the bottom of the screen (logical px).
 pub const GARDEN_HEIGHT: f64 = 60.0;
+/// The scenery strip around Mochi on a trip in adventure mode, logical px.
+pub const TRAIL_SIZE: (f64, f64) = (640.0, 170.0);
 /// Energy from eating a strawberry.
 const STRAWBERRY_ENERGY: f64 = 12.0;
 const BLUEBERRY_HAPPINESS: f64 = 12.0;
@@ -111,6 +113,17 @@ pub enum Cmd {
     Wither(Vec<i64>),
     /// Stir a pot: something's cooking.
     Cook,
+    /// Adventure mode on or off: trips are walked on the taskbar, or away.
+    AdventureMode(bool),
+}
+
+/// What the scenery strip needs to know, sent when it changes.
+#[derive(Clone, Copy, PartialEq, Serialize)]
+struct TrailState {
+    /// Mochi is walking, so the scenery moves past.
+    walking: bool,
+    /// Mochi's feet, in logical px from the strip's left.
+    mochi_x: f64,
 }
 
 /// Something Mochi is on its way to do in the garden.
@@ -203,6 +216,8 @@ pub enum Anim {
     Stash,
     /// Stirring a little pot.
     Cook,
+    /// On a trip in adventure mode: walking on the spot while the place goes by.
+    Trek,
 }
 
 impl Anim {
@@ -389,6 +404,12 @@ struct Pet {
     berries: u32,
     /// What Mochi is holding (see PetState::held).
     held: Option<Kind>,
+    /// Adventure mode: trips happen right here, with scenery going by.
+    live: bool,
+    trail_win: Option<WebviewWindow>,
+    trail_geometry: Option<(i32, i32, u32, u32)>,
+    trail_shown: Option<bool>,
+    trail_sent: Option<TrailState>,
 }
 
 pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::Result<PetHandle> {
@@ -454,6 +475,11 @@ pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::R
         exploring: false,
         berries: 0,
         held: None,
+        live: app.state::<crate::settings::SettingsStore>().get().adventure_mode,
+        trail_win: app.get_webview_window("trail"),
+        trail_geometry: None,
+        trail_shown: None,
+        trail_sent: None,
     };
     pet.refresh_metrics();
     pet.place_at_start();
@@ -716,6 +742,7 @@ impl Pet {
                 self.task = None;
                 match self.mode {
                     Mode::Climbing { side, .. } => self.mode = self.let_go(side),
+                    Mode::Grounded { .. } if self.live => self.mode = self.trek(),
                     Mode::Grounded { .. } => {
                         self.mode = Mode::Grounded { anim: Anim::Depart, until: Instant::now() + Duration::from_millis(1800) };
                     }
@@ -725,7 +752,18 @@ impl Pet {
             Cmd::Explore(false) => {
                 self.exploring = false;
                 if let Mode::Grounded { .. } = self.mode {
-                    self.mode = Mode::Grounded { anim: Anim::Return, until: Instant::now() + Duration::from_millis(2800) };
+                    // Walked home on the taskbar: just happy. From away: back into view.
+                    self.mode = if self.live {
+                        Mode::Grounded { anim: Anim::Happy, until: Instant::now() + Duration::from_millis(2000) }
+                    } else {
+                        Mode::Grounded { anim: Anim::Return, until: Instant::now() + Duration::from_millis(2800) }
+                    };
+                }
+            }
+            Cmd::AdventureMode(on) => {
+                self.live = on;
+                if let (true, Mode::Grounded { .. }) = (self.exploring, &self.mode) {
+                    self.mode = if on { self.trek() } else { Mode::Grounded { anim: Anim::Away, until: Instant::now() + Duration::from_secs(3600) } };
                 }
             }
             Cmd::Berries(n) => self.berries = (self.berries + n).min(garden::MAX_PLANTS as u32),
@@ -1053,8 +1091,11 @@ impl Pet {
             }
         };
 
-        if self.exploring && !matches!(anim, Anim::Depart | Anim::Away) {
+        if self.exploring && !self.live && !matches!(anim, Anim::Depart | Anim::Away) {
             return Mode::Grounded { anim: Anim::Away, until: Instant::now() + Duration::from_secs(3600) };
+        }
+        if self.exploring && self.live && !matches!(anim, Anim::Trek | Anim::LookAround | Anim::Happy) {
+            return self.trek();
         }
         if matches!(anim, Anim::Walk | Anim::Chase | Anim::Fetch | Anim::Carry) && (self.expanded || self.bar || self.calm) {
             // Interrupted while carrying something to plant.
@@ -1100,7 +1141,22 @@ impl Pet {
         Mode::Grounded { anim, until }
     }
 
+    /// Walking on a trip in adventure mode, for a while.
+    fn trek(&mut self) -> Mode {
+        self.facing = 1;
+        let secs = rand::rng().random_range(20.0..40.0);
+        Mode::Grounded { anim: Anim::Trek, until: Instant::now() + Duration::from_secs_f64(secs) }
+    }
+
     fn next_action(&mut self, previous: Anim) -> Mode {
+        if self.exploring && self.live {
+            // Walk on, with a little pause now and then to look around.
+            return if previous == Anim::Trek {
+                Mode::Grounded { anim: Anim::LookAround, until: Instant::now() + Duration::from_millis(3000) }
+            } else {
+                self.trek()
+            };
+        }
         if self.exploring {
             return Mode::Grounded { anim: Anim::Away, until: Instant::now() + Duration::from_secs(3600) };
         }
@@ -1666,7 +1722,7 @@ impl Pet {
         let anim = match &self.mode {
             // While away, whatever happens to the signpost, it's still a signpost.
             Mode::Grounded { anim: Anim::Depart, .. } => Anim::Depart,
-            _ if self.exploring => Anim::Away,
+            _ if self.exploring && !self.live => Anim::Away,
             Mode::Grounded { anim, .. } => *anim,
             Mode::Airborne if self.jumping => Anim::Jump,
             Mode::Airborne => Anim::Fall,
@@ -1694,6 +1750,42 @@ impl Pet {
         }
         if self.last_sent != Some(state) && self.app.emit("pet-state", state).is_ok() {
             self.last_sent = Some(state);
+        }
+        self.place_trail(anim);
+    }
+
+    /// The place's scenery around Mochi while it walks a trip on the
+    /// taskbar: a click-through strip behind it, along the bottom.
+    fn place_trail(&mut self, anim: Anim) {
+        let Some(win) = &self.trail_win else { return };
+        let show = self.exploring
+            && self.live
+            && self.surface == Surface::Floor
+            && matches!(self.mode, Mode::Grounded { .. })
+            && matches!(anim, Anim::Trek | Anim::LookAround | Anim::Happy);
+        if show {
+            let (w, h) = ((TRAIL_SIZE.0 * self.scale).round(), (TRAIL_SIZE.1 * self.scale).round());
+            let max_left = (self.area.right - w).max(self.area.left);
+            let left = (self.feet_x() - w / 2.0).clamp(self.area.left, max_left);
+            let geo = (left as i32, (self.area.bottom - h) as i32, w as u32, h as u32);
+            if self.trail_geometry != Some(geo) {
+                let _ = win.set_size(PhysicalSize::new(geo.2, geo.3));
+                let _ = win.set_position(PhysicalPosition::new(geo.0, geo.1));
+                let _ = win.set_ignore_cursor_events(true);
+                self.trail_geometry = Some(geo);
+            }
+            let state = TrailState { walking: anim == Anim::Trek, mochi_x: ((self.feet_x() - left) / self.scale).round() };
+            if self.trail_sent != Some(state) && self.app.emit_to("trail", "trail", state).is_ok() {
+                self.trail_sent = Some(state);
+            }
+        }
+        if self.trail_shown != Some(show) {
+            let _ = if show { win.show() } else { win.hide() };
+            self.trail_shown = Some(show);
+            if show {
+                // Mochi walks in front of the scenery.
+                let _ = self.win.set_always_on_top(true);
+            }
         }
     }
 }

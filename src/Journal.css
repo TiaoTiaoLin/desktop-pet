@@ -266,3 +266,46 @@
 .journal .tabs button {
   padding: 6px 8px;
 }
+
+/* Deleting a story, and taking it back. */
+.journal .story-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.journal .story-head .delete-story {
+  margin-left: auto;
+  padding: 0 6px;
+  border: none;
+  background: none;
+  color: #b3a8c2;
+  font-size: 16px;
+  line-height: 1;
+  opacity: 0;
+}
+.journal .stories li:hover .delete-story,
+.journal .delete-story:focus-visible {
+  opacity: 1;
+}
+.journal .story-head .delete-story:hover {
+  color: #a0465c;
+}
+.journal .undo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #2d2438;
+  color: #fff;
+  font-size: 13px;
+}
+.journal .undo button {
+  border: none;
+  background: none;
+  color: #f2c4ff;
+  font-weight: 600;
+  padding: 0 4px;
+}

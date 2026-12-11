@@ -15,6 +15,7 @@ export type Settings = {
   speed: number;
   weather: boolean;
   place: Place | null;
+  adventure_mode: boolean;
 };
 type Place = { name: string; lat: number; lon: number };
 type WeatherStatus = { outfit: Outfit | null; summary: string | null; fetched_at: number | null; error: string | null };
@@ -189,6 +190,17 @@ export default function SettingsView() {
       )}
 
       <WeatherSection settings={settings} save={save} />
+
+      <h2>Adventures</h2>
+      <label className={settings.adventure_mode ? "choice wide on" : "choice wide"}>
+        <input type="checkbox" checked={settings.adventure_mode} onChange={(e) => save({ adventure_mode: e.target.checked })} />
+        <span className="choice-label">Adventure mode</span>
+        <span className="meta">uses more CPU</span>
+      </label>
+      <p className="hint">
+        Richer adventures: instead of leaving a signpost, Mochi walks its trips right on your taskbar while the place
+        goes by around it, with more to come. Off, Mochi still explores and finds just as much, out of sight.
+      </p>
 
       <StartupSection />
     </main>

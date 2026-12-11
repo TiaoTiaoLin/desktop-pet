@@ -2,11 +2,12 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { WeaponIcon } from "./Weapon";
+import { HatIcon } from "./Hat";
 import type { Kind } from "./HeldItem";
 import "./Memories.css";
 import "./Journal.css";
 
-type Slot = "weapon" | "charm";
+type Slot = "weapon" | "charm" | "hat";
 type Perk = "none" | "extra_find" | "more_berries" | "rarer";
 type Item = { id: string; slot: Slot; name: string; icon: string; power: number; perk: Perk; note: string; level: number };
 type Find = { id: string; name: string; icon: string; rare: boolean; count: number };
@@ -39,6 +40,7 @@ type View = {
   mood_power: number;
   weapon: string | null;
   charm: string | null;
+  hat: string | null;
   owned: Item[];
   items_total: number;
   finds: Find[];
@@ -173,7 +175,7 @@ export default function JournalView() {
         ))}
       </nav>
 
-      {tab === "stories" && <Stories view={view} />}
+      {tab === "stories" && <Stories view={view} run={run} />}
       {tab === "finds" && <Finds view={view} />}
       {tab === "gear" && (
         <Gear view={view} onEquip={(slot, id) => run("adventure_equip", { slot, id })} onPolish={(id) => run("adventure_polish", { id })} />
@@ -274,11 +276,34 @@ function WishingWell({ view, onWish }: { view: View; onWish: (wish: Wish | null)
   );
 }
 
-function Stories({ view }: { view: View }) {
+function Stories({ view, run }: { view: View; run: (cmd: string, args?: Record<string, unknown>) => Promise<void> }) {
+  // The story just deleted can be brought back for a few seconds.
+  const [undo, setUndo] = useState<number | null>(null);
+  useEffect(() => {
+    if (undo === null) return;
+    const id = setTimeout(() => setUndo(null), 6000);
+    return () => clearTimeout(id);
+  }, [undo]);
+
+  const undoBar = undo !== null && (
+    <p className="undo">
+      Story deleted. What Mochi found is kept.{" "}
+      <button
+        onClick={() => {
+          setUndo(null);
+          run("adventure_undo_delete");
+        }}
+      >
+        Undo
+      </button>
+    </p>
+  );
   if (view.journal.length === 0) {
-    return <p className="empty">No adventures yet. Send Mochi exploring, or start a focus session.</p>;
+    return undoBar || <p className="empty">No adventures yet. Send Mochi exploring, or start a focus session.</p>;
   }
   return (
+    <>
+    {undoBar}
     <ul className="stories">
       {view.journal.map((e) => (
         <li key={e.at}>
@@ -286,6 +311,17 @@ function Stories({ view }: { view: View }) {
             <span className="meta">
               {formatWhen(e.at)} · {e.minutes} min · power {e.power}
             </span>
+            <button
+              className="delete-story"
+              title="Delete this story (what Mochi found is kept)"
+              aria-label="Delete this story"
+              onClick={() => {
+                setUndo(e.at);
+                run("adventure_delete_story", { at: e.at });
+              }}
+            >
+              ×
+            </button>
             {(e.rare ?? 0) > 0 && <span className="chip rare">✨ {e.rare === 1 ? "A rare find" : `${e.rare} rare finds`}</span>}
           </div>
           <p className="story">{e.story}</p>
@@ -325,6 +361,7 @@ function Stories({ view }: { view: View }) {
         </li>
       ))}
     </ul>
+    </>
   );
 }
 
@@ -446,6 +483,12 @@ function Gear({
   const slots: { slot: Slot; title: string; equipped: string | null; hint: string }[] = [
     { slot: "weapon", title: "Weapon", equipped: view.weapon, hint: "Mochi shows it off when it sets out and comes home." },
     { slot: "charm", title: "Charm", equipped: view.charm, hint: "Tucked away for luck." },
+    {
+      slot: "hat",
+      title: "Hat",
+      equipped: view.hat,
+      hint: "Lighter than other gear (power 1 to 3). Mochi wears it setting out, coming home, and on the trail in adventure mode.",
+    },
   ];
   return (
     <>
@@ -654,6 +697,7 @@ function seedIcon(view: View, kind: Kind) {
 
 function ItemIcon({ item, size }: { item: Item; size: number }) {
   if (item.slot === "weapon") return <WeaponIcon id={item.id} size={size} />;
+  if (item.slot === "hat") return <HatIcon id={item.id} size={size * 0.75} />;
   return (
     <span className="emoji-icon" style={{ fontSize: size * 0.8 }}>
       {item.icon}

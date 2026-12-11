@@ -140,13 +140,16 @@ body,
 .anim-idle .body-group {
   animation: breathe 3s ease-in-out infinite;
 }
-.anim-walk .body-group {
+.anim-walk .body-group,
+.anim-trek .body-group {
   animation: waddle 0.9s ease-in-out infinite;
 }
-.anim-walk .arm-l {
+.anim-walk .arm-l,
+.anim-trek .arm-l {
   animation: arm-swing 0.9s ease-in-out infinite;
 }
-.anim-walk .arm-r {
+.anim-walk .arm-r,
+.anim-trek .arm-r {
   animation: arm-swing 0.9s ease-in-out infinite reverse;
 }
 .anim-sit .body-group {

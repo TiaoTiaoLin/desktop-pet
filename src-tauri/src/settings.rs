@@ -34,6 +34,8 @@ pub struct Settings {
     pub weather: bool,
     /// Where you are, for the forecast: a city you typed, never looked up from your network.
     pub place: Option<Place>,
+    /// Richer adventures that may use more CPU, like the live trip window. Off by default.
+    pub adventure_mode: bool,
 }
 
 /// A city, as found by the weather service's place search.
@@ -47,7 +49,7 @@ pub struct Place {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { language: Language::Auto, voice_zh: 3, voice_en: 0, pitch: 1.3, speed: 1.0, weather: false, place: None }
+        Self { language: Language::Auto, voice_zh: 3, voice_en: 0, pitch: 1.3, speed: 1.0, weather: false, place: None, adventure_mode: false }
     }
 }
 

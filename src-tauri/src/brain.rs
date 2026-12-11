@@ -309,8 +309,8 @@ impl Brain {
         let weapon = weapon.map_or_else(|| "nothing in particular".to_string(), |w| format!("your {w}"));
         // Stronger Mochi tells braver stories, still cozy and never dangerous.
         let mood = match power {
-            0..5 => "You're still a small, careful explorer: you tiptoed, peeked around corners and felt proud of every little step.",
-            5..12 => "You're a steady explorer by now: you knew the trails, went a bit farther and felt confident.",
+            0..6 => "You're still a small, careful explorer: you tiptoed, peeked around corners and felt proud of every little step.",
+            6..15 => "You're a steady explorer by now: you knew the trails, went a bit farther and felt confident.",
             _ => "You're a brave, seasoned explorer: you climbed higher and went farther than ever, with a small daring moment, but everything stayed cozy and safe.",
         };
         let messages = vec![
