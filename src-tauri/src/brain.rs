@@ -301,6 +301,7 @@ impl Brain {
         weapon: Option<&str>,
         found: &[String],
         keepsake: Option<&str>,
+        meeting: Option<&str>,
     ) -> Option<String> {
         let settings = app.state::<SettingsStore>().get();
         let rules: Vec<&str> = settings.reply_rule().into_iter().chain([STORY_RULES]).collect();
@@ -318,7 +319,8 @@ impl Brain {
             Message::new(
                 "user",
                 format!(
-                    "[You spent {minutes} minutes exploring {place}, carrying {weapon}. {mood} You found: {found}.{}]",
+                    "[You spent {minutes} minutes exploring {place}, carrying {weapon}. {mood} You found: {found}.{}{}]",
+                    meeting.map_or_else(String::new, |m| format!(" {m}")),
                     keepsake.map_or_else(String::new, |k| format!(
                         " At home you keep these treasures from earlier trips: {k}. You may bring one of them into the story in a small, playful way."
                     ))

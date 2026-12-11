@@ -50,23 +50,54 @@
 }
 
 .journal .tabs {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 4px;
   margin: 18px 0 12px;
-  border-bottom: 1px solid #e4dcef;
 }
 .journal .tabs button {
-  border: none;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+  padding: 6px 2px 5px;
+  border: 1px solid transparent;
+  border-radius: 10px;
   background: none;
-  padding: 6px 10px;
   color: #8a7f99;
+  line-height: 1.2;
+}
+.journal .tabs button:hover {
+  background: #f3eefa;
 }
 .journal .tabs button.on {
-  border-bottom-color: #6b5a86;
+  background: #fff;
+  border-color: #e4dcef;
+  box-shadow: 0 1px 3px rgba(107, 90, 134, 0.15);
   color: #2d2438;
   font-weight: 600;
+}
+.journal .tab-icon {
+  font: 18px "Segoe UI Emoji", system-ui, sans-serif;
+}
+.journal .tab-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.journal .tab-count {
+  font-size: 11px;
+  font-weight: 400;
+  color: #a89fb5;
+}
+/* A narrow window: two rows of three. */
+@media (max-width: 460px) {
+  .journal .tabs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 .journal .stories li {
@@ -263,10 +294,6 @@
   color: #b5abc4;
   border-style: dashed;
 }
-.journal .tabs button {
-  padding: 6px 8px;
-}
-
 /* Deleting a story, and taking it back. */
 .journal .story-head {
   display: flex;
@@ -308,4 +335,19 @@
   color: #f2c4ff;
   font-weight: 600;
   padding: 0 4px;
+}
+
+.journal .goals li.seen {
+  background: #fbf8ff;
+  border-style: dashed;
+}
+.journal .find-icon.shy {
+  opacity: 0.55;
+}
+.journal .meeting {
+  margin: 4px 0 0;
+  color: #7a6f8c;
+}
+.journal .critter-icon {
+  font-family: "Segoe UI Emoji", system-ui, sans-serif;
 }

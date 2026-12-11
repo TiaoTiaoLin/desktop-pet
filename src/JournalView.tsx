@@ -28,12 +28,26 @@ type Entry = {
   lucky: boolean;
   treats: Recipe[];
   rare?: number;
+  meeting?: Meeting | null;
 };
+type Meeting = { id: string; befriended: boolean; companion: boolean };
+type Critter = {
+  id: string;
+  name: string;
+  icon: string;
+  place: string;
+  hint: string;
+  bonus_text: string;
+  friend: boolean;
+  seen: boolean;
+  place_known: boolean;
+};
+type TripCritter = { id: string; name: string; icon: string; companion: boolean };
 type Place = { key: string; name: string; treasure: string | null; needs_power: number | null; unlocked: boolean; good_for: string };
 type Odds = { rare: number; gear: number; gear_cap: number; next_gear: [number, number] | null };
 type SeedInfo = { kind: Kind; name: string; icon: string; found: boolean; rare: boolean; benefit: string };
 type GrowingPlant = { id: number; kind: Kind; stage: "seed" | "sprout" | "bush" | "flower" | "fruit"; fruits: number; open: boolean };
-type Trip = { kind: "focus" | "explore"; started_at: number; ends_at: number; place: string };
+type Trip = { kind: "focus" | "explore"; started_at: number; ends_at: number; place: string; critter: TripCritter | null };
 type View = {
   power: number;
   gear_power: number;
@@ -66,6 +80,7 @@ type View = {
   treat_limit: number;
   recipes: RecipeView[];
   odds: Odds;
+  critters: Critter[];
 };
 type Recipe = "acorn_cake" | "forest_soup" | "blueberry_pie" | "pumpkin_feast" | "cookies";
 type RecipeView = {
@@ -110,7 +125,7 @@ const PERKS: Record<Perk, string> = {
   rarer: "Rare finds more likely",
 };
 
-type Tab = "stories" | "finds" | "gear" | "garden" | "kitchen";
+type Tab = "stories" | "finds" | "friends" | "gear" | "garden" | "kitchen";
 
 /** Mochi's adventures: where it went, what it found, and what it carries. */
 export default function JournalView() {
@@ -138,6 +153,7 @@ export default function JournalView() {
   }
 
   const found = view.finds.filter((f) => f.count > 0).length;
+  const friends = view.critters.filter((c) => c.friend).length;
 
   return (
     <main className="mem journal">
@@ -162,21 +178,25 @@ export default function JournalView() {
       <nav className="tabs" role="tablist">
         {(
           [
-            ["stories", "Stories"],
-            ["finds", `Finds ${found}/${view.finds.length}`],
-            ["gear", `Gear ${view.owned.length}/${view.items_total}`],
-            ["garden", "Garden"],
-            ["kitchen", "Kitchen"],
+            ["stories", "📖", "Stories", `${view.journal.length}`],
+            ["finds", "💎", "Finds", `${found}/${view.finds.length}`],
+            ["friends", "🐾", "Friends", `${friends}/${view.critters.length}`],
+            ["gear", "🗡️", "Gear", `${view.owned.length}/${view.items_total}`],
+            ["garden", "🌱", "Garden", `${view.garden.length}`],
+            ["kitchen", "🍳", "Kitchen", `${view.recipes.filter((r) => r.known).length}/${view.recipes.length}`],
           ] as const
-        ).map(([id, label]) => (
+        ).map(([id, icon, label, count]) => (
           <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}>
-            {label}
+            <span className="tab-icon">{icon}</span>
+            <span className="tab-label">{label}</span>
+            <span className="tab-count">{count}</span>
           </button>
         ))}
       </nav>
 
       {tab === "stories" && <Stories view={view} run={run} />}
       {tab === "finds" && <Finds view={view} />}
+      {tab === "friends" && <Friends view={view} />}
       {tab === "gear" && (
         <Gear view={view} onEquip={(slot, id) => run("adventure_equip", { slot, id })} onPolish={(id) => run("adventure_polish", { id })} />
       )}
@@ -230,6 +250,7 @@ function TripCard({ view, onExplore, onRecall }: { view: View; onExplore: () => 
         <strong>🥾 Exploring {trip.place}</strong>
         <span className="meta">
           {trip.kind === "focus" ? `Home when your focus session ends (${clock}).` : `Back in ${clock}.`}
+          {trip.critter?.companion && ` ${trip.critter.icon} The ${trip.critter.name.toLowerCase()} came along.`}
         </span>
         {packed}
       </div>
@@ -325,6 +346,7 @@ function Stories({ view, run }: { view: View; run: (cmd: string, args?: Record<s
             {(e.rare ?? 0) > 0 && <span className="chip rare">✨ {e.rare === 1 ? "A rare find" : `${e.rare} rare finds`}</span>}
           </div>
           <p className="story">{e.story}</p>
+          {e.meeting && <MeetingLine view={view} meeting={e.meeting} />}
           {e.lucky && <p className="unlock">🌠 A lucky wish came along.</p>}
           {e.treats?.length > 0 && (
             <div className="loot">
@@ -455,6 +477,68 @@ function Finds({ view }: { view: View }) {
           </li>
         ),
       )}
+      </ul>
+    </>
+  );
+}
+
+/** What happened with a critter on a trip. */
+function MeetingLine({ view, meeting }: { view: View; meeting: Meeting }) {
+  const c = view.critters.find((c) => c.id === meeting.id);
+  if (!c) return null;
+  const name = c.name.toLowerCase();
+  const text = meeting.companion
+    ? `Mochi's friend the ${name} came along for the walk.`
+    : meeting.befriended
+      ? `A new friend: the ${name}!`
+      : `A ${name} peeked out, but stayed shy.`;
+  return (
+    <p className={meeting.befriended ? "unlock" : "meeting"}>
+      <span className="critter-icon">{c.icon}</span> {text}
+    </p>
+  );
+}
+
+/** The friends album: who Mochi has met, and clues for the rest. */
+function Friends({ view }: { view: View }) {
+  return (
+    <>
+      <p className="hint">
+        A critter lives in each place. Bring along what it likes (gear, a snack, a garden helper) and it becomes a friend for
+        good, helping a little on every trip after. A shy one leaves a hint.
+      </p>
+      <ul className="goals friends">
+        {view.critters.map((c) =>
+          c.friend ? (
+            <li key={c.id} className="done">
+              <span className="find-icon">{c.icon}</span>
+              <div className="gear-text">
+                <span className="gear-name">{c.name}</span>
+                <span className="meta">
+                  Lives in {c.place}. {c.bonus_text}
+                </span>
+              </div>
+            </li>
+          ) : c.seen ? (
+            <li key={c.id} className="seen">
+              <span className="find-icon shy">{c.icon}</span>
+              <div className="gear-text">
+                <span className="gear-name">{c.name} (shy)</span>
+                <span className="meta">
+                  In {c.place}. {c.hint}
+                </span>
+              </div>
+            </li>
+          ) : (
+            <li key={c.id} className="unfound">
+              <span className="find-icon">?</span>
+              <div className="gear-text">
+                <span className="gear-name">Not met yet</span>
+                <span className="meta">{c.place_known ? `Someone lives in ${c.place}.` : "Someone lives in a hidden place."}</span>
+              </div>
+            </li>
+          ),
+        )}
       </ul>
     </>
   );

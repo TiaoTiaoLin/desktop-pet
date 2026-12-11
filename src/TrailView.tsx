@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { SpriteArt, hillPath, hillY, peaksPath, snowCaps, type Sprite } from "./Scenery";
 import "./Trail.css";
 
-type Trip = { kind: "focus" | "explore"; started_at: number; ends_at: number; place: string };
+type TripCritter = { id: string; name: string; icon: string; companion: boolean };
+type Trip = { kind: "focus" | "explore"; started_at: number; ends_at: number; place: string; critter: TripCritter | null };
 type View = { trip: Trip | null; minutes_per_find: number; max_finds: number };
 /** From the pet loop: whether Mochi is walking, and where its feet are in this strip. */
 type TrailState = { walking: boolean; mochi_x: number };
@@ -273,7 +274,15 @@ function Scene({ view, trip, state, now }: { view: View; trip: Trip; state: Trai
   const away = Math.max(0, Math.min(now, trip.ends_at) - trip.started_at);
   // One find every few minutes; what it is stays a surprise until Mochi is home.
   const finds = Math.min(view.max_finds, Math.floor(away / 60 / view.minutes_per_find));
-  const { line, gift } = useChatter(theme, finds);
+  const { line, gift, say } = useChatter(theme, finds);
+  // A critter Mochi hasn't befriended turns up a while into the trip; a
+  // friend along for the walk is there from the start.
+  const critter = trip.critter;
+  const met = !!critter && (critter.companion || away >= (trip.ends_at - trip.started_at) * 0.35);
+  const greeting = met && critter && !critter.companion ? `Oh! A ${critter.name.toLowerCase()}! Hello there~` : null;
+  useEffect(() => {
+    if (greeting) say(greeting);
+  }, [greeting, say]);
   const [sign, setSign] = useState(true);
   useEffect(() => {
     setSign(true);
@@ -306,6 +315,16 @@ function Scene({ view, trip, state, now }: { view: View; trip: Trip; state: Trai
           style={sayLeft ? { right: TRAIL_W - state.mochi_x + 34 } : { left: state.mochi_x + 34 }}
         >
           {line}
+        </div>
+      )}
+      {met && critter && (
+        <div
+          className={critter.companion ? "critter along" : "critter"}
+          key={critter.id}
+          style={{ left: state.mochi_x + (critter.companion ? -78 : 40) }}
+          title={critter.name}
+        >
+          {critter.icon}
         </div>
       )}
       {gift > 0 && (
@@ -509,5 +528,6 @@ function useChatter(theme: Theme, finds: number) {
     return () => clearTimeout(id);
   }, [gift]);
 
-  return { line, gift };
+  const say = useCallback((text: string) => setLine(text), []);
+  return { line, gift, say };
 }
