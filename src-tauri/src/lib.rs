@@ -16,6 +16,7 @@ mod platforms;
 mod screen;
 mod settings;
 mod setup;
+mod storage;
 mod toy;
 mod voice;
 mod weather;
@@ -505,6 +506,36 @@ fn autostart_get(app: AppHandle) -> Option<bool> {
     app.autolaunch().is_enabled().ok()
 }
 
+// ---- storage: AI file sizes, removing a part, backup and restore ----
+
+#[tauri::command]
+fn storage_status(app: AppHandle) -> storage::StorageStatus {
+    storage::status(&app)
+}
+
+#[tauri::command]
+fn storage_remove(app: AppHandle, part: setup::Part) -> Result<storage::StorageStatus, String> {
+    storage::remove(&app, part)?;
+    Ok(storage::status(&app))
+}
+
+#[tauri::command]
+fn storage_open_folder(app: AppHandle) -> Result<(), String> {
+    storage::open_folder(&app)
+}
+
+/// The backup's path, or None if you cancelled.
+#[tauri::command]
+async fn storage_backup(app: AppHandle) -> Result<Option<String>, String> {
+    storage::backup(&app).await
+}
+
+/// Restarts into the chosen backup; false if you cancelled.
+#[tauri::command]
+async fn storage_restore(app: AppHandle) -> Result<bool, String> {
+    storage::restore(&app).await
+}
+
 #[tauri::command]
 fn autostart_set(app: AppHandle, on: bool) -> Result<bool, String> {
     use tauri_plugin_autostart::ManagerExt;
@@ -591,9 +622,12 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
-            let db = Arc::new(Db::open(&data_dir.join("mochi.db")).map_err(|e| e.to_string())?);
+            // A backup you chose to restore takes its place before anything reads it.
+            storage::apply_pending_restore(&data_dir);
+            let db = Arc::new(Db::open(&data_dir.join(storage::DB_FILE)).map_err(|e| e.to_string())?);
             // Plain state first: the windows' pages may ask for it as soon as they load.
             app.manage(db.clone());
             app.manage(SettingsStore::load(&db));
@@ -738,6 +772,11 @@ pub fn run() {
             open_setup,
             autostart_get,
             autostart_set,
+            storage_status,
+            storage_remove,
+            storage_open_folder,
+            storage_backup,
+            storage_restore,
             weather_find_place
         ])
         .build(tauri::generate_context!())

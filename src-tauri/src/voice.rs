@@ -88,6 +88,16 @@ pub struct Voice {
 }
 
 impl Voice {
+    /// Lets go of the loaded models, so their files can be removed.
+    pub fn unload(&self) {
+        if let Ok(mut stt) = self.stt.lock() {
+            *stt = None;
+        }
+        if let Ok(mut tts) = self.tts.lock() {
+            *tts = None;
+        }
+    }
+
     pub fn status(&self, app: &AppHandle) -> VoiceStatus {
         let files = find_files(app);
         VoiceStatus {
@@ -346,6 +356,11 @@ impl Voice {
         *slot = Some(tts.clone());
         Ok(tts)
     }
+}
+
+/// The folder the voice models are in, as Mochi finds it.
+pub fn voice_dir(app: &AppHandle) -> Option<std::path::PathBuf> {
+    find_files(app).and_then(|f| f.vad.parent().map(Path::to_path_buf))
 }
 
 /// Both listening and speaking models are installed.

@@ -102,8 +102,13 @@ const DOWNLOADS: &[Download] = &[
 ];
 
 /// Download size of a part, in bytes.
-fn part_size(part: Part) -> u64 {
+pub fn part_size(part: Part) -> u64 {
     DOWNLOADS.iter().filter(|d| d.part == part).map(|d| d.size).sum()
+}
+
+/// The files a part downloads, by name.
+pub fn download_names(part: Part) -> Vec<&'static str> {
+    DOWNLOADS.iter().filter(|d| d.part == part).map(|d| d.name).collect()
 }
 
 #[derive(Clone, Serialize)]

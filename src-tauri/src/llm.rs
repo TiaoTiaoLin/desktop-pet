@@ -333,6 +333,19 @@ fn gguf_files(dir: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
     })
 }
 
+/// The folder llama-server runs from, as Mochi finds it.
+pub(crate) fn server_dir(app: &AppHandle) -> Option<PathBuf> {
+    find_server(app)?.parent().map(Path::to_path_buf)
+}
+
+/// The chat model and its image encoder, as Mochi finds them.
+pub(crate) fn model_files(app: &AppHandle) -> Vec<PathBuf> {
+    models_dir(app).map(|d| {
+        let (models, encoders) = gguf_files(&d);
+        models.into_iter().chain(encoders).collect()
+    }).unwrap_or_default()
+}
+
 /// The first models folder that has a model in it.
 fn models_dir(app: &AppHandle) -> Option<PathBuf> {
     search_dirs(app, "models", "models").into_iter().find(|d| !gguf_files(d).0.is_empty())

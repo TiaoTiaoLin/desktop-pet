@@ -67,7 +67,7 @@ You need Windows 10 or 11 (64-bit), an NVIDIA GPU (tested on an RTX 5070 Laptop 
 
 - **Hover** over Mochi for its menu bar (right-click pins it open): 💬 chat · 🎤 talk · 👁 screen · 🍅 focus · 🧠 memories · 🗺 journal · ⋯ more.
 - **The journal** 🗺 holds your stories, finds, gear, garden and kitchen. Hover a story and press × to delete it.
-- **Settings** ⚙: language, voice, weather, adventure mode and start with Windows.
+- **Settings** ⚙: language, voice, weather, adventure mode, start with Windows, and storage: see what Mochi takes up, remove an AI part, or back Mochi up to a file.
 - **Keys in the chat:** Enter sends. Esc stops listening, then speaking, then closes the chat.
 
 ## Build from source

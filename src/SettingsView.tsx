@@ -203,6 +203,8 @@ export default function SettingsView() {
       </p>
 
       <StartupSection />
+
+      <StorageSection />
     </main>
   );
 }
@@ -230,11 +232,136 @@ function StartupSection() {
         <span className="choice-label">Start Mochi when Windows starts</span>
         {autostart === null && <span className="meta">only in the installed app</span>}
       </label>
+    </>
+  );
+}
+
+type Part = "chat" | "voice";
+type PartInfo = { part: Part; installed: boolean; bytes: number; download_bytes: number; keep_reason: string | null };
+type StorageStatus = { parts: PartInfo[]; data_bytes: number; folder: string };
+
+const PARTS: Record<Part, { name: string; what: string }> = {
+  chat: { name: "💬 Chat", what: "chatting and 👁 looking at the screen" },
+  voice: { name: "🎤 Voice", what: "talking out loud and Mochi's voice" },
+};
+
+function formatBytes(n: number) {
+  if (n >= 1e9) return `${(n / 1e9).toFixed(1)} GB`;
+  if (n >= 1e6) return `${Math.round(n / 1e6)} MB`;
+  return `${Math.max(1, Math.round(n / 1e3))} KB`;
+}
+
+/** How much room Mochi takes, removing an AI part, and backing Mochi up. */
+function StorageSection() {
+  const [status, setStatus] = useState<StorageStatus | null>(null);
+  const [confirm, setConfirm] = useState<Part | "restore" | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    invoke<StorageStatus>("storage_status").then(setStatus);
+    // After a download finishes in the setup window.
+    const off = listen<{ kind: string }>("setup-progress", (e) => {
+      if (e.payload.kind === "finished") invoke<StorageStatus>("storage_status").then(setStatus);
+    });
+    return () => {
+      off.then((f) => f());
+    };
+  }, []);
+
+  async function act<T>(cmd: string, args?: Record<string, unknown>): Promise<T | undefined> {
+    setError(null);
+    setNote(null);
+    setBusy(true);
+    try {
+      return await invoke<T>(cmd, args);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+      setConfirm(null);
+    }
+  }
+
+  async function remove(part: Part) {
+    const next = await act<StorageStatus>("storage_remove", { part });
+    if (next) {
+      setStatus(next);
+      setNote(`${PARTS[part].name.slice(3)} removed. You can download it again anytime.`);
+    }
+  }
+
+  async function backup() {
+    const path = await act<string | null>("storage_backup");
+    if (path) setNote(`Backed up to ${path}`);
+  }
+
+  if (!status) return null;
+  return (
+    <>
+      <h2>Storage</h2>
+      <ul className="storage">
+        {status.parts.map((p) => (
+          <li key={p.part}>
+            <div className="storage-text">
+              <span className="choice-label">{PARTS[p.part].name}</span>
+              <span className="meta">
+                {p.installed ? `${formatBytes(p.bytes)} · for ${PARTS[p.part].what}` : `Not downloaded (${formatBytes(p.download_bytes)})`}
+              </span>
+              {p.installed && p.keep_reason && <span className="meta">{p.keep_reason}</span>}
+            </div>
+            {confirm === p.part ? (
+              <span className="storage-confirm">
+                Remove {formatBytes(p.bytes)}?{" "}
+                <button className="danger" disabled={busy} onClick={() => remove(p.part)}>
+                  Remove
+                </button>
+                <button onClick={() => setConfirm(null)}>Cancel</button>
+              </span>
+            ) : p.installed ? (
+              !p.keep_reason && (
+                <button disabled={busy} onClick={() => setConfirm(p.part)}>
+                  Remove
+                </button>
+              )
+            ) : (
+              <button onClick={() => invoke("open_setup")}>Download…</button>
+            )}
+          </li>
+        ))}
+        <li>
+          <div className="storage-text">
+            <span className="choice-label">🌱 Mochi</span>
+            <span className="meta">{formatBytes(status.data_bytes)} · chats, memories, reminders, journal, gear and garden</span>
+          </div>
+        </li>
+      </ul>
+
+      <div className="storage-actions">
+        <button onClick={() => act("storage_open_folder")}>📂 Open folder</button>
+        <button disabled={busy} onClick={backup}>
+          💾 Back up…
+        </button>
+        <button disabled={busy} onClick={() => setConfirm("restore")}>
+          ↩ Restore…
+        </button>
+      </div>
+      {confirm === "restore" && (
+        <p className="storage-confirm wide">
+          Restoring replaces Mochi's memories, journal, gear and garden with the backup, then restarts Mochi. (The current
+          data is kept beside it as mochi.db.before-restore.){" "}
+          <button className="danger" disabled={busy} onClick={() => act("storage_restore")}>
+            Choose a backup…
+          </button>
+          <button onClick={() => setConfirm(null)}>Cancel</button>
+        </p>
+      )}
+      {note && <p className="hint">{note}</p>}
+      {error && <p className="error">{error}</p>}
       <p className="hint">
-        <button className="link-btn" onClick={() => invoke("open_setup")}>
-          AI files…
-        </button>{" "}
-        Download or check the chat and voice files.
+        A backup is one file with everything Mochi knows and has, for a new PC or a fresh install. The AI files aren't in
+        it: those download again.
       </p>
     </>
   );

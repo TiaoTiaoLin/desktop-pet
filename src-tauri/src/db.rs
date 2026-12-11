@@ -46,6 +46,25 @@ fn err(e: rusqlite::Error) -> String {
     format!("database error: {e}")
 }
 
+/// Checks that a file is a sound Mochi backup before it replaces anything.
+pub fn check_backup(path: &Path) -> Res<()> {
+    let bad = || "That file isn't a Mochi backup, or it's damaged.".to_string();
+    let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|_| bad())?;
+    let ok: String = conn.query_row("PRAGMA quick_check", [], |r| r.get(0)).map_err(|_| bad())?;
+    if ok != "ok" {
+        return Err(bad());
+    }
+    for table in ["messages", "facts", "reminders", "state"] {
+        let found: i64 = conn
+            .query_row("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?1", params![table], |r| r.get(0))
+            .map_err(|_| bad())?;
+        if found == 0 {
+            return Err(bad());
+        }
+    }
+    Ok(())
+}
+
 impl Db {
     pub fn open(path: &Path) -> Res<Db> {
         if let Some(dir) = path.parent() {
@@ -88,6 +107,16 @@ impl Db {
         )
         .map_err(err)?;
         Ok(Db(Mutex::new(conn)))
+    }
+
+    /// Writes a complete, consistent copy of the database to `path`.
+    pub fn backup_to(&self, path: &Path) -> Res<()> {
+        if path.exists() {
+            std::fs::remove_file(path).map_err(|e| format!("Couldn't replace {}: {e}", path.display()))?;
+        }
+        let target = path.to_str().ok_or("That folder's name can't be used")?;
+        self.conn().execute("VACUUM INTO ?1", params![target]).map_err(err)?;
+        Ok(())
     }
 
     fn conn(&self) -> std::sync::MutexGuard<'_, Connection> {
