@@ -25,12 +25,14 @@ mod critters;
 mod loot;
 mod save;
 mod shop;
+mod visits;
 
 pub use catalog::*;
 pub use critters::*;
 use loot::*;
 pub use save::*;
 pub use shop::*;
+pub use visits::*;
 
 const STATE_KEY: &str = "adventure";
 /// One find per this many minutes away.
@@ -91,6 +93,8 @@ pub struct CritterView {
     seen: bool,
     /// Mochi has been to its place (special places stay hidden until open).
     place_known: bool,
+    /// Visiting the garden today.
+    visiting: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -328,6 +332,8 @@ impl Adventure {
                         Some(p) => s.unlocked.contains(&format!("place:{}", p.key)),
                         None => true,
                     },
+                    visiting: s.visit.day == crate::season::date(chrono::Local::now()).to_string()
+                        && s.visit.id.as_deref() == Some(critter.id),
                 })
                 .collect(),
             shop: {
@@ -376,6 +382,53 @@ impl Adventure {
             "🐌 Shelby the traveling snail is visiting the garden today! Want to see what it brought?"
         };
         notice::show(app, Notice::new("shelby", "🐌", text).button("journal:shop", "See wares").button("dismiss", "Later"));
+        self.changed(app);
+    }
+
+    /// The friend visiting the garden on this day, if any.
+    pub fn visitor(&self, date: chrono::NaiveDate) -> Option<&'static Critter> {
+        let mut s = self.lock();
+        let (critter, changed) = s.visitor(date, &mut rand::rng());
+        if changed {
+            self.store(&s);
+        }
+        critter
+    }
+
+    /// A friend is visiting: it gives its gift and Mochi tells you, once a visit.
+    pub fn friend_arrived(&self, app: &AppHandle) {
+        let today = crate::season::date(chrono::Local::now());
+        let (critter, gift, first) = {
+            let mut s = self.lock();
+            let (Some(critter), _) = s.visitor(today, &mut rand::rng()) else { return };
+            if s.visit.announced {
+                return;
+            }
+            s.visit.announced = true;
+            let gift = gift(critter, &mut rand::rng(), Some(crate::season::current(app)));
+            if let Loot::Treasure { id } = &gift {
+                *s.finds.entry(id.clone()).or_default() += 1;
+            }
+            let first = s.unlocked.insert("friend-visit".into());
+            self.store(&s);
+            (critter, gift, first)
+        };
+        let pet = app.state::<PetHandle>();
+        match &gift {
+            Loot::Seed { seed } => {
+                let _ = pet.tx.send(Cmd::Seeds(vec![*seed]));
+            }
+            Loot::Berries { count } => {
+                let _ = pet.tx.send(Cmd::Berries(*count));
+            }
+            _ => {}
+        }
+        let name = critter.name.to_lowercase();
+        let mut text = format!("{} My friend the {name} came to visit the garden! It brought us {}.", critter.icon, gift.words());
+        if first {
+            text.push_str(" Friends from our trips drop by now and then, and stay for the day.");
+        }
+        notice::show(app, Notice::new("friend-visit", critter.icon, text).button("journal:friends", "See friends").button("dismiss", "Hi!"));
         self.changed(app);
     }
 
@@ -824,6 +877,10 @@ impl Adventure {
         let mut parts = Vec::new();
         if let Some(last) = s.journal.last().filter(|e| now - e.at < 3 * 3600) {
             parts.push(format!("Your latest adventure, {} min ago: {}", (now - last.at) / 60, last.story));
+        }
+        let today = crate::season::date(chrono::Local::now()).to_string();
+        if let Some(c) = s.visit.id.as_deref().filter(|_| s.visit.day == today).and_then(critter_by_id) {
+            parts.push(format!("Your friend the {} is visiting your garden today.", c.name.to_lowercase()));
         }
         if let Some(collection) = s.collection() {
             parts.push(format!(

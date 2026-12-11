@@ -47,6 +47,8 @@ type Critter = {
   friend: boolean;
   seen: boolean;
   place_known: boolean;
+  /** Visiting the garden today. */
+  visiting: boolean;
 };
 type TripCritter = { id: string; name: string; icon: string; companion: boolean };
 type Place = { key: string; name: string; treasure: string | null; needs_power: number | null; unlocked: boolean; good_for: string };
@@ -671,7 +673,8 @@ function Friends({ view }: { view: View }) {
     <>
       <p className="hint">
         A critter lives in each place. Bring along what it likes (gear, a snack, a garden helper) and it becomes a friend for
-        good, helping a little on every trip after. A shy one leaves a hint.
+        good, helping a little on every trip after, and now and then it visits the garden with a little gift. A shy one leaves a
+        hint.
       </p>
       <ul className="goals friends">
         {view.critters.map((c) =>
@@ -679,7 +682,10 @@ function Friends({ view }: { view: View }) {
             <li key={c.id} className="done">
               <span className="find-icon">{c.icon}</span>
               <div className="gear-text">
-                <span className="gear-name">{c.name}</span>
+                <span className="gear-name">
+                  {c.name}
+                  {c.visiting && <span className="tag visiting">in the garden today</span>}
+                </span>
                 <span className="meta">
                   Lives in {c.place}. {c.bonus_text}
                 </span>

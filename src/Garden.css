@@ -386,3 +386,34 @@ body,
   filter: saturate(0.4);
   animation: none;
 }
+
+/* ---------- A friend visiting ---------- */
+.friend-icon {
+  font-size: 22px;
+  text-anchor: middle;
+}
+.friend-shadow {
+  fill: rgba(59, 47, 74, 0.18);
+}
+/* A little hop now and then, and a heart that floats up after it. */
+.friend-hop {
+  animation: friend-hop 5s ease-in-out infinite;
+}
+@keyframes friend-hop {
+  0%, 70%, 86%, 100% { transform: translateY(0); }
+  76% { transform: translateY(-7px); }
+  80% { transform: translateY(0); }
+  83% { transform: translateY(-3px); }
+}
+.friend-heart {
+  fill: #f28aa8;
+  stroke: #3b2f4a;
+  stroke-width: 0.8;
+  opacity: 0;
+  animation: friend-heart 5s ease-out infinite;
+}
+@keyframes friend-heart {
+  0%, 74% { opacity: 0; transform: translateY(4px); }
+  80% { opacity: 1; transform: translateY(0); }
+  96%, 100% { opacity: 0; transform: translateY(-8px); }
+}

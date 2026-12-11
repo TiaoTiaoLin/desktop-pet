@@ -36,7 +36,7 @@ Start a focus session and Mochi sets off exploring. It comes home with treasures
 
   ![Mochi in its five hats](docs/hats.png)
 - **Power** opens far-off places ⛰ ☁, finds rarer things ✨ and makes for braver stories.
-- **Make friends** 🐿️ 🦉 🦇: a critter lives in each place. Bring along what it likes (gear, a snack, a garden helper) and it joins your friends album and helps on every trip after.
+- **Make friends** 🐿️ 🦉 🦇: a critter lives in each place. Bring along what it likes (gear, a snack, a garden helper) and it joins your friends album and helps on every trip after. Now and then a friend visits the garden for the day, with a little gift that fits how it helps.
 - **Collect** every treasure for a satchel and a badge, make wishes at the wishing well 🌠, and cook treats for the road 🍳.
 - **Shelby the traveling snail** 🐌 visits the garden every few days. Trade your extra treasures for rare seeds, gear you can't find anywhere else, or a map to a hidden place.
 
@@ -110,7 +110,7 @@ Built with [Tauri 2](https://tauri.app/) (Rust) and React + TypeScript. Chat run
 | `src-tauri/src/platforms.rs` | Finding the window tops Mochi can stand on |
 | `src-tauri/src/focus.rs`, `greeting.rs`, `notice.rs` | Focus timer, break nudges, morning greeting and notices |
 | `src-tauri/src/weather.rs`, `media.rs`, `toy.rs` | Weather, music and toys |
-| `src-tauri/src/adventure/`, `garden.rs` | Adventures (trips, gear catalog, finds, critters, Shelby's shop, save), wishes and cooking; the garden |
+| `src-tauri/src/adventure/`, `garden.rs` | Adventures (trips, gear catalog, finds, critters and their visits, Shelby's shop, save), wishes and cooking; the garden |
 | `src-tauri/src/season.rs` | Seasons and holidays from the calendar |
 | `src-tauri/src/db.rs`, `settings.rs`, `mood.rs` | Storage, settings and mood |
 | `src-tauri/src/setup.rs` | The installed app's AI file downloader |

@@ -55,6 +55,7 @@ export default function GardenView() {
       ))}
       {season && <Falling season={season} xs={xs} />}
       {today?.snail && width > 0 && <Shelby x={shelbySpot(xs, width)} />}
+      {today?.visitor && width > 0 && <FriendVisit icon={today.visitor.icon} x={friendSpot(xs, width)} />}
     </svg>
   );
 }
@@ -183,6 +184,30 @@ function shelbySpot(xs: number[], width: number) {
     if (clear(x)) return x;
   }
   return width - 60;
+}
+
+/** Where a visiting friend sits: toward the left, between the plants. */
+function friendSpot(xs: number[], width: number) {
+  const clear = (x: number) => xs.every((p) => Math.abs(p - x) > 40);
+  for (let x = 70; x < width - 160; x += 10) {
+    if (clear(x)) return x;
+  }
+  return 40;
+}
+
+/** A critter friend visiting for the day: it hops about a little, happy to be here. */
+function FriendVisit({ icon, x }: { icon: string; x: number }) {
+  return (
+    <g transform={`translate(${x} 58)`} className="friend-visit">
+      <ellipse className="friend-shadow" cx="0" cy="0" rx="9" ry="2" />
+      <g className="friend-hop">
+        <text className="friend-icon" x="0" y="-2">
+          {icon}
+        </text>
+      </g>
+      <path className="friend-heart" d="M10 -26 C 8.5 -28.5, 5.5 -26, 10 -22.5 C 14.5 -26, 11.5 -28.5, 10 -26 Z" />
+    </g>
+  );
 }
 
 /** Shelby the traveling snail, visiting with its pack of wares. */

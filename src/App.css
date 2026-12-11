@@ -1115,6 +1115,9 @@ body,
   position: absolute;
   left: 50%;
   bottom: 92px;
+  /* Its full width: left: 50% would otherwise squeeze it to half the window,
+     and the bar would spill off to the right instead of staying centred. */
+  width: max-content;
   transform: translateX(-50%);
   padding: 4px 0 10px;
 }

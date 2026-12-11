@@ -131,6 +131,15 @@ pub struct Today {
     pub holiday: Option<Holiday>,
     /// Shelby the traveling snail is visiting the garden today.
     pub snail: bool,
+    /// A critter friend visiting the garden today.
+    pub visitor: Option<Visitor>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Visitor {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub icon: &'static str,
 }
 
 /// Today's date, where a day runs from 5 am (like the daily hello).
@@ -150,10 +159,12 @@ pub fn current(app: &AppHandle) -> Season {
 
 pub fn today(app: &AppHandle) -> Today {
     let date = date(Local::now());
+    let adventure = app.state::<crate::adventure::Adventure>();
     Today {
         season: Season::of(date, latitude(app)),
         holiday: Holiday::on(date),
-        snail: app.state::<crate::adventure::Adventure>().snail_here(date),
+        snail: adventure.snail_here(date),
+        visitor: adventure.visitor(date).map(|c| Visitor { id: c.id, name: c.name, icon: c.icon }),
     }
 }
 
@@ -181,9 +192,13 @@ pub fn spawn(app: AppHandle) {
             let now = today(&app);
             if last != Some(now) {
                 let _ = app.emit("season", now);
-                let _ = app.state::<crate::pet::PetHandle>().tx.send(crate::pet::Cmd::Visitor(now.snail));
+                let guest = now.snail || now.visitor.is_some();
+                let _ = app.state::<crate::pet::PetHandle>().tx.send(crate::pet::Cmd::Visitor(guest));
                 if now.snail {
                     app.state::<crate::adventure::Adventure>().snail_arrived(&app);
+                }
+                if now.visitor.is_some() {
+                    app.state::<crate::adventure::Adventure>().friend_arrived(&app);
                 }
                 last = Some(now);
             }

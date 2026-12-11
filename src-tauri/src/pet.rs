@@ -116,7 +116,7 @@ pub enum Cmd {
     Berries(u32),
     /// Seeds brought home from an adventure, for the garden.
     Seeds(Vec<Kind>),
-    /// Shelby the traveling snail is (or isn't) in the garden today.
+    /// Shelby or a critter friend is (or isn't) visiting the garden today.
     Visitor(bool),
     /// These plants (sunflowers that cheered on a trip) wither away.
     Wither(Vec<i64>),
@@ -505,6 +505,8 @@ pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::R
         set_owner(&pet.win, trail);
         set_owner(trail, garden);
     }
+    // The size Mochi expects, whatever the window was created at.
+    let _ = pet.win.set_size(LogicalSize::new(PET_SIZE.0, PET_SIZE.1));
     pet.refresh_metrics();
     pet.place_at_start();
     pet.apply_position();
