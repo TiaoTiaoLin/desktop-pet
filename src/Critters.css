@@ -1,0 +1,238 @@
+/* Critters, drawn like Mochi: chubby, soft colours, a thick plum outline. */
+.critter-art {
+  display: inline-block;
+  flex: none;
+  overflow: visible;
+  vertical-align: middle;
+}
+.critter-art path,
+.critter-art circle,
+.critter-art ellipse,
+.critter-art rect {
+  stroke: #3b2f4a;
+  stroke-width: 3;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.critter-art .c-line {
+  fill: none;
+}
+.critter-art .thin {
+  stroke-width: 2;
+}
+.critter-art .hair {
+  stroke-width: 1.4;
+  opacity: 0.7;
+}
+.critter-art .thick {
+  stroke-width: 5;
+}
+/* Covers the inner outlines where two shapes meet. */
+.critter-art .c-patch {
+  stroke: none;
+}
+.critter-art .c-nose { fill: #f29bb2; stroke: none; }
+.critter-art .c-nose.dark { fill: #3b2f4a; }
+.critter-art .c-lilac { fill: #b9a7d6; }
+.critter-art .c-eye {
+  fill: #3b2f4a;
+  stroke: none;
+}
+.critter-art .c-glint {
+  fill: #fff;
+  stroke: none;
+}
+.critter-art .c-cheek {
+  fill: #f6b3c6;
+  stroke: none;
+  opacity: 0.85;
+}
+.critter-art .c-white { fill: #fffdfb; stroke-width: 2.5; }
+.critter-art .c-cream { fill: #fbe9d2; stroke: none; }
+
+/* Beside text, in the journal's lines. */
+.critter-art.inline {
+  vertical-align: -5px;
+}
+/* Big stickers in the friends album; shy ones are still a bit faded. */
+.critter-art.album {
+  filter: drop-shadow(0 2px 0 #fff) drop-shadow(0 1px 1px rgba(59, 47, 74, 0.2));
+}
+.critter-art.album.shy {
+  opacity: 0.55;
+}
+/* Tiny in the garden: a slightly bolder outline keeps it as crisp as the plants. */
+.critter-art.in-garden path,
+.critter-art.in-garden circle,
+.critter-art.in-garden ellipse {
+  stroke-width: 4.5;
+}
+.critter-art.in-garden .thin {
+  stroke-width: 3;
+}
+.critter-art.in-garden .c-patch,
+.critter-art.in-garden .c-eye,
+.critter-art.in-garden .c-glint,
+.critter-art.in-garden .c-cheek {
+  stroke: none;
+}
+
+/* Squirrel */
+.critter-art .c-squirrel { fill: #e3a46e; }
+.critter-art .c-squirrel-dark { fill: #c98552; }
+.critter-art .c-squirrel-tail { fill: #d99460; }
+.critter-art .c-squirrel-tip { fill: #f3c99a; stroke: none; }
+.critter-art .c-acorn { fill: #d79a5a; stroke-width: 2; }
+.critter-art .c-acorn-cap { fill: #a46c3e; stroke-width: 2; }
+
+/* Owl */
+.critter-art .c-owl { fill: #c4a084; }
+.critter-art .c-owl-wing { fill: #a9805f; }
+.critter-art .c-owl-belly { fill: #f3e2cc; stroke: none; }
+.critter-art .c-owl-disc { fill: #f8ecdc; stroke-width: 2.5; }
+.critter-art .c-owl-foot { fill: #f2b34a; stroke-width: 2.5; }
+.critter-art .c-beak { fill: #f2b34a; stroke-width: 2.5; }
+
+/* Snail */
+.critter-art .c-snail { fill: #cfe5b8; }
+.critter-art .c-snail-shell { fill: #f6b7a6; }
+.critter-art .c-shell-shine { fill: none; stroke: #fff; stroke-width: 2.5; opacity: 0.8; }
+
+/* Frog */
+.critter-art .c-frog { fill: #9fd68f; }
+.critter-art .c-frog-dark { fill: #7fbf6f; }
+.critter-art .c-frog-belly { fill: #e6f4d4; stroke: none; }
+
+/* Caterpillar */
+.critter-art .c-cater { fill: #b6e07a; }
+.critter-art .c-cater-b { fill: #a3d56b; }
+.critter-art .c-cater-dot { fill: #f6b7c8; stroke-width: 2.5; }
+.critter-art .c-cater-spot { fill: #e6f4c8; stroke: none; }
+
+/* Butterfly */
+.critter-art .c-wing { fill: #f6c9a8; }
+.critter-art .c-wing-low { fill: #f6b7c8; }
+.critter-art .c-wing-dot { fill: #fffdfb; stroke: none; opacity: 0.85; }
+
+/* Bunny */
+.critter-art .c-bunny { fill: #f4ece6; }
+.critter-art .c-bunny-ear { fill: #f6c3d0; stroke: none; }
+
+/* Mouse */
+.critter-art .c-mouse { fill: #cfc8d6; }
+.critter-art .c-mouse-dark { fill: #b3abbd; }
+.critter-art .c-mouse-ear { fill: #f6c3d0; stroke: none; }
+.critter-art .c-mouse-belly { fill: #f1edf4; stroke: none; }
+
+/* Bee */
+.critter-art .c-bee { fill: #f8d468; }
+.critter-art .c-bee-dark { fill: #4a3d5c; }
+.critter-art .c-bee-wing { fill: #e4f2fb; stroke-width: 2.5; opacity: 0.95; }
+.critter-art .c-stripe { fill: none; stroke-width: 6.5; }
+
+/* Ladybug */
+.critter-art .c-bug { fill: #f08a8a; }
+.critter-art .c-bug-head { fill: #5a4a6e; }
+.critter-art .c-bug-dark { fill: #5a4a6e; }
+.critter-art .c-bug-spot { fill: #4a3d5c; stroke: none; }
+
+/* Crab */
+.critter-art .c-crab { fill: #f5a08a; }
+.critter-art .c-crab-belly { fill: #fbd3c4; stroke: none; }
+
+/* Bat */
+.critter-art .c-bat { fill: #a597bf; }
+.critter-art .c-bat-wing { fill: #8a7ba6; }
+.critter-art .c-bat-belly { fill: #d8cfe6; stroke: none; }
+.critter-art .c-fang { fill: #fffdfb; stroke-width: 1.4; }
+
+/* Duckling */
+.critter-art .c-duck { fill: #fbdc6e; }
+.critter-art .c-duck-wing { fill: #f2c94c; stroke-width: 2.5; }
+
+/* Hedgehog */
+.critter-art .c-hedge-spikes { fill: #a47e62; }
+.critter-art .c-hedge { fill: #f6e2c8; }
+.critter-art .c-hedge-dark { fill: #a47e62; }
+
+/* Goat */
+.critter-art .c-goat { fill: #f3ebe1; }
+.critter-art .c-goat-belly { fill: #fffaf3; stroke: none; }
+.critter-art .c-horn { fill: #d9b38c; }
+.critter-art .c-hoof { fill: #6e5a63; }
+
+/* Sheep */
+.critter-art .c-wool { fill: #fffaf5; }
+.critter-art .c-sheep-face { fill: #f3d9c4; }
+.critter-art .c-sheep-ear { fill: #e6c3a8; }
+
+.critter-art.in-garden .hair { stroke-width: 2; }
+.critter-art.in-garden .c-stripe { stroke-width: 8; }
+.critter-art.in-garden .thick { stroke-width: 7; }
+
+/* ---------- Travellers ---------- */
+.critter-art .c-badger { fill: #aba5b6; }
+.critter-art .c-badger-dark { fill: #5a4a6e; }
+.critter-art .c-badger-belly { fill: #e7e3ec; stroke: none; }
+.critter-art .c-badger-stripe { fill: #5a4a6e; stroke: none; }
+
+.critter-art .c-fox { fill: #f2a65a; }
+.critter-art .c-fox-dark { fill: #8a5a3c; }
+
+.critter-art .c-raccoon { fill: #b9b3c2; }
+.critter-art .c-raccoon-dark { fill: #6e6480; }
+.critter-art .c-raccoon-belly { fill: #ebe7ef; stroke: none; }
+.critter-art .c-raccoon-mask { fill: #5a4a6e; stroke: none; }
+.critter-art .thin-stripe { stroke-width: 4; }
+
+.critter-art .c-otter { fill: #b98a66; }
+.critter-art .c-otter-dark { fill: #8f6548; }
+.critter-art .c-otter-face { fill: #f0dcc4; }
+.critter-art .c-shell-held { fill: #f6c3d0; stroke-width: 2.2; }
+
+.critter-art .c-beaver { fill: #b07a4c; }
+.critter-art .c-beaver-dark { fill: #7d5434; }
+.critter-art .c-beaver-belly { fill: #e6c49e; stroke: none; }
+.critter-art .c-beaver-tail { fill: #6e5a63; }
+.critter-art .c-tooth { fill: #fffdfb; stroke-width: 2; }
+
+.critter-art .c-tort { fill: #a6d28a; }
+.critter-art .c-tort-shell { fill: #d9b26e; }
+.critter-art .c-tort-rim { fill: #b98d52; }
+
+.critter-art .c-peng { fill: #5b5a7c; }
+
+.critter-art .c-bear { fill: #c08d63; }
+.critter-art .c-bear-dark { fill: #93653f; }
+.critter-art .c-bear-in { fill: #f0c9a6; stroke: none; }
+.critter-art .c-bear-belly { fill: #ecc9a6; stroke: none; }
+.critter-art .c-bear-muzzle { fill: #f3dcc3; stroke-width: 2.2; }
+
+.critter-art .c-ghost { fill: #fdfbff; }
+.critter-art .c-ghost-arm { fill: #fdfbff; stroke-width: 2.5; }
+.critter-art .c-ghost-shadow { fill: rgba(59, 47, 74, 0.15); stroke: none; }
+
+.critter-art .c-cloud { fill: #eef5ff; }
+
+.critter-art .c-fairy-wing { fill: #dff1fb; stroke-width: 2.2; opacity: 0.95; }
+.critter-art .c-fairy-dress { fill: #b9e3d0; }
+.critter-art .c-fairy-skin { fill: #fbe2cf; }
+.critter-art .c-fairy-hair { fill: #f2b38a; }
+.critter-art .c-star { fill: #f8d468; }
+
+.critter-art .c-snow { fill: #f7fbff; }
+.critter-art .c-scarf { fill: #f08a8a; stroke-width: 2.4; }
+.critter-art .c-button { fill: #5a4a6e; stroke: none; }
+.critter-art .c-carrot { fill: #f2a04a; stroke-width: 1.8; }
+.critter-art .c-twig { fill: none; stroke: #8a5a3c; stroke-width: 3; }
+
+.critter-art .c-robot { fill: #d3dde8; }
+.critter-art .c-robot-dark { fill: #9aa8b8; }
+.critter-art .c-robot-arm { fill: #b9c6d4; }
+.critter-art .c-robot-panel { fill: #eef3f8; stroke-width: 2; }
+.critter-art .c-robot-screen { fill: #3d4a63; stroke-width: 2.5; }
+.critter-art .c-screen-eye { fill: #9ff0ff; stroke: none; }
+.critter-art .c-screen-line { fill: none; stroke: #9ff0ff; stroke-width: 2.5; }
+.critter-art .c-bulb { fill: #f08a8a; stroke-width: 2.5; }
+.critter-art .c-bulb.small { stroke-width: 1.5; }
+.critter-art .c-bulb.green { fill: #9fd68f; }

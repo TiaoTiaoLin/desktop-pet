@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { SpriteArt, hillPath, hillY, peaksPath, snowCaps, type Sprite } from "./Scenery";
 import { useToday, type Holiday, type Season } from "./season";
 import "./Trail.css";
+import { CritterArt } from "./Critters";
 
 type TripCritter = { id: string; name: string; icon: string; companion: boolean };
 type Trip = { kind: "focus" | "explore"; started_at: number; ends_at: number; place: string; critter: TripCritter | null };
@@ -413,7 +414,7 @@ function Scene({
           style={{ left: state.mochi_x + (critter.companion ? -78 : 40) }}
           title={critter.name}
         >
-          {critter.icon}
+          <CritterArt id={critter.id} emoji={critter.icon} size={34} />
         </div>
       )}
       {gift > 0 && (

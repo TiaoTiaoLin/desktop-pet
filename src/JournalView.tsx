@@ -5,6 +5,7 @@ import { WeaponIcon } from "./Weapon";
 import { HatIcon } from "./Hat";
 import MochiPortrait from "./MochiPortrait";
 import { Icon, type IconName } from "./Icons";
+import { CritterArt } from "./Critters";
 import { lowFpsAnimations } from "./lowFps";
 import type { Kind } from "./HeldItem";
 import { useToday, type Holiday, type Season } from "./season";
@@ -52,6 +53,8 @@ type Meeting = { id: string; befriended: boolean; companion: boolean };
 type Encounter = {
   id: string;
   name: string;
+  /** Its kind, for the drawing; empty in older saves. */
+  folk?: string;
   icon: string;
   event: "arrive" | "help" | "ask" | "thanks" | "chat" | "farewell";
   line: string;
@@ -60,6 +63,7 @@ type Encounter = {
 type Traveller = {
   id: string;
   name: string;
+  folk: string;
   icon: string;
   noun: string;
   personality: string;
@@ -70,7 +74,7 @@ type Traveller = {
   /** Mochi gave it something; it'll come back to say thanks. */
   thanking: boolean;
 };
-type Farewell = { name: string; icon: string; line: string; at: number };
+type Farewell = { name: string; folk: string; icon: string; line: string; at: number };
 type Critter = {
   id: string;
   name: string;
@@ -473,7 +477,13 @@ function TripCard({ view, onExplore, onRecall }: { view: View; onExplore: () => 
         <strong>Exploring {trip.place}</strong>
         <span className="meta">
           {trip.kind === "focus" ? `Home when your focus session ends (${clock}).` : `Back in ${clock}.`}
-          {trip.critter?.companion && ` ${trip.critter.icon} The ${trip.critter.name.toLowerCase()} came along.`}
+          {trip.critter?.companion && (
+            <>
+              {" "}
+              <CritterArt id={trip.critter.id} emoji={trip.critter.icon} size={18} className="inline" /> The{" "}
+              {trip.critter.name.toLowerCase()} came along.
+            </>
+          )}
         </span>
         <span className="trail-bar" aria-hidden>
           <span style={{ width: `${done * 100}%` }} />
@@ -587,7 +597,8 @@ function Stories({ view, run }: { view: View; run: (cmd: string, args?: Record<s
           {e.meeting && <MeetingLine view={view} meeting={e.meeting} />}
           {e.traveller && (
             <p className={e.traveller.event === "arrive" ? "unlock traveller-line" : "meeting traveller-line"}>
-              {e.traveller.line}
+              <CritterArt id={e.traveller.folk ?? ""} emoji={e.traveller.icon} size={22} className="inline" />{" "}
+              {e.traveller.line.startsWith(e.traveller.icon) ? e.traveller.line.slice(e.traveller.icon.length).trimStart() : e.traveller.line}
               {e.traveller.news && <span className="traveller-news">{e.traveller.news}</span>}
             </p>
           )}
@@ -819,7 +830,7 @@ function MeetingLine({ view, meeting }: { view: View; meeting: Meeting }) {
       : `A ${name} peeked out, but stayed shy.`;
   return (
     <p className={meeting.befriended ? "unlock" : "meeting"}>
-      <span className="critter-icon">{c.icon}</span> {text}
+      <CritterArt id={c.id} emoji={c.icon} size={22} className="inline" /> {text}
     </p>
   );
 }
@@ -839,7 +850,7 @@ function Friends({ view, onGive }: { view: View; onGive: (id: string) => void })
         {view.critters.map((c) =>
           c.friend ? (
             <li key={c.id} className="done">
-              <span className="find-icon">{c.icon}</span>
+              <CritterArt id={c.id} emoji={c.icon} size={46} className="album" />
               <div className="gear-text">
                 <span className="gear-name">
                   {c.name}
@@ -852,7 +863,7 @@ function Friends({ view, onGive }: { view: View; onGive: (id: string) => void })
             </li>
           ) : c.seen ? (
             <li key={c.id} className="seen">
-              <span className="find-icon shy">{c.icon}</span>
+              <CritterArt id={c.id} emoji={c.icon} size={46} className="album shy" />
               <div className="gear-text">
                 <span className="gear-name">{c.name} (shy)</span>
                 <span className="meta">
@@ -889,7 +900,7 @@ export function Road({ view, onGive }: { view: View; onGive: (id: string) => voi
       <ul className="travellers">
         {roster.map((t) => (
           <li key={t.id}>
-            <span className="traveller-icon">{t.icon}</span>
+            <CritterArt id={t.folk} emoji={t.icon} size={44} className="album traveller-art" />
             <div className="gear-text">
               <span className="gear-name">
                 {t.name} <span className="meta">the {t.noun}</span>
@@ -924,7 +935,7 @@ export function Road({ view, onGive }: { view: View; onGive: (id: string) => voi
           <ul>
             {farewells.map((f) => (
               <li key={`${f.at}-${f.name}`}>
-                <span className="critter-icon">{f.icon}</span>
+                <CritterArt id={f.folk} emoji={f.icon} size={22} className="inline" />
                 <span>
                   <b>{f.name}</b> <span className="meta">{f.line}</span>
                 </span>

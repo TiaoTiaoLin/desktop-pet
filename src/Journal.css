@@ -857,13 +857,6 @@ html:has(.journal) #root {
   background: #fffaf2;
   border-color: #ecdcc4;
 }
-.journal .traveller-icon {
-  flex: none;
-  width: 34px;
-  text-align: center;
-  font: 26px/1.2 "Segoe UI Emoji", system-ui, sans-serif;
-  filter: drop-shadow(0 2px 0 #fff) drop-shadow(0 1px 1px rgba(59, 47, 74, 0.25));
-}
 .journal .traveller-life {
   margin-top: 3px;
 }

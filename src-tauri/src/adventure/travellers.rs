@@ -154,6 +154,9 @@ pub enum Event {
 pub struct Encounter {
     pub id: String,
     pub name: String,
+    /// Its kind, for the journal's drawing (empty in older saves).
+    #[serde(default)]
+    pub folk: String,
     pub icon: String,
     pub noun: String,
     pub event: Event,
@@ -175,6 +178,7 @@ impl Encounter {
         let mut e = Encounter {
             id: t.id.clone(),
             name: t.name.clone(),
+            folk: t.folk.clone(),
             icon: f.icon.into(),
             noun: f.noun.into(),
             event,
@@ -524,6 +528,7 @@ impl Save {
 pub struct TravellerView {
     id: String,
     name: String,
+    folk: String,
     icon: &'static str,
     noun: &'static str,
     personality: String,
@@ -563,6 +568,7 @@ impl Save {
                 .map(|t| TravellerView {
                     id: t.id.clone(),
                     name: t.name.clone(),
+                    folk: t.folk.clone(),
                     icon: t.folk().icon,
                     noun: t.folk().noun,
                     personality: t.personality.clone(),
