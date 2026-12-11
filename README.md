@@ -33,7 +33,7 @@ A light, cozy idle game. Power only makes finds better, trips never fail, and no
 
 - **Trips:** start a focus session and Mochi sets off exploring, leaving a signpost with your timer where it stood. It comes home when the session ends, or early if you stop it. You can also send it on a 10-minute walk from the journal (🗺).
 - **Finds:** one per 5 minutes away. They can be treasures for the collection, gear, seeds, or wild strawberries. The local AI writes a short story of each trip, and Mochi remembers its adventures in chat.
-- **Adventure mode** (Settings, off by default, uses more CPU): instead of leaving a signpost, Mochi walks its trips right on the taskbar while the place's scenery drifts past around it, with a sign naming the place, little things it says on the way, and a 🎁 each time it finds something.
+- **Adventure mode** (Settings, off by default, uses more CPU): instead of leaving a signpost, Mochi walks its trips right on the taskbar while the place drifts past around it: drawn scenery for each place, from mossy woods to crystal caves, with hills, day and night skies and little floating things like leaves, fireflies or bubbles, with a sign naming the place, little things it says on the way, and a 🎁 each time it finds something.
 - **Gear:** three slots. Mochi shows off its weapon and hat when it sets out and comes home, and on the trail in adventure mode (the hat stands in for any weather hat).
   - **Weapon:** twig sword, wooden spoon, bubble wand and more.
   - **Charm:** tucked away for luck.

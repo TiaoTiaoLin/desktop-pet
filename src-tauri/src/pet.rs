@@ -481,6 +481,12 @@ pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::R
         trail_shown: None,
         trail_sent: None,
     };
+    // Front to back: Mochi, the trail scenery, the garden. Each owns the one
+    // in front of it, so Windows keeps that order without help.
+    if let (Some(trail), Some(garden)) = (&pet.trail_win, &pet.garden_win) {
+        set_owner(&pet.win, trail);
+        set_owner(trail, garden);
+    }
     pet.refresh_metrics();
     pet.place_at_start();
     pet.apply_position();
@@ -606,9 +612,9 @@ impl Pet {
         if self.garden_shown != Some(show) {
             let _ = if show { win.show() } else { win.hide() };
             self.garden_shown = Some(show);
+            // Mochi stays in front of the plants by ownership (see spawn); the
+            // toy isn't owned, so bring it forward.
             if show {
-                // Keep Mochi (and its toy) in front of the plants.
-                let _ = self.win.set_always_on_top(true);
                 if let Some(t) = self.toy.as_ref().and(self.toy_win.as_ref()) {
                     let _ = t.set_always_on_top(true);
                 }
@@ -1782,12 +1788,24 @@ impl Pet {
         if self.trail_shown != Some(show) {
             let _ = if show { win.show() } else { win.hide() };
             self.trail_shown = Some(show);
-            if show {
-                // Mochi walks in front of the scenery.
-                let _ = self.win.set_always_on_top(true);
-            }
         }
     }
+}
+
+/// Makes `owner` own `win`. Windows always keeps an owned window in front of
+/// its owner, and hiding the owner leaves it showing.
+fn set_owner(win: &WebviewWindow, owner: &WebviewWindow) {
+    #[cfg(windows)]
+    if let (Ok(w), Ok(o)) = (win.hwnd(), owner.hwnd()) {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{GWLP_HWNDPARENT, SetWindowLongPtrW};
+        // SAFETY: both are live top-level windows of this app. For a top-level
+        // window, GWLP_HWNDPARENT sets the owner (not a parent).
+        unsafe {
+            SetWindowLongPtrW(w.0 as _, GWLP_HWNDPARENT, o.0 as isize);
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (win, owner);
 }
 
 #[cfg(test)]

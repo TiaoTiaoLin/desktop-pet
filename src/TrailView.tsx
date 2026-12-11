@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { SpriteArt, hillPath, hillY, peaksPath, snowCaps, type Sprite } from "./Scenery";
 import "./Trail.css";
 
 type Trip = { kind: "focus" | "explore"; started_at: number; ends_at: number; place: string };
@@ -8,91 +9,240 @@ type View = { trip: Trip | null; minutes_per_find: number; max_finds: number };
 /** From the pet loop: whether Mochi is walking, and where its feet are in this strip. */
 type TrailState = { walking: boolean; mochi_x: number };
 
+/** A sprite, optionally in its own colour. */
+type Prop = Sprite | [Sprite, string];
+/** Little things floating about. */
+type Fx = "none" | "leaves" | "fireflies" | "sparkles" | "bubbles" | "seeds" | "petals";
+
 type Theme = {
-  /** Things passing by along the path. */
-  props: string[];
+  /** Sky, top to bottom (the top fades into the desktop). */
+  sky: [string, string];
+  /** Far hills, near hills, the ground and the path on it. */
+  far: string;
+  mid: string;
+  ground: string;
+  path: string;
+  /** Small things on the near hills. */
+  back: Prop[];
+  /** Things along the path. */
+  props: Prop[];
+  fx: Fx;
+  /** Underground: a rocky ceiling, no sun or clouds. */
+  cave?: boolean;
+  /** Snowy mountains in the distance. */
+  peaks?: boolean;
+  /** Always night here. */
+  night?: boolean;
   /** What Mochi says on the way. */
   lines: string[];
 };
 
 const THEMES: Record<string, Theme> = {
   "the mossy woods": {
-    props: ["🌲", "🌳", "🍄", "🌲", "🌿", "🌳"],
+    sky: ["#b9dccb", "#e6f3e2"],
+    far: "#9cc3a6",
+    mid: "#6f9e7a",
+    ground: "#7aa86a",
+    path: "#b08d63",
+    back: ["pine", "pine", "oak", "pine"],
+    props: ["pine", "mushroom", "tuft", "oak", "bush", ["mushroom", "#e8a04f"], "pine", "rock", "tuft"],
+    fx: "leaves",
     lines: ["So much moss… it's like walking on pillows.", "I heard an owl! Or a very sleepy squirrel.", "Tree, tree, tree… oh! Another tree."],
   },
   "a puddle as big as a lake": {
-    props: ["💧", "🪷", "🦆", "💧", "🌾"],
+    sky: ["#a9cdee", "#e3f0fb"],
+    far: "#a9c6dd",
+    mid: "#8fb6d6",
+    ground: "#9dc3a0",
+    path: "#7fb2d6",
+    back: ["reed", "bush", "reed"],
+    props: ["reed", "lily", "rock", "reed", ["lily", "#fff1a8"], "tuft", "reed", "lily"],
+    fx: "bubbles",
     lines: ["Splish! Splash! I'm a sailor now.", "A duck waved at me. I waved back.", "I can see myself in the water. Hello, me!"],
   },
   "the windowsill jungle": {
-    props: ["🪴", "🌵", "🪴", "🌱", "🪟"],
+    sky: ["#f6e3b4", "#fdf6e3"],
+    far: "#e8d2a6",
+    mid: "#a7c48a",
+    ground: "#d9b88f",
+    path: "#c9a27a",
+    back: ["pot", "bush", "pot"],
+    props: ["pot", ["pot", "#9fc6d8"], "tuft", ["pot", "#e8c26a"], "rock", "pot", "flower"],
+    fx: "none",
     lines: ["The cactus says hi. Carefully.", "This plant is a whole forest when you're small.", "Sunbeam! Stopping for one tiny second…"],
   },
   "a sleepy meadow": {
-    props: ["🌼", "🌾", "🦋", "🌼", "🌷"],
+    sky: ["#bfe0f5", "#f2f9e8"],
+    far: "#bfdcae",
+    mid: "#9cc98a",
+    ground: "#a6d28c",
+    path: "#c9b07e",
+    back: ["bush", "oak", "bush"],
+    props: ["flower", "tuft", ["flower", "#f6d65b"], "bush", "flower", ["flower", "#b9a7f0"], "tuft", "oak"],
+    fx: "petals",
     lines: ["Yaaawn… this meadow is very good at being sleepy.", "A butterfly! Come back, butterfly!", "The grass is tickly."],
   },
   "the far end of the garden": {
-    props: ["🌻", "🥕", "🪨", "🌷", "🐌"],
+    sky: ["#bde3f2", "#eef8ef"],
+    far: "#b3d3a6",
+    mid: "#86b37a",
+    ground: "#9b7b5b",
+    path: "#b8946a",
+    back: ["fence", "bush", "fence"],
+    props: ["sunflower", "fence", "tuft", "rock", "flower", "bush", "fence", ["flower", "#f2a65a"]],
+    fx: "leaves",
     lines: ["A snail race! I'm winning. Barely.", "The garden goes on forever from down here.", "I'll bring something nice back, promise."],
   },
   "a hill shaped like a cloud": {
-    props: ["☁️", "🌼", "🪨", "☁️", "🌱"],
+    sky: ["#a8d4f0", "#e8f4fc"],
+    far: "#d6ead0",
+    mid: "#bcd9b0",
+    ground: "#b4d69e",
+    path: "#d8c79c",
+    back: ["bush", "cloud", "bush"],
+    props: ["tuft", "rock", "flower", "bush", "tuft", "puff", "rock"],
+    fx: "seeds",
     lines: ["Up, up, up the fluffy hill!", "From here I can see… more hill.", "It's soft like a real cloud. Almost."],
   },
   "the old teapot cave": {
-    props: ["🫖", "🪨", "🍵", "🕯️", "🪨"],
+    sky: ["#6f5d4e", "#b59f86"],
+    far: "#8a7461",
+    mid: "#9c8670",
+    ground: "#8f7a64",
+    path: "#a89077",
+    back: ["rock", "boulder", "rock"],
+    props: ["teapot", "rock", ["teapot", "#f2b8c6"], "boulder", "rock", ["teapot", "#c7e3a6"]],
+    fx: "none",
+    cave: true,
     lines: ["It still smells a little like tea in here.", "Echo! …echo… …echo…", "Tiptoe, tiptoe. Teapots might be sleeping."],
   },
   "the dandelion fields": {
-    props: ["🌼", "🌼", "🌾", "🌼", "🦋"],
+    sky: ["#c4e4f7", "#fbf7e2"],
+    far: "#cfe3a8",
+    mid: "#b9d68e",
+    ground: "#c2dc8f",
+    path: "#d8c48e",
+    back: ["puff", "bush", "puff"],
+    props: ["puff", ["flower", "#f6d65b"], "puff", "tuft", "puff", ["flower", "#f6d65b"], "tuft"],
+    fx: "seeds",
     lines: ["Fwoo! Wishes everywhere!", "I made a wish. It's a secret.", "The fluff is in my nose… achoo!"],
   },
   "a mushroom village": {
-    props: ["🍄", "🏠", "🍄", "🐞", "🍄"],
+    sky: ["#dccaea", "#f6eef9"],
+    far: "#c5b3d6",
+    mid: "#a78fbd",
+    ground: "#9fb07a",
+    path: "#c4ab86",
+    back: ["mushroom", ["mushroom", "#e8a04f"], "mushroom"],
+    props: ["house", "mushroom", "tuft", ["house", "#e8a04f"], ["mushroom", "#b9a7f0"], "flower", "house"],
+    fx: "fireflies",
     lines: ["The mushroom houses are just my size!", "A ladybug gave me directions. I think.", "Knock knock! Nobody home. Just mushrooms."],
   },
   "the creek of lost socks": {
-    props: ["🧦", "🪨", "🧦", "🐟", "🌾"],
+    sky: ["#a9d1e6", "#e8f4f6"],
+    far: "#a6c9bd",
+    mid: "#86b0a2",
+    ground: "#9cbf94",
+    path: "#8ab8c8",
+    back: ["reed", "bush", "reed"],
+    props: ["sock", "rock", "reed", ["sock", "#9fc6d8"], "tuft", ["sock", "#e26d6d"], "rock"],
+    fx: "bubbles",
     lines: ["A striped sock! And another one, not matching.", "So this is where they all go.", "A fish swam by. It had a sock too."],
   },
   "the crystal caves": {
-    props: ["💎", "🪨", "✨", "💎", "🔮"],
+    sky: ["#3f3763", "#7d6fae"],
+    far: "#5a4f86",
+    mid: "#6c5f95",
+    ground: "#6b5d94",
+    path: "#8a7cb8",
+    back: ["crystal", "rock", ["crystal", "#8fd3e8"]],
+    props: ["crystal", "rock", ["crystal", "#8fd3e8"], "boulder", ["crystal", "#f4b6cf"], "rock", "crystal"],
+    fx: "sparkles",
+    cave: true,
     lines: ["Everything sparkles in here!", "My reflection is in every crystal. So many Mochis.", "Shh… the crystals are humming."],
   },
   "the golden forest": {
-    props: ["🍂", "🌳", "🍁", "🍂", "🌻"],
+    sky: ["#f3cf8a", "#fbedcb"],
+    far: "#e6b56a",
+    mid: "#d39c4a",
+    ground: "#c99a52",
+    path: "#e0bf86",
+    back: [["oak", "#e8a04f"], ["oak", "#f2c45a"], ["oak", "#e8a04f"]],
+    props: [["oak", "#f2c45a"], "sunflower", ["bush", "#e8a04f"], ["oak", "#e07a4f"], "tuft", "sunflower", ["bush", "#f2c45a"]],
+    fx: "leaves",
     lines: ["Crunchy leaves! Crunch, crunch, crunch.", "Everything is golden, even me a bit.", "Sunflowers waved at me!"],
   },
   "the moonlit pond": {
-    props: ["🪷", "🌙", "🐸", "✨", "🪷"],
+    sky: ["#1f2a52", "#4f5f99"],
+    far: "#34416f",
+    mid: "#3e4c7c",
+    ground: "#4a6680",
+    path: "#5e7fa3",
+    back: ["reed", "bush", "reed"],
+    props: ["lily", "reed", ["lily", "#fff1a8"], "rock", "reed", "lily", "tuft"],
+    fx: "fireflies",
+    night: true,
     lines: ["The moon is in the pond. I'll leave it there.", "A frog said ribbit. I said ribbit back.", "Moonflowers glow when nobody's looking."],
   },
   "the locked garden gate": {
-    props: ["🌹", "🗝️", "🌿", "🧱", "🌹"],
+    sky: ["#bcd6c4", "#eef5ea"],
+    far: "#a6c0a8",
+    mid: "#7d9f86",
+    ground: "#8c9a7a",
+    path: "#b5a487",
+    back: ["rose", "fence", "rose"],
+    props: ["rose", "fence", ["rose", "#f4b6cf"], "tuft", "rose", "fence", "flower"],
+    fx: "petals",
     lines: ["The tiny key fits! Creeeak…", "Nobody's been in here for ages.", "Secret roses! Shh."],
   },
   "the mountain top": {
-    props: ["⛰️", "🪨", "🌲", "🦅", "🪨"],
+    sky: ["#8fc0ec", "#e6f1fb"],
+    far: "#9aa7bb",
+    mid: "#8d9db3",
+    ground: "#a7a9ad",
+    path: "#c3c0b8",
+    back: ["pine", "rock", "pine"],
+    props: ["boulder", "pine", "rock", "tuft", "boulder", ["pine", "#4f8a63"], "rock"],
+    fx: "none",
+    peaks: true,
     lines: ["So high up! Everything below looks tiny.", "The wind is strong, but so am I.", "I can see all the way home from here!"],
   },
   "the cloud island": {
-    props: ["☁️", "🌈", "✨", "☁️", "🕊️"],
+    sky: ["#f5c6dd", "#e8f0fd"],
+    far: "#f3eefc",
+    mid: "#ffffff",
+    ground: "#f3f1fb",
+    path: "#e3dcf5",
+    back: ["cloud", ["cloud", "#fde9f3"], "cloud"],
+    props: ["cloud", ["crystal", "#f4b6cf"], ["cloud", "#fde9f3"], "flower", "cloud", ["crystal", "#b9e0f7"]],
+    fx: "sparkles",
     lines: ["I'm walking on a cloud! A real one!", "A rainbow! Right there!", "Everything is soft and floaty up here."],
   },
 };
-/** The strip's width (pet::TRAIL_SIZE). */
-const TRAIL_W = 640;
-
 const FALLBACK = THEMES["a sleepy meadow"];
+
+/** The strip's size (pet::TRAIL_SIZE); one tile of scenery is this wide. */
+const TRAIL_W = 640;
+const TRAIL_H = 170;
+/** Where the ground starts; Mochi stands near the bottom. */
+const GROUND_Y = 150;
+
+function isNight() {
+  const h = new Date().getHours();
+  return h >= 19 || h < 6;
+}
 
 function capitalize(text: string) {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+function seedOf(text: string) {
+  return [...text].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 997, 7);
+}
+
 /**
  * The place going by while Mochi walks a trip on the taskbar (adventure
- * mode): a click-through strip behind Mochi, faded at both ends.
+ * mode): a click-through strip behind Mochi, faded into the desktop.
  */
 export default function TrailView() {
   const [view, setView] = useState<View | null>(null);
@@ -119,6 +269,7 @@ export default function TrailView() {
 
 function Scene({ view, trip, state, now }: { view: View; trip: Trip; state: TrailState; now: number }) {
   const theme = THEMES[trip.place] ?? FALLBACK;
+  const night = theme.night || isNight();
   const away = Math.max(0, Math.min(now, trip.ends_at) - trip.started_at);
   // One find every few minutes; what it is stays a surprise until Mochi is home.
   const finds = Math.min(view.max_finds, Math.floor(away / 60 / view.minutes_per_find));
@@ -130,34 +281,30 @@ function Scene({ view, trip, state, now }: { view: View; trip: Trip; state: Trai
     return () => clearTimeout(id);
   }, [trip.place, trip.started_at]);
 
-  // The row three times over, in a strip twice as wide, so the loop is seamless.
-  const row = [...theme.props, ...theme.props, ...theme.props];
   const paused = state.walking ? "" : " paused";
   // Near the screen's right edge, the bubble goes on Mochi's other side.
   const sayLeft = state.mochi_x > TRAIL_W - 300;
+  const style = { "--sky-top": theme.sky[0], "--sky-bottom": theme.sky[1] } as CSSProperties;
+
   return (
-    <main className="trail">
-      <div className={`layer far${paused}`}>
-        {[...row, ...row].map((p, i) => (
-          <span key={i}>{p}</span>
-        ))}
+    <main className={night ? "trail night" : "trail"} style={style}>
+      <div className="scene">
+        <Sky theme={theme} night={night} paused={paused} />
+        <Layers theme={theme} seed={seedOf(trip.place)} paused={paused} />
+        <Particles fx={night && theme.fx === "none" && !theme.cave ? "fireflies" : theme.fx} paused={paused} />
       </div>
-      <div className={`layer near${paused}`}>
-        {[...row, ...row].map((p, i) => (
-          <span key={i} style={{ marginBottom: `${(i * 5) % 9}px` }}>
-            {p}
-          </span>
-        ))}
-      </div>
-      <div className={`path${paused}`} />
 
       {sign && (
-        <div className="sign" style={{ left: Math.max(8, state.mochi_x - 160) }}>
+        <div className="sign" style={state.mochi_x > 230 ? { right: TRAIL_W - state.mochi_x + 58 } : { left: state.mochi_x + 58 }}>
           🥾 {capitalize(trip.place)}
         </div>
       )}
       {line && (
-        <div className={sayLeft ? "say left" : "say"} key={line} style={sayLeft ? { right: TRAIL_W - state.mochi_x + 34 } : { left: state.mochi_x + 34 }}>
+        <div
+          className={sayLeft ? "say left" : "say"}
+          key={line}
+          style={sayLeft ? { right: TRAIL_W - state.mochi_x + 34 } : { left: state.mochi_x + 34 }}
+        >
           {line}
         </div>
       )}
@@ -167,6 +314,158 @@ function Scene({ view, trip, state, now }: { view: View; trip: Trip; state: Trai
         </div>
       )}
     </main>
+  );
+}
+
+function Sky({ theme, night, paused }: { theme: Theme; night: boolean; paused: string }) {
+  if (theme.cave) {
+    // A rocky ceiling with hanging stalactites instead of the sky.
+    let d = `M0 0 L ${TRAIL_W * 3} 0 L ${TRAIL_W * 3} 18`;
+    for (let x = TRAIL_W * 3; x > 0; x -= 32) {
+      const depth = 16 + ((x * 7) % 23);
+      d += ` L ${x - 10} 20 L ${x - 16} ${20 + depth} L ${x - 22} 20`;
+    }
+    d += " L 0 18 Z";
+    return (
+      <>
+        <div className="sky" />
+        <div className={`layer${paused}`} style={{ animationDuration: "60s" }}>
+          <svg width={TRAIL_W * 3} height={TRAIL_H} viewBox={`0 0 ${TRAIL_W * 3} ${TRAIL_H}`}>
+            <path d={d} fill={theme.far} stroke="#3b2f4a" strokeWidth={1.8} strokeLinejoin="round" opacity={0.9} />
+          </svg>
+        </div>
+      </>
+    );
+  }
+  return (
+    <>
+      <div className="sky" />
+      {night && (
+        <svg className="stars" width={TRAIL_W} height={90}>
+          {Array.from({ length: 18 }, (_, i) => (
+            <circle key={i} cx={(i * 137) % TRAIL_W} cy={14 + ((i * 53) % 60)} r={i % 3 === 0 ? 1.4 : 0.9} style={{ animationDelay: `${(i * 0.7) % 3}s` }} />
+          ))}
+        </svg>
+      )}
+      <svg className="light" width={60} height={60} viewBox="-30 -30 60 60">
+        {night ? (
+          <>
+            <circle r={18} fill="#fff8d6" opacity={0.25} />
+            <path d="M6 -12 A 13 13 0 1 0 6 12 A 10 10 0 1 1 6 -12 Z" fill="#fff4c2" stroke="#3b2f4a" strokeWidth={1.6} />
+          </>
+        ) : (
+          <>
+            <circle r={20} fill="#ffe9a3" opacity={0.35} />
+            <circle r={12} fill="#ffd25a" stroke="#3b2f4a" strokeWidth={1.6} />
+          </>
+        )}
+      </svg>
+      <div className={`cloud-drift${paused}`}>
+        <svg width={70} height={30} viewBox="-30 -24 60 26">
+          <SpriteArt kind="cloud" />
+        </svg>
+      </div>
+      <div className={`cloud-drift slow${paused}`}>
+        <svg width={50} height={22} viewBox="-30 -24 60 26">
+          <SpriteArt kind="cloud" />
+        </svg>
+      </div>
+    </>
+  );
+}
+
+/** Spreads a row of props across one tile, a little unevenly. */
+function spread(props: Prop[], seed: number) {
+  const step = TRAIL_W / props.length;
+  return props.map((p, i) => {
+    const [kind, color] = typeof p === "string" ? [p, undefined] : p;
+    return { kind, color, x: step * (i + 0.5) + (((seed + i * 41) % 21) - 10) };
+  });
+}
+
+/** The far hills, near hills, and the ground, each repeating every tile and sliding at its own speed. */
+function Layers({ theme, seed, paused }: { theme: Theme; seed: number; paused: string }) {
+  const width = TRAIL_W * 3;
+  const tiles = [0, TRAIL_W, TRAIL_W * 2];
+  const back = useMemo(() => spread(theme.back, seed), [theme, seed]);
+  const props = useMemo(() => spread(theme.props, seed + 3), [theme, seed]);
+  const ink = { stroke: "#3b2f4a", strokeWidth: 1.8, strokeLinejoin: "round" as const };
+  const midY = (x: number) => hillY(seed + 1, 128, 9, TRAIL_W, x);
+
+  return (
+    <>
+      <div className={`layer far${paused}`}>
+        <svg width={width} height={TRAIL_H} viewBox={`0 0 ${width} ${TRAIL_H}`}>
+          {theme.peaks ? (
+            <>
+              <path d={peaksPath(122, TRAIL_W, width, TRAIL_H)} fill={theme.far} {...ink} opacity={0.85} />
+              <path d={snowCaps(122, TRAIL_W, width)} fill="#ffffff" stroke="#3b2f4a" strokeWidth={1.2} strokeLinejoin="round" />
+            </>
+          ) : (
+            <path d={hillPath(seed, 112, 14, TRAIL_W, width, TRAIL_H)} fill={theme.far} {...ink} opacity={0.75} />
+          )}
+        </svg>
+      </div>
+      <div className={`layer mid${paused}`}>
+        <svg width={width} height={TRAIL_H} viewBox={`0 0 ${width} ${TRAIL_H}`}>
+          {tiles.map((off) =>
+            back.map((p, i) => (
+              <g key={`${off}-${i}`} transform={`translate(${off + p.x} ${midY(p.x) + 3}) scale(0.62)`} opacity={0.9}>
+                <SpriteArt kind={p.kind} color={p.color} />
+              </g>
+            )),
+          )}
+          <path d={hillPath(seed + 1, 128, 9, TRAIL_W, width, TRAIL_H)} fill={theme.mid} {...ink} />
+        </svg>
+      </div>
+      <div className={`layer near${paused}`}>
+        <svg width={width} height={TRAIL_H} viewBox={`0 0 ${width} ${TRAIL_H}`}>
+          <rect x={-2} y={GROUND_Y} width={width + 4} height={TRAIL_H - GROUND_Y + 2} fill={theme.ground} {...ink} />
+          <rect x={-2} y={GROUND_Y + 7} width={width + 4} height={9} rx={4} fill={theme.path} opacity={0.85} />
+          {tiles.map((off) =>
+            Array.from({ length: 10 }, (_, i) => (
+              <ellipse
+                key={`${off}-s${i}`}
+                cx={off + i * 64 + ((seed * (i + 3)) % 40)}
+                cy={GROUND_Y + 11 + (i % 3)}
+                rx={2.4}
+                ry={1.4}
+                fill="#3b2f4a"
+                opacity={0.25}
+              />
+            )),
+          )}
+          {tiles.map((off) =>
+            props.map((p, i) => (
+              <g key={`${off}-${i}`} transform={`translate(${off + p.x} ${GROUND_Y + 2}) scale(1.25)`}>
+                <SpriteArt kind={p.kind} color={p.color} />
+              </g>
+            )),
+          )}
+        </svg>
+      </div>
+    </>
+  );
+}
+
+function Particles({ fx, paused }: { fx: Fx; paused: string }) {
+  if (fx === "none") return null;
+  return (
+    <div className={`fx fx-${fx}${paused}`}>
+      {Array.from({ length: 12 }, (_, i) => (
+        <span
+          key={i}
+          style={
+            {
+              "--x": `${(i * 37 + 11) % 100}%`,
+              "--y": `${20 + ((i * 23) % 60)}%`,
+              animationDelay: `${-(i * 1.3) % 9}s`,
+              animationDuration: `${7 + (i % 4) * 1.5}s`,
+            } as CSSProperties
+          }
+        />
+      ))}
+    </div>
   );
 }
 
