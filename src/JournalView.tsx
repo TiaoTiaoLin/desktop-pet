@@ -44,8 +44,32 @@ type Entry = {
   treats: Recipe[];
   rare?: number;
   meeting?: Meeting | null;
+  traveller?: Encounter | null;
 };
 type Meeting = { id: string; befriended: boolean; companion: boolean };
+/** A traveller moment on a trip. */
+type Encounter = {
+  id: string;
+  name: string;
+  icon: string;
+  event: "arrive" | "help" | "ask" | "thanks" | "chat" | "farewell";
+  line: string;
+  news: string;
+};
+type Traveller = {
+  id: string;
+  name: string;
+  icon: string;
+  noun: string;
+  personality: string;
+  life: string;
+  met: number;
+  news: string | null;
+  ask: { treasure: string; icon: string; words: string; count: number; spare: number } | null;
+  /** Mochi gave it something; it'll come back to say thanks. */
+  thanking: boolean;
+};
+type Farewell = { name: string; icon: string; line: string; at: number };
 type Critter = {
   id: string;
   name: string;
@@ -107,6 +131,7 @@ type View = {
   critters: Critter[];
   shop: Shop;
   home: HomeView;
+  travellers: { roster: Traveller[]; farewells: Farewell[] };
 };
 type Recipe = "acorn_cake" | "forest_soup" | "blueberry_pie" | "pumpkin_feast" | "cookies";
 type RecipeView = {
@@ -203,6 +228,7 @@ export default function JournalView() {
   const everyday = view.finds.filter((f) => f.when.kind === "always");
   const found = everyday.filter((f) => f.count > 0).length;
   const friends = view.critters.filter((c) => c.friend).length;
+  const canGive = view.travellers.roster.some((t) => t.ask && t.ask.spare >= t.ask.count);
 
   return (
     <main className="mem journal">
@@ -258,6 +284,7 @@ export default function JournalView() {
             <span className="tab-icon">{icon}</span>
             <span className="tab-label">{label}</span>
             <span className="tab-count">{count}</span>
+            {id === "friends" && canGive && <span className="ready-dot" title="A traveller asked for something you can give" />}
           </button>
         ))}
       </nav>
@@ -265,7 +292,7 @@ export default function JournalView() {
       <div className={`page page-${tab}`}>
       {tab === "stories" && <Stories view={view} run={run} />}
       {tab === "finds" && <Finds view={view} />}
-      {tab === "friends" && <Friends view={view} />}
+      {tab === "friends" && <Friends view={view} onGive={(id) => run("traveller_give", { id })} />}
       {tab === "gear" && (
         <Gear view={view} onEquip={(slot, id) => run("adventure_equip", { slot, id })} onPolish={(id) => run("adventure_polish", { id })} />
       )}
@@ -560,6 +587,12 @@ function Stories({ view, run }: { view: View; run: (cmd: string, args?: Record<s
           </div>
           <p className="story">{e.story}</p>
           {e.meeting && <MeetingLine view={view} meeting={e.meeting} />}
+          {e.traveller && (
+            <p className={e.traveller.event === "arrive" ? "unlock traveller-line" : "meeting traveller-line"}>
+              {e.traveller.line}
+              {e.traveller.news && <span className="traveller-news">{e.traveller.news}</span>}
+            </p>
+          )}
           {e.lucky && <p className="unlock">🌠 A lucky wish came along.</p>}
           {e.treats?.length > 0 && (
             <div className="loot">
@@ -794,9 +827,11 @@ function MeetingLine({ view, meeting }: { view: View; meeting: Meeting }) {
 }
 
 /** The friends album: who Mochi has met, and clues for the rest. */
-function Friends({ view }: { view: View }) {
+function Friends({ view, onGive }: { view: View; onGive: (id: string) => void }) {
   return (
     <>
+      <Road view={view} onGive={onGive} />
+      <h2>🐾 Critter friends</h2>
       <p className="hint">
         A critter lives in each place. Bring along what it likes (gear, a snack, a garden helper) and it becomes a friend for
         good, helping a little on every trip after, and now and then it visits the garden with a little gift. A shy one leaves a
@@ -839,6 +874,68 @@ function Friends({ view }: { view: View }) {
         )}
       </ul>
     </>
+  );
+}
+
+/** Travellers Mochi knows from the road, what they're up to and what they asked for. */
+export function Road({ view, onGive }: { view: View; onGive: (id: string) => void }) {
+  const { roster, farewells } = view.travellers;
+  return (
+    <section className="road">
+      <h2>🧳 On the road</h2>
+      {roster.length === 0 ? (
+        <p className="hint">No travellers yet. Mochi meets them now and then on its trips: wanderers with lives of their own.</p>
+      ) : (
+        <p className="hint">Wanderers Mochi meets on its trips. They help out, sometimes ask for a spare treasure, and one day move on.</p>
+      )}
+      <ul className="travellers">
+        {roster.map((t) => (
+          <li key={t.id}>
+            <span className="traveller-icon">{t.icon}</span>
+            <div className="gear-text">
+              <span className="gear-name">
+                {t.name} <span className="meta">the {t.noun}</span>
+              </span>
+              <span className="meta">{capitalize(t.personality)} · met {t.met === 1 ? "once" : `${t.met} times`}</span>
+              <span className="traveller-life">{t.life}</span>
+              {t.news && t.news !== t.life && <span className="traveller-news">{t.news}</span>}
+              {t.ask && (
+                <span className="traveller-ask">
+                  <span>
+                    Asked for {t.ask.icon} {t.ask.words}
+                    <span className="meta"> · {t.ask.spare} spare</span>
+                  </span>
+                  <button
+                    className="small"
+                    disabled={t.ask.spare < t.ask.count}
+                    title={t.ask.spare < t.ask.count ? "Only extras can be given: Mochi keeps the first of each treasure" : `Give ${t.name} ${t.ask.words}`}
+                    onClick={() => onGive(t.id)}
+                  >
+                    Give
+                  </button>
+                </span>
+              )}
+              {t.thanking && <span className="tag thanking">Will come back to say thank you</span>}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {farewells.length > 0 && (
+        <details className="farewells">
+          <summary>Moved on ({farewells.length})</summary>
+          <ul>
+            {farewells.map((f) => (
+              <li key={`${f.at}-${f.name}`}>
+                <span className="critter-icon">{f.icon}</span>
+                <span>
+                  <b>{f.name}</b> <span className="meta">{f.line}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
   );
 }
 

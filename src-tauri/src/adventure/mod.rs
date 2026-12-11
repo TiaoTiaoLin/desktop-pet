@@ -26,6 +26,7 @@ mod home;
 mod loot;
 mod save;
 mod shop;
+mod travellers;
 mod visits;
 
 pub use catalog::*;
@@ -34,6 +35,7 @@ pub use home::*;
 use loot::*;
 pub use save::*;
 pub use shop::*;
+pub use travellers::*;
 pub use visits::*;
 
 const STATE_KEY: &str = "adventure";
@@ -146,6 +148,8 @@ pub struct View {
     shop: ShopView,
     /// Mochi's room.
     home: HomeView,
+    /// Travellers from the road.
+    travellers: TravellersView,
 }
 
 /// What power does right now, for the journal.
@@ -345,6 +349,7 @@ impl Adventure {
                 s.shop_view(today, s.snail_here(today), crate::season::Season::of(today, self.latitude()))
             },
             home: s.home_view(),
+            travellers: s.travellers_view(),
         }
     }
 
@@ -531,6 +536,17 @@ impl Adventure {
         {
             let mut s = self.lock();
             s.place_furniture(spot, id)?;
+            self.store(&s);
+        }
+        self.changed(app);
+        Ok(())
+    }
+
+    /// Gives a traveller the spare treasures it asked for.
+    pub fn give_traveller(&self, app: &AppHandle, id: &str) -> Result<(), String> {
+        {
+            let mut s = self.lock();
+            s.give_traveller(id)?;
             self.store(&s);
         }
         self.changed(app);
@@ -797,7 +813,7 @@ impl Adventure {
             }
             let (place, place_zh, favour) = place_at(trip.place);
             let season = crate::season::Season::of(crate::season::date(chrono::Local::now()), crate::season::latitude(app));
-            let loot = roll_loot(&mut rand::rng(), finds, power, &perks, &s.owned, favour, &FriendBonus::of(&s.friends), Some(season));
+            let mut loot = roll_loot(&mut rand::rng(), finds, power, &perks, &s.owned, favour, &FriendBonus::of(&s.friends), Some(season));
             // A critter only counts on a trip long enough to find something.
             let mut won_with = None;
             let meeting = trip.critter.as_deref().and_then(critter_by_id).filter(|_| finds > 0).map(|c| {
@@ -821,12 +837,14 @@ impl Adventure {
                     s.seen.insert(m.id.clone());
                 }
             }
+            // A traveller on the road, now and then; its gift joins the finds.
+            let traveller = if finds > 0 { s.meet_traveller(&mut rand::rng(), &mut loot, Some(season), now) } else { None };
             s.keep(&loot);
             let unlocks = s.unlock(power);
             let rare = loot.iter().filter(|l| is_rare(l)).count() as u32;
             let weapon = s.weapon.as_deref().and_then(item_by_id);
             let story = plain_story(place, place_zh, weapon, &loot, chinese);
-            let entry = Entry { at: now, minutes, place: place.into(), story, loot, power, boosts, unlocks, lucky, treats, rare, meeting };
+            let entry = Entry { at: now, minutes, place: place.into(), story, loot, power, boosts, unlocks, lucky, treats, rare, meeting, traveller };
             // Now and then the story mentions something from the collection.
             let keepsake = rand::rng().random_bool(0.35).then(|| s.collection()).flatten();
             s.journal.push(entry.clone());
@@ -846,11 +864,13 @@ impl Adventure {
         if let Some(m) = &entry.meeting {
             found_line.push_str(&format!("\n{}", m.line(won_with.as_deref())));
         }
+        let mut unlock_lines = String::new();
         for line in &entry.unlocks {
-            found_line.push_str(&format!("\n{line}"));
+            unlock_lines.push_str(&format!("\n{line}"));
         }
-        let notice = move |text: &str| {
-            Notice::new("adventure", "🗺", format!("{text}{found_line}"))
+        let notice = move |text: &str, traveller: Option<&str>| {
+            let traveller = traveller.map_or_else(String::new, |t| format!("\n{t}"));
+            Notice::new("adventure", "🗺", format!("{text}{found_line}{traveller}{unlock_lines}"))
                 .button("journal:open", "Journal")
                 .button("dismiss", "Yay!")
         };
@@ -858,7 +878,9 @@ impl Adventure {
         // A real trip gets a story from the AI (it replaces this notice);
         // a short one, or no AI installed, keeps the plain line.
         let telling = entry.minutes >= MINUTES_PER_FIND && crate::llm::chat_ready(app);
-        notice::show(app, notice(if telling { &hello } else { &entry.story }));
+        // While the model is still naming a newcomer, its name stays out.
+        let first_line = entry.traveller.as_ref().map(|t| if telling { t.teaser() } else { t.line.clone() });
+        notice::show(app, notice(if telling { &hello } else { &entry.story }, first_line.as_deref()));
         let pet = app.state::<PetHandle>();
         let _ = pet.tx.send(Cmd::Explore(false));
         let berries: u32 = entry.loot.iter().map(|l| if let Loot::Berries { count } = l { *count } else { 0 }).sum();
@@ -879,12 +901,29 @@ impl Adventure {
         let weapon = weapon.map(|w| w.name.to_lowercase());
         let meeting = entry.meeting.as_ref().map(Meeting::story);
         tauri::async_runtime::spawn(async move {
-            let story = app
-                .state::<Brain>()
-                .trip_story(&app, &entry.place, entry.minutes, entry.power, weapon.as_deref(), &words, keepsake.as_deref(), meeting.as_deref())
+            let adventure = app.state::<Adventure>();
+            let brain = app.state::<Brain>();
+            // The model tells the traveller's part first, so the story can use it.
+            let mut traveller = entry.traveller.clone();
+            if let Some(enc) = traveller.as_mut() {
+                let (about, taken) = {
+                    let s = adventure.lock();
+                    let about = s.travellers.roster.iter().find(|t| t.id == enc.id).map(Traveller::about);
+                    (about, s.traveller_names())
+                };
+                let told = brain.traveller_told(&app, enc, about.as_deref(), &taken, chinese).await;
+                let mut s = adventure.lock();
+                s.apply_told(enc, told);
+                if let Some(e) = s.journal.iter_mut().find(|e| e.at == entry.at) {
+                    e.traveller = Some(enc.clone());
+                }
+                adventure.store(&s);
+            }
+            let met = traveller.as_ref().map(Encounter::story);
+            let story = brain
+                .trip_story(&app, &entry.place, entry.minutes, entry.power, weapon.as_deref(), &words, keepsake.as_deref(), meeting.as_deref(), met.as_deref())
                 .await;
             let story = story.unwrap_or(entry.story.clone());
-            let adventure = app.state::<Adventure>();
             {
                 let mut s = adventure.lock();
                 if let Some(e) = s.journal.iter_mut().find(|e| e.at == entry.at) {
@@ -892,7 +931,7 @@ impl Adventure {
                 }
                 adventure.store(&s);
             }
-            notice::show(&app, notice(&story));
+            notice::show(&app, notice(&story, traveller.as_ref().map(|t| t.line.as_str())));
             adventure.changed(&app);
         });
     }
@@ -915,6 +954,9 @@ impl Adventure {
         let today = crate::season::date(chrono::Local::now()).to_string();
         if let Some(c) = s.visit.id.as_deref().filter(|_| s.visit.day == today).and_then(critter_by_id) {
             parts.push(format!("Your friend the {} is visiting your garden today.", c.name.to_lowercase()));
+        }
+        if let Some(line) = s.travellers_line() {
+            parts.push(line);
         }
         if let Some(collection) = s.collection() {
             parts.push(format!(

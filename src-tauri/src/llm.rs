@@ -242,14 +242,27 @@ impl Llm {
 
     /// A non-streamed completion whose output is forced to match a JSON schema.
     pub async fn complete_json(&self, app: &AppHandle, messages: &[Message], schema: Value) -> Result<Value, String> {
+        self.complete_json_with(app, messages, schema, 0.2, 300).await
+    }
+
+    /// `complete_json` with its own temperature (higher for made-up things)
+    /// and length.
+    pub async fn complete_json_with(
+        &self,
+        app: &AppHandle,
+        messages: &[Message],
+        schema: Value,
+        temperature: f64,
+        max_tokens: u32,
+    ) -> Result<Value, String> {
         self.busy.fetch_add(1, Ordering::SeqCst);
         let _busy = BusyGuard(&self.busy);
         let port = self.ensure_ready(app).await?;
         let body = json!({
             "messages": messages,
             "stream": false,
-            "temperature": 0.2,
-            "max_tokens": 300,
+            "temperature": temperature,
+            "max_tokens": max_tokens,
             "response_format": {
                 "type": "json_schema",
                 "json_schema": { "name": "result", "schema": schema },

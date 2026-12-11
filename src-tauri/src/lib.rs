@@ -295,6 +295,11 @@ fn adventure_undo_delete(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn traveller_give(app: AppHandle, id: String) -> Result<(), String> {
+    app.state::<adventure::Adventure>().give_traveller(&app, &id)
+}
+
+#[tauri::command]
 fn home_make(app: AppHandle, id: String) -> Result<(), String> {
     app.state::<adventure::Adventure>().make_furniture(&app, &id)
 }
@@ -826,6 +831,7 @@ pub fn run() {
             adventure_recall,
             adventure_equip,
             home_make,
+            traveller_give,
             home_place,
             home_look,
             adventure_delete_story,

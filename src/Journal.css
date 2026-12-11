@@ -846,3 +846,68 @@ html:has(.journal) #root {
   color: var(--ink-soft);
   font-size: 13px;
 }
+
+/* ---------- Travellers on the road ---------- */
+.journal .road h2 {
+  margin-top: 12px;
+}
+.journal .travellers li {
+  align-items: flex-start;
+  background: #fffaf2;
+  border-color: #ecdcc4;
+}
+.journal .traveller-icon {
+  flex: none;
+  width: 34px;
+  text-align: center;
+  font: 26px/1.2 "Segoe UI Emoji", system-ui, sans-serif;
+  filter: drop-shadow(0 2px 0 #fff) drop-shadow(0 1px 1px rgba(59, 47, 74, 0.25));
+}
+.journal .traveller-life {
+  margin-top: 3px;
+}
+.journal .traveller-news {
+  display: block;
+  margin-top: 2px;
+  color: #7a6f8c;
+  font-style: italic;
+}
+.journal .traveller-line .traveller-news {
+  font-size: 12.5px;
+}
+.journal .traveller-ask {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 4px 4px 4px 8px;
+  border-radius: 8px;
+  background: #fdf0dc;
+}
+.journal .traveller-ask button {
+  flex: none;
+}
+.journal .tag.thanking {
+  align-self: flex-start;
+  margin-top: 5px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: #e6f2dc;
+  color: #4e7a3b;
+  font-size: 11px;
+}
+.journal .farewells {
+  margin: 4px 0 6px;
+  color: var(--ink-soft);
+}
+.journal .farewells summary {
+  cursor: pointer;
+  font-size: 12.5px;
+}
+.journal .farewells li {
+  margin: 4px 0 0;
+  padding: 5px 8px;
+  background: transparent;
+  border-style: dashed;
+}

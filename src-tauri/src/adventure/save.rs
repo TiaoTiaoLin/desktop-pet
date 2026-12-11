@@ -96,6 +96,9 @@ pub struct Entry {
     /// A critter met on the way.
     #[serde(default)]
     pub meeting: Option<Meeting>,
+    /// A traveller met on the road.
+    #[serde(default)]
+    pub traveller: Option<Encounter>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -143,6 +146,9 @@ pub(super) struct Save {
     /// Mochi's room.
     #[serde(default)]
     pub(super) home: Home,
+    /// Travellers Mochi knows from the road.
+    #[serde(default)]
+    pub(super) travellers: Travellers,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -176,6 +182,7 @@ impl Default for Save {
             shop: ShopVisit::default(),
             visit: FriendVisit::default(),
             home: Home::default(),
+            travellers: Travellers::default(),
         }
     }
 }

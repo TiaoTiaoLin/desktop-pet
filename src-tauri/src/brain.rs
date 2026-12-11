@@ -304,6 +304,7 @@ impl Brain {
         found: &[String],
         keepsake: Option<&str>,
         meeting: Option<&str>,
+        traveller: Option<&str>,
     ) -> Option<String> {
         let settings = app.state::<SettingsStore>().get();
         let rules: Vec<&str> = settings.reply_rule().into_iter().chain([STORY_RULES]).collect();
@@ -321,8 +322,9 @@ impl Brain {
             Message::new(
                 "user",
                 format!(
-                    "[You spent {minutes} minutes exploring {place}, carrying {weapon}. {mood} You found: {found}.{}{}]",
+                    "[You spent {minutes} minutes exploring {place}, carrying {weapon}. {mood} You found: {found}.{}{}{}]",
                     meeting.map_or_else(String::new, |m| format!(" {m}")),
+                    traveller.map_or_else(String::new, |t| format!(" {t}")),
                     keepsake.map_or_else(String::new, |k| format!(
                         " At home you keep these treasures from earlier trips: {k}. You may bring one of them into the story in a small, playful way."
                     ))
@@ -334,6 +336,103 @@ impl Brain {
         let (mut text, _) = parser.push(&reply);
         text.push_str(&parser.finish());
         Some(text.trim().to_string()).filter(|t| !t.is_empty())
+    }
+
+    /// The model's words for a traveller moment: a newcomer's name, nature
+    /// and life, or what an old acquaintance is up to. Anything unusable is
+    /// left out, and the hand-written words stay.
+    pub async fn traveller_told(
+        &self,
+        app: &AppHandle,
+        e: &crate::adventure::Encounter,
+        about: Option<&str>,
+        taken: &[String],
+        chinese: bool,
+    ) -> crate::adventure::Told {
+        use crate::adventure::{Event, Told, ask_words, sentence, tidy};
+        let language = if chinese {
+            " Write personality, life and news in Simplified Chinese; the name may be Chinese too."
+        } else {
+            ""
+        };
+        let (task, schema) = if e.event == Event::Arrive {
+            let taken = if taken.is_empty() { String::new() } else { format!(" Don't use these names: {}.", taken.join(", ")) };
+            (
+                format!(
+                    "Invent a new traveller: a {} that Mochi just met on the road. Give it a short, sweet given name (one or two words), \
+                     a personality in a few words, and a life: one short sentence (under 20 words) in the third person about what it's \
+                     doing with its life or where it's going. Then the news: one short sentence (under 20 words) about meeting Mochi today.{taken}",
+                    e.noun
+                ),
+                json!({
+                    "type": "object",
+                    "properties": {
+                        "name": { "type": "string" },
+                        "personality": { "type": "string" },
+                        "life": { "type": "string" },
+                        "news": { "type": "string" }
+                    },
+                    "required": ["name", "personality", "life", "news"]
+                }),
+            )
+        } else {
+            let what = match e.event {
+                Event::Help => format!("Today it helped Mochi find {}.", e.gift.as_deref().unwrap_or("something")),
+                Event::Ask => format!(
+                    "Today it asked Mochi if it could spare {} some day. Say what it needs them for.",
+                    e.ask.as_ref().map_or_else(String::new, ask_words)
+                ),
+                Event::Thanks => format!(
+                    "Mochi had sent it a gift, and today it came back to say thank you, giving Mochi {}. Say how the gift helped.",
+                    e.gift.as_deref().unwrap_or("something")
+                ),
+                Event::Farewell => "Today it said goodbye to Mochi: it's setting off for faraway places. Say where it's heading.".into(),
+                _ => "Today it and Mochi stopped for a chat on the road. Say what's new in its life.".into(),
+            };
+            (
+                format!(
+                    "This traveller is someone Mochi knows: {}. {what} Write the news: one short sentence (under 20 words) in the third person, \
+                     consistent with what came before, moving its life story along a little. Also give its life sentence (under 20 words), \
+                     changed only if something in its life changed, otherwise exactly the same.",
+                    about.unwrap_or(&e.name)
+                ),
+                json!({
+                    "type": "object",
+                    "properties": {
+                        "news": { "type": "string" },
+                        "life": { "type": "string" }
+                    },
+                    "required": ["news", "life"]
+                }),
+            )
+        };
+        let messages = [
+            Message::new(
+                "system",
+                format!(
+                    "You write small characters for a cozy game about Mochi, a little round pet who goes exploring. \
+                     Travellers are gentle wanderers Mochi meets on the road. Keep everything warm, light and safe for all ages: \
+                     no danger, nothing scary or sad beyond a touch of wistfulness, no real-world places or brands. \
+                     Plain text only, no emoji.{language}"
+                ),
+            ),
+            Message::new("user", task),
+        ];
+        let Ok(v) = self.llm.complete_json_with(app, &messages, schema, 0.9, 400).await else { return Told::default() };
+        let max = if chinese { 80 } else { 160 };
+        // Chinese replies often leave off the full stop; English ones that
+        // don't end like a sentence were cut off.
+        let finish = |t: String| match (sentence(&t), chinese) {
+            (true, _) => Some(t),
+            (false, true) => Some(format!("{t}。")),
+            (false, false) => None,
+        };
+        Told {
+            name: tidy(v["name"].as_str(), 24).filter(|n| n.split_whitespace().count() <= 3),
+            personality: tidy(v["personality"].as_str(), 60),
+            life: tidy(v["life"].as_str(), max).and_then(finish),
+            news: tidy(v["news"].as_str(), max).and_then(finish),
+        }
     }
 
     pub async fn greet(&self, app: &AppHandle) -> (&'static str, String) {
