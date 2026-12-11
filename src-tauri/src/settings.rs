@@ -36,6 +36,10 @@ pub struct Settings {
     pub place: Option<Place>,
     /// Richer adventures that may use more CPU, like the live trip window. Off by default.
     pub adventure_mode: bool,
+    /// "Hi Mochi": keeps the microphone open for the wake word. Off by default.
+    pub wake_word: bool,
+    /// How easily the wake word is heard: 1 (strict) to 5 (eager).
+    pub wake_sensitivity: u8,
 }
 
 /// A city, as found by the weather service's place search.
@@ -49,7 +53,7 @@ pub struct Place {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { language: Language::Auto, voice_zh: 3, voice_en: 0, pitch: 1.3, speed: 1.0, weather: false, place: None, adventure_mode: false }
+        Self { language: Language::Auto, voice_zh: 3, voice_en: 0, pitch: 1.3, speed: 1.0, weather: false, place: None, adventure_mode: false, wake_word: false, wake_sensitivity: crate::wake::DEFAULT_SENSITIVITY }
     }
 }
 
@@ -68,6 +72,7 @@ impl Settings {
         }
         self.pitch = if self.pitch.is_finite() { self.pitch.clamp(1.0, 1.6) } else { 1.3 };
         self.speed = if self.speed.is_finite() { self.speed.clamp(0.7, 1.4) } else { 1.0 };
+        self.wake_sensitivity = self.wake_sensitivity.clamp(1, 5);
         self
     }
 

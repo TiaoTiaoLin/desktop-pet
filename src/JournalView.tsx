@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { WeaponIcon } from "./Weapon";
 import { HatIcon } from "./Hat";
+import MochiPortrait from "./MochiPortrait";
 import type { Kind } from "./HeldItem";
 import "./Memories.css";
 import "./Journal.css";
@@ -157,19 +158,23 @@ export default function JournalView() {
 
   return (
     <main className="mem journal">
-      <header className="journal-head">
-        <h1>Mochi's adventures</h1>
+      <header className="nb-cover">
+        <MochiPortrait size={58} away={!!view.trip} />
+        <div className="nb-title">
+          <h1>Mochi's adventures</h1>
+          <span className="meta">
+            {view.odds.rare}% of finds are rare · about {view.odds.gear}% are gear
+          </span>
+        </div>
         <span
           className="power"
-          title={`Gear ${view.gear_power} + happy Mochi ${view.mood_power}${view.sunflower_power ? ` + sunflowers ${view.sunflower_power}` : ""}`}
+          title={`Gear ${view.gear_power} + happy Mochi ${view.mood_power}${view.sunflower_power ? ` + sunflowers ${view.sunflower_power}` : ""}. Power only makes finds better: trips never fail, and nothing is lost while Mochi is away.`}
         >
-          ✦ Power {view.power}
+          <span className="power-star">✦</span>
+          <span className="power-num">{view.power}</span>
+          <span className="power-label">power</span>
         </span>
       </header>
-      <p className="hint">
-        Power only makes finds better. Trips never fail, and nothing is lost while you're away. Right now: {view.odds.rare}% of
-        finds are rare, about {view.odds.gear}% are gear.
-      </p>
 
       <TripCard view={view} onExplore={() => run("adventure_explore")} onRecall={() => run("adventure_recall")} />
       <WishingWell view={view} onWish={(wish) => run("adventure_wish", { wish })} />
@@ -186,7 +191,14 @@ export default function JournalView() {
             ["kitchen", "🍳", "Kitchen", `${view.recipes.filter((r) => r.known).length}/${view.recipes.length}`],
           ] as const
         ).map(([id, icon, label, count]) => (
-          <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}>
+          <button
+            key={id}
+            role="tab"
+            aria-selected={tab === id}
+            className={`tab-${id}${tab === id ? " on" : ""}`}
+            title={`${label} · ${count}`}
+            onClick={() => setTab(id)}
+          >
             <span className="tab-icon">{icon}</span>
             <span className="tab-label">{label}</span>
             <span className="tab-count">{count}</span>
@@ -194,6 +206,7 @@ export default function JournalView() {
         ))}
       </nav>
 
+      <div className={`page page-${tab}`}>
       {tab === "stories" && <Stories view={view} run={run} />}
       {tab === "finds" && <Finds view={view} />}
       {tab === "friends" && <Friends view={view} />}
@@ -202,6 +215,7 @@ export default function JournalView() {
       )}
       {tab === "garden" && <Garden view={view} />}
       {tab === "kitchen" && <Kitchen view={view} onCook={(recipe) => run("adventure_cook", { recipe })} />}
+      </div>
     </main>
   );
 }
@@ -234,16 +248,20 @@ function TripCard({ view, onExplore, onRecall }: { view: View; onExplore: () => 
     return (
       <section className="trip">
         <div className="trip-text">
-          <strong>Mochi is home.</strong>
+          <strong>🏡 Mochi is home</strong>
           <span className="meta">Start a focus session and Mochi explores while you work: the longer, the more it finds.</span>
           {packed}
         </div>
-        <button onClick={onExplore}>Go exploring · {view.explore_minutes} min</button>
+        <button className="primary" onClick={onExplore}>
+          🥾 Explore · {view.explore_minutes} min
+        </button>
       </section>
     );
   }
+  const total = Math.max(1, trip.ends_at - trip.started_at);
   const left = Math.max(0, Math.round(trip.ends_at - now));
   const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+  const done = Math.min(1, Math.max(0, 1 - left / total));
   return (
     <section className="trip out">
       <div className="trip-text">
@@ -252,9 +270,15 @@ function TripCard({ view, onExplore, onRecall }: { view: View; onExplore: () => 
           {trip.kind === "focus" ? `Home when your focus session ends (${clock}).` : `Back in ${clock}.`}
           {trip.critter?.companion && ` ${trip.critter.icon} The ${trip.critter.name.toLowerCase()} came along.`}
         </span>
+        <span className="trail-bar" aria-hidden>
+          <span style={{ width: `${done * 100}%` }} />
+          <span className="trail-walker" style={{ left: `${done * 100}%` }}>
+            🐾
+          </span>
+        </span>
         {packed}
       </div>
-      {trip.kind === "explore" && <button onClick={onRecall}>Call Mochi home</button>}
+      {trip.kind === "explore" && <button onClick={onRecall}>Call home</button>}
     </section>
   );
 }
@@ -267,19 +291,31 @@ function WishingWell({ view, onWish }: { view: View; onWish: (wish: Wish | null)
   const wished = view.wish;
   const describe = (w: Wish) =>
     w.kind === "luck" ? "luck: rare finds more likely" : `a trip to ${view.places.find((p) => p.key === w.treasure)?.name ?? "somewhere special"}`;
+  const [open, setOpen] = useState(false);
+  if (wished) {
+    return (
+      <section className="well wished">
+        <span className="well-icon">🌠</span>
+        <span className="well-line">Mochi wished for {describe(wished)}. It comes true on the next trip.</span>
+        <button className="small" onClick={() => onWish(null)}>
+          Take it back
+        </button>
+      </section>
+    );
+  }
   return (
-    <section className="well">
-      <span className="well-icon">🌠</span>
-      <div className="trip-text">
-        <strong>Wishing well</strong>
-        {wished ? (
-          <span className="meta">Mochi wished for {describe(wished)}. It comes true on the next trip.</span>
-        ) : (
-          <span className="meta">
-            Toss in an extra treasure to wish for the next trip. {spareLine(total, spares)}
-          </span>
-        )}
-        {!wished && (
+    <section className={open ? "well open" : "well"}>
+      <button className="well-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <span className="well-icon">🌠</span>
+        <span className="well-line">
+          <strong>Wishing well</strong>
+          <span className="meta"> · {spares > 0 ? `${spares} extra treasure${spares === 1 ? "" : "s"} to wish with` : "no extras yet"}</span>
+        </span>
+        <span className="well-caret">{open ? "▴" : "▾"}</span>
+      </button>
+      {open && (
+        <div className="well-body">
+          <span className="meta">Toss in an extra treasure to wish for the next trip. {spareLine(total, spares)}</span>
           <div className="wishes">
             <button disabled={spares === 0} onClick={() => onWish({ kind: "luck" })}>
               🍀 Luck
@@ -290,9 +326,8 @@ function WishingWell({ view, onWish }: { view: View; onWish: (wish: Wish | null)
               </button>
             ))}
           </div>
-        )}
-      </div>
-      {wished && <button onClick={() => onWish(null)}>Take it back</button>}
+        </div>
+      )}
     </section>
   );
 }

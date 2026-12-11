@@ -8,6 +8,7 @@ import NoticeCard, { type Notice } from "./NoticeCard";
 import FocusTimer, { type FocusSession } from "./FocusTimer";
 import HoverBar, { type BarAction, type NowPlaying } from "./HoverBar";
 import type { VoiceStatus } from "./voice";
+import type { WakeState } from "./SettingsView";
 import { lowFpsAnimations } from "./lowFps";
 import "./App.css";
 
@@ -30,6 +31,13 @@ export default function App() {
   const [focus, setFocus] = useState<FocusSession | null>(null);
   const [chatStart, setChatStart] = useState<"look" | "listen" | null>(null);
   const [canTalk, setCanTalk] = useState(false);
+  const [wake, setWake] = useState<WakeState | null>(null);
+  /** Counts "Hi Mochi"s, so an open chat starts listening on each. */
+  const [wakes, setWakes] = useState(0);
+  /** Just heard "Hi Mochi": the ears flick for a moment. */
+  const [heard, setHeard] = useState(false);
+  const chatOpenRef = useRef(false);
+  chatOpenRef.current = chatOpen;
   const [hover, setHover] = useState(false);
   const [barOpen, setBarOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
@@ -58,6 +66,14 @@ export default function App() {
       // A newer notice with the same id (e.g. the focus timer) replaces the old one.
       listen<Notice>("notice", (e) => setNotices((n) => [...n.filter((x) => x.id !== e.payload.id), e.payload])),
       listen<FocusSession | null>("focus-state", (e) => setFocus(e.payload)),
+      listen<WakeState>("wake-state", (e) => setWake(e.payload)),
+      // "Hi Mochi": open the chat listening, or listen in the open one.
+      listen("wake-word", () => {
+        setHeard(true);
+        setTimeout(() => setHeard(false), 700);
+        if (chatOpenRef.current) setWakes((n) => n + 1);
+        else openChat("listen");
+      }),
       listen<{ weapon: string | null; hat: string | null; badge: boolean }>("adventure-changed", (e) => {
         setWeapon(e.payload.weapon);
         setHat(e.payload.hat);
@@ -74,6 +90,7 @@ export default function App() {
       setBadge(v.badge);
     });
     invoke<VoiceStatus>("voice_status").then((v) => setCanTalk(v.listen));
+    invoke<WakeState>("wake_state").then(setWake);
     return () => offs.forEach((off) => off.then((f) => f()));
   }, [openChat]);
 
@@ -128,6 +145,10 @@ export default function App() {
         return invoke("open_journal");
       case "settings":
         return invoke("open_settings");
+      case "wake-pause":
+        return invoke("wake_pause", { paused: true });
+      case "wake-resume":
+        return invoke("wake_pause", { paused: false });
       case "ball":
       case "strawberry":
         return invoke("toy_toggle", { kind: action });
@@ -171,11 +192,11 @@ export default function App() {
           {notices.map((n) => (
             <NoticeCard key={n.id} notice={n} onAction={(a) => answerNotice(n, a)} />
           ))}
-          {chatOpen && <ChatPanel lookFirst={chatStart === "look"} listenFirst={chatStart === "listen"} onClose={() => setChatOpen(false)} />}
+          {chatOpen && <ChatPanel lookFirst={chatStart === "look"} listenFirst={chatStart === "listen"} wakes={wakes} onClose={() => setChatOpen(false)} />}
         </div>
       )}
       {barShown && (
-        <HoverBar ref={barRef} canTalk={canTalk} focusing={focus !== null} nowPlaying={nowPlaying} onAction={barAction} />
+        <HoverBar ref={barRef} canTalk={canTalk} focusing={focus !== null} wakePaused={wake?.on ? wake.paused : null} nowPlaying={nowPlaying} onAction={barAction} />
       )}
       <div
         ref={hitRef}
@@ -185,7 +206,7 @@ export default function App() {
         onDoubleClick={() => openChat()}
         onContextMenu={() => (pinned ? closeBar() : setPinned(true))}
       >
-        <Pet anim={state.anim} facing={state.facing} feel={state.feel} tired={state.tired} gaze={gaze} outfit={outfit} weapon={weapon} hat={hat} held={state.held} badge={badge} />
+        <Pet anim={state.anim} facing={state.facing} feel={state.feel} tired={state.tired} gaze={gaze} outfit={outfit} weapon={weapon} hat={hat} held={state.held} badge={badge} listening={!!wake?.on && wake.listening} heard={heard} />
         {focus && <FocusTimer session={focus} />}
       </div>
     </div>

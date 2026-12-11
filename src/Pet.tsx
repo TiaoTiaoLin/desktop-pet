@@ -70,13 +70,17 @@ type Props = {
   held: Kind | null;
   /** Every treasure found: Mochi wears its explorer's badge. */
   badge: boolean;
+  /** "Hi Mochi" is listening: the ears perk up and twitch now and then. */
+  listening?: boolean;
+  /** Just heard "Hi Mochi": both ears flick up. */
+  heard?: boolean;
 };
 
 /**
  * "Mochi": an original, chubby, always-sleepy creature, drawn facing left.
  * Placeholder art; swap for your own later.
  */
-export default function Pet({ anim, facing, feel, tired, gaze, outfit, weapon, hat, held, badge }: Props) {
+export default function Pet({ anim, facing, feel, tired, gaze, outfit, weapon, hat, held, badge, listening = false, heard = false }: Props) {
   if (anim === "away") return <Signpost />;
   const warm = outfit === "cold" || outfit === "snow";
   // Setting out, on the trail and coming home, Mochi wears its adventure hat.
@@ -90,7 +94,10 @@ export default function Pet({ anim, facing, feel, tired, gaze, outfit, weapon, h
     "--gy": (gaze[1] / 10) * 2,
   } as CSSProperties;
   return (
-    <div className={`pet anim-${anim} feel-${feel}${tired ? " tired" : ""}`} style={style}>
+    <div
+      className={`pet anim-${anim} feel-${feel}${tired ? " tired" : ""}${listening ? " listening" : ""}${heard ? " heard" : ""}`}
+      style={style}
+    >
       <svg viewBox="0 0 120 100" className="pet-svg" aria-hidden>
         <ellipse className="shadow" cx="60" cy="97" rx="44" ry="4" />
         <g className="facing">
@@ -131,8 +138,8 @@ export default function Pet({ anim, facing, feel, tired, gaze, outfit, weapon, h
               <path className="leaf" d="M52 8 C 44 2, 36 6, 36 10 C 42 14, 50 13, 52 8 Z" />
             </g>
             {/* Ears sit behind the body */}
-            <circle className="skin" cx="34" cy="28" r="8" />
-            <circle className="skin" cx="84" cy="28" r="8" />
+            <circle className="skin ear ear-left" cx="34" cy="28" r="8" />
+            <circle className="skin ear ear-right" cx="84" cy="28" r="8" />
             {/* Feet */}
             <ellipse className="foot" cx="38" cy="94" rx="12" ry="5" />
             <ellipse className="foot" cx="80" cy="94" rx="12" ry="5" />

@@ -42,7 +42,17 @@ export class Speaker {
   /** The id of the reply being spoken (0 if none). */
   private current = 0;
 
-  constructor(private onChange: (speaking: boolean) => void) {}
+  private onChange: (speaking: boolean) => void;
+
+  constructor(onChange: (speaking: boolean) => void) {
+    // "Hi Mochi" stops listening while Mochi talks, so it never wakes itself.
+    let last = false;
+    this.onChange = (speaking) => {
+      if (speaking !== last) invoke("wake_speaking", { speaking });
+      last = speaking;
+      onChange(speaking);
+    };
+  }
 
   /** Speaks `text`; `settings` previews a voice that isn't saved yet. */
   async say(text: string, settings?: Settings) {

@@ -1,3 +1,79 @@
+/* ---------- The window: a slim sidebar, and one section at a time ---------- */
+html:has(.settings-app),
+html:has(.settings-app) body,
+html:has(.settings-app) #root {
+  background: #faf7fd;
+}
+.settings-app {
+  display: flex;
+  height: 100%;
+}
+.settings-app .side {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 64px;
+  padding: 12px 6px;
+  box-sizing: border-box;
+  background: #f1eaf9;
+  border-right: 1px solid #e4dcef;
+}
+.settings-app .side button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 7px 0 5px;
+  border: none;
+  border-radius: 12px;
+  background: none;
+  color: #8a7f99;
+  font: 11px/1.2 system-ui, "Microsoft YaHei UI", sans-serif;
+  cursor: pointer;
+  transition: background 0.12s;
+}
+.settings-app .side button:hover {
+  background: #e8ddf5;
+}
+.settings-app .side button.on {
+  background: #fff;
+  color: #3b2f4a;
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(107, 90, 134, 0.2);
+}
+.settings-app .side-icon {
+  font: 19px "Segoe UI Emoji", system-ui, sans-serif;
+}
+.settings-app .mem.settings {
+  flex: 1;
+  min-width: 0;
+  padding-top: 14px;
+  animation: pane-in 0.18s ease-out;
+}
+@keyframes pane-in {
+  from { opacity: 0; transform: translateY(4px); }
+}
+.settings .pane-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #ece4f5;
+}
+.settings .pane-head h1 {
+  font-size: 18px;
+}
+.settings .pane-head > div {
+  display: flex;
+  flex-direction: column;
+}
+.settings .pane-head + h2,
+.settings .pane-head + .error + h2 {
+  margin-top: 4px;
+}
+
 .settings .choices {
   display: flex;
   flex-direction: column;
@@ -17,6 +93,58 @@
 .settings .choice.wide {
   grid-template-columns: auto auto 1fr;
 }
+/* On/off rows: the name and its note on the left, a switch on the right. */
+.settings-app .choice.wide {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "label toggle" "note toggle";
+  row-gap: 1px;
+  padding: 10px 12px;
+}
+.settings-app .choice.wide input {
+  grid-area: toggle;
+}
+.settings-app .choice.wide .choice-label {
+  grid-area: label;
+}
+.settings-app .choice.wide .meta {
+  grid-area: note;
+}
+.settings-app .choice input[type="checkbox"] {
+  appearance: none;
+  position: relative;
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  background: #d9d0e6;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.settings-app .choice input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(59, 47, 74, 0.3);
+  transition: transform 0.15s;
+}
+.settings-app .choice input[type="checkbox"]:checked {
+  background: #8f74b8;
+}
+.settings-app .choice input[type="checkbox"]:checked::after {
+  transform: translateX(16px);
+}
+.settings-app .choice input[type="checkbox"]:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.settings-app .choice input[type="checkbox"]:focus-visible {
+  outline: 2px solid #8f74b8;
+  outline-offset: 2px;
+}
 .settings .choice.on {
   border-color: #8f74b8;
   background: #f3edfb;
@@ -30,11 +158,11 @@
 .settings .voice-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   margin-bottom: 8px;
 }
 .settings .voice-lang {
-  width: 54px;
+  width: 46px;
   font-weight: 600;
 }
 .settings .voice-row select {
@@ -47,7 +175,7 @@
   background: #fff;
 }
 .settings .voice-row button {
-  padding: 4px 8px;
+  padding: 4px 6px;
   border: 1px solid #d6cae6;
   border-radius: 8px;
   background: #fff;
@@ -58,11 +186,12 @@
   background: #f3edfb;
 }
 .settings .voice-row .play {
-  min-width: 72px;
+  min-width: 0;
+  white-space: nowrap;
 }
 .settings .slider {
   display: grid;
-  grid-template-columns: 90px minmax(0, 1fr) 96px;
+  grid-template-columns: 72px minmax(0, 1fr) 84px;
   align-items: center;
   gap: 12px;
   margin: 10px 0;
@@ -252,4 +381,15 @@
 .settings button:disabled {
   opacity: 0.55;
   cursor: default;
+}
+
+.settings .warning {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid #ecd9a0;
+  border-radius: 10px;
+  background: #fffaf0;
+  color: #6b5a3a;
+  font-size: 13px;
+  line-height: 1.45;
 }

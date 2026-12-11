@@ -51,6 +51,8 @@ fn part_files(app: &AppHandle, part: Part) -> (Vec<PathBuf>, Vec<PathBuf>) {
             (dirs, crate::llm::model_files(app))
         }
         Part::Voice => (crate::voice::voice_dir(app).into_iter().collect(), Vec::new()),
+        // Lives inside the voice folder, so it's counted (and removed) with Voice.
+        Part::Wake => (crate::voice::wake_model_dir(app).into_iter().collect(), Vec::new()),
     }
 }
 
@@ -104,6 +106,7 @@ pub fn status(app: &AppHandle) -> StorageStatus {
             let installed = match part {
                 Part::Chat => crate::llm::chat_ready(app),
                 Part::Voice => crate::voice::voice_ready(app),
+                Part::Wake => crate::voice::wake_model_dir(app).is_some(),
             };
             let (dirs, files) = part_files(app, part);
             let all: Vec<PathBuf> = dirs.into_iter().chain(files).collect();
@@ -136,6 +139,7 @@ pub fn remove(app: &AppHandle, part: Part) -> Result<(), String> {
     match part {
         Part::Chat => app.state::<Brain>().llm.shutdown(),
         Part::Voice => app.state::<crate::voice::Voice>().unload(),
+        Part::Wake => {}
     }
     let in_use = |e: std::io::Error| format!("Some files are still in use ({e}). Restart Mochi and try again.");
     for f in &files {

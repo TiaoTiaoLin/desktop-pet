@@ -14,6 +14,7 @@ Waddles along the taskbar, hops onto your windows and climbs the screen edges. T
 ### 💬 Talks with you
 - **Chat** in a bubble above its head. It remembers you and your recent chats.
 - **Talk out loud** 🎤, and it answers in its own voice (English or 中文).
+- **Say "Hi Mochi"** to start talking hands-free (off by default). Mochi perks up its ears while it listens, and steps aside while another app uses the mic.
 - **Ask about your screen** 👁: translate, summarise or explain whatever's showing.
 - **Reminders and focus timers** in plain words: *"remind me at 3 to call mum"*.
 - A good-morning hello with today's reminders, and a nudge when you've sat too long.
@@ -66,9 +67,9 @@ You need Windows 10 or 11 (64-bit), an NVIDIA GPU (tested on an RTX 5070 Laptop 
 
 ## Using Mochi
 
-- **Hover** over Mochi for its menu bar (right-click pins it open): 💬 chat · 🎤 talk · 👁 screen · 🍅 focus · 🧠 memories · 🗺 journal · ⋯ more.
-- **The journal** 🗺 holds your stories, finds, friends, gear, garden and kitchen. Hover a story and press × to delete it.
-- **Settings** ⚙: language, voice, weather, adventure mode, start with Windows, and storage: see what Mochi takes up, remove an AI part, or back Mochi up to a file.
+- **Hover** over Mochi for its menu bar (right-click pins it open): 💬 chat · 🎤 talk · 👁 screen · 🍅 focus · 🗺 journal · ⋯ more (toys, 🧠 memories, settings).
+- **The journal** 🗺 is Mochi's notebook: stories, a sticker album of finds and friends, gear, garden and kitchen. Hover a story and press × to delete it.
+- **Settings** ⚙: language and voice, Hi Mochi, weather, adventure mode, start with Windows, and storage: see what Mochi takes up, remove an AI part, or back Mochi up to a file.
 - **Keys in the chat:** Enter sends. Esc stops listening, then speaking, then closes the chat.
 
 ## Build from source
@@ -77,12 +78,12 @@ Needs [Rust](https://rustup.rs/), [Node.js](https://nodejs.org/) 20+ and the [Ta
 
 ```powershell
 npm install
-powershell -ExecutionPolicy Bypass -File scripts/fetch-ai.ps1   # AI runtime and models, ~4.3 GB, resumable
+powershell -ExecutionPolicy Bypass -File scripts/fetch-ai.ps1   # AI runtime and models, ~4.4 GB, resumable
 npm run tauri dev                                                # run Mochi
 npm run tauri build                                              # build the installer
 ```
 
-Built with [Tauri 2](https://tauri.app/) (Rust) and React + TypeScript. Chat runs on a local [llama.cpp](https://github.com/ggml-org/llama.cpp) server with Qwen3-VL 4B, and speech on [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (SenseVoice for listening, Kokoro for Mochi's voice).
+Built with [Tauri 2](https://tauri.app/) (Rust) and React + TypeScript. Chat runs on a local [llama.cpp](https://github.com/ggml-org/llama.cpp) server with Qwen3-VL 4B, and speech on [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (SenseVoice for listening, Kokoro for Mochi's voice, a small keyword spotter for "Hi Mochi").
 
 <details>
 <summary><b>Project layout</b></summary>
@@ -92,6 +93,7 @@ Built with [Tauri 2](https://tauri.app/) (Rust) and React + TypeScript. Chat run
 | `src-tauri/src/pet.rs` | The pet's body: physics, behaviour, window climbing, toys and garden chores |
 | `src-tauri/src/brain.rs`, `llm.rs`, `actions.rs` | Chat, persona, memory, and the llama-server process |
 | `src-tauri/src/voice.rs`, `numbers.rs` | Listening and speaking |
+| `src-tauri/src/wake.rs`, `mic.rs` | The opt-in "Hi Mochi" wake word, and which apps are using the mic |
 | `src-tauri/src/screen.rs` | Screen capture and Windows OCR for 👁 |
 | `src-tauri/src/platforms.rs` | Finding the window tops Mochi can stand on |
 | `src-tauri/src/focus.rs`, `greeting.rs`, `notice.rs` | Focus timer, break nudges, morning greeting and notices |

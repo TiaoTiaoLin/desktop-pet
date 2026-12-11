@@ -1,0 +1,83 @@
+.portrait {
+  display: block;
+  flex: none;
+  overflow: visible;
+}
+.portrait .p-body {
+  transform-origin: 60px 96px;
+  animation: portrait-breathe 3.6s ease-in-out infinite;
+}
+.portrait.away .p-body {
+  animation: portrait-hop 1.4s ease-in-out infinite;
+}
+.portrait .p-shadow {
+  fill: rgba(59, 47, 74, 0.12);
+}
+.portrait .p-skin {
+  fill: #b9a7d6;
+  stroke: #3b2f4a;
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+.portrait .p-foot {
+  fill: #9d89c0;
+  stroke: #3b2f4a;
+  stroke-width: 3;
+}
+.portrait .p-belly {
+  fill: #fde4ec;
+}
+.portrait .p-stem {
+  fill: none;
+  stroke: #3b2f4a;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+.portrait .p-leaf {
+  fill: #8fd18b;
+  stroke: #3b2f4a;
+  stroke-width: 2;
+}
+.portrait .p-cheek {
+  fill: #f6b3c6;
+  opacity: 0.8;
+}
+.portrait .p-eye,
+.portrait .p-mouth,
+.portrait .p-strap {
+  fill: none;
+  stroke: #3b2f4a;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.portrait .p-strap {
+  stroke: #a9774a;
+  stroke-width: 4;
+}
+.portrait .p-eye-dot {
+  fill: #3b2f4a;
+}
+.portrait .p-pack {
+  fill: #d9a066;
+  stroke: #3b2f4a;
+  stroke-width: 3;
+}
+.portrait .p-mouth-open {
+  fill: #e0607e;
+  stroke: #3b2f4a;
+  stroke-width: 2;
+  transform-origin: 59px 58px;
+  animation: portrait-talk 0.32s ease-in-out infinite alternate;
+}
+@keyframes portrait-breathe {
+  0%, 100% { transform: scale(1, 1); }
+  50% { transform: scale(1.02, 0.98); }
+}
+@keyframes portrait-hop {
+  0%, 100% { transform: translateY(0); }
+  40% { transform: translateY(-4px); }
+}
+@keyframes portrait-talk {
+  from { transform: scaleY(0.3); }
+  to { transform: scaleY(1); }
+}

@@ -4,7 +4,8 @@
 //! model for the GPU.
 //!
 //! The microphone is only open while you are talking to Mochi: from the 🎤
-//! click until you pause (or click again).
+//! click until you pause (or click again). The opt-in "Hi Mochi" wake word
+//! (wake.rs) is the one exception.
 
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
@@ -62,6 +63,7 @@ struct Files {
     vad: PathBuf,
     stt: Option<PathBuf>,
     tts: Option<PathBuf>,
+    kws: Option<PathBuf>,
 }
 
 #[derive(Default)]
@@ -96,6 +98,11 @@ impl Voice {
         if let Ok(mut tts) = self.tts.lock() {
             *tts = None;
         }
+    }
+
+    /// A 🎤 listen is under way (the wake word lets go of the microphone then).
+    pub fn is_listening(&self) -> bool {
+        self.listening.lock().map(|l| l.current.is_some()).unwrap_or(false)
     }
 
     pub fn status(&self, app: &AppHandle) -> VoiceStatus {
@@ -363,6 +370,11 @@ pub fn voice_dir(app: &AppHandle) -> Option<std::path::PathBuf> {
     find_files(app).and_then(|f| f.vad.parent().map(Path::to_path_buf))
 }
 
+/// The "Hi Mochi" keyword model's folder, if it's installed.
+pub fn wake_model_dir(app: &AppHandle) -> Option<PathBuf> {
+    find_files(app).and_then(|f| f.kws)
+}
+
 /// Both listening and speaking models are installed.
 pub fn voice_ready(app: &AppHandle) -> bool {
     find_files(app).is_some_and(|f| f.stt.is_some() && f.tts.is_some())
@@ -382,6 +394,7 @@ fn find_files(app: &AppHandle) -> Option<Files> {
         vad: dir.join("silero_vad.onnx"),
         stt: sub("sherpa-onnx-sense-voice", "model.int8.onnx"),
         tts: sub("kokoro", "model.onnx"),
+        kws: sub("sherpa-onnx-kws", "tokens.txt"),
     })
 }
 
@@ -404,7 +417,7 @@ fn vad_config(model: &Path) -> VadModelConfig {
 
 /// Opens the default microphone. Returns the stream (recording stops when it
 /// is dropped), its sample rate, and a channel of mono f32 chunks.
-fn open_microphone() -> Result<(cpal::Stream, u32, mpsc::Receiver<Vec<f32>>), String> {
+pub(crate) fn open_microphone() -> Result<(cpal::Stream, u32, mpsc::Receiver<Vec<f32>>), String> {
     let device = cpal::default_host()
         .default_input_device()
         .ok_or("No microphone found. Check that one is plugged in and enabled in Windows sound settings.")?;

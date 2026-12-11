@@ -22,6 +22,8 @@ pub enum Part {
     Chat,
     /// Listening and speaking: SenseVoice, Silero VAD and Kokoro.
     Voice,
+    /// The small "Hi Mochi" keyword model, fetched when you turn the wake word on.
+    Wake,
 }
 
 enum Unpack {
@@ -97,6 +99,14 @@ const DOWNLOADS: &[Download] = &[
         url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_1.tar.bz2",
         sha: "b78e1ac42b852e839cceaafbe88f66806bf5860992d1d7b9a3f2ad1198427aed",
         size: 364_855_331,
+        unpack: Unpack::VoiceArchive,
+    },
+    Download {
+        part: Part::Wake,
+        name: "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20.tar.bz2",
+        url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20.tar.bz2",
+        sha: "68447f4fbc67e70eee3a93961f36e81e98f47aef73ce7e7ca00885c6cd3616a6",
+        size: 32_885_699,
         unpack: Unpack::VoiceArchive,
     },
 ];
@@ -194,6 +204,7 @@ impl Setup {
             .filter(|d| match d.part {
                 Part::Chat => !crate::llm::chat_ready(app),
                 Part::Voice => !crate::voice::voice_ready(app),
+                Part::Wake => crate::voice::wake_model_dir(app).is_none(),
             })
             .collect();
         let total: u64 = wanted.iter().map(|d| d.size).sum();
@@ -393,6 +404,7 @@ mod tests {
     fn sizes_add_up_to_what_the_window_promises() {
         assert_eq!(part_size(Part::Chat), 3_612_961_642);
         assert_eq!(part_size(Part::Voice), 531_283_063);
+        assert_eq!(part_size(Part::Wake), 32_885_699);
         assert!(DOWNLOADS.iter().all(|d| d.sha.len() == 64 && d.url.starts_with("https://")));
     }
 

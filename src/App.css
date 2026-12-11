@@ -853,13 +853,17 @@ body,
 .panel {
   position: absolute;
   left: 8px;
-  right: 8px;
+  right: 4px;
   bottom: 106px;
-  max-height: 280px;
+  max-height: 292px;
+  /* Room for the chat's close button, which sits over its top-right corner. */
+  padding: 12px 4px 0 0;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  /* Too many notices scroll rather than getting cut off at the top. */
+  /* Too many notices scroll rather than getting cut off at the top; never sideways. */
+  overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: #cbbfdd transparent;
@@ -1115,14 +1119,40 @@ body,
   padding: 4px 0 10px;
 }
 .bar {
+  position: relative;
   display: flex;
-  gap: 2px;
-  padding: 3px 4px;
-  background: rgba(255, 253, 251, 0.96);
+  align-items: center;
+  padding: 3px;
+  background: rgba(255, 253, 251, 0.97);
   border: 2px solid #3b2f4a;
   border-radius: 999px;
   box-shadow: 0 3px 0 rgba(59, 47, 74, 0.25);
   animation: bar-in 0.16s ease-out;
+}
+/* Small groups with a soft dot between them. */
+.bar-group {
+  display: flex;
+  gap: 1px;
+}
+.bar-group + .bar-group {
+  position: relative;
+  margin-left: 9px;
+}
+.bar-group + .bar-group::before {
+  content: "";
+  position: absolute;
+  left: -6px;
+  top: 50%;
+  width: 3px;
+  height: 3px;
+  margin-top: -1.5px;
+  border-radius: 50%;
+  background: #cfc4dc;
+}
+.bar-btn.more {
+  margin-left: 4px;
+  font-weight: 700;
+  color: #8a7f99;
 }
 .bar-btn {
   width: 24px;
@@ -1131,23 +1161,39 @@ body,
   border: none;
   border-radius: 50%;
   background: transparent;
-  font: 13px/24px "Segoe UI Emoji", system-ui, sans-serif;
+  font: 14px/24px "Segoe UI Emoji", system-ui, sans-serif;
   color: #3b2f4a;
   cursor: pointer;
   transition: background 0.12s, transform 0.12s;
 }
 .bar-btn:hover {
   background: #efe7f7;
-  transform: translateY(-1px);
+  transform: translateY(-1px) scale(1.08);
 }
 .bar-btn:active {
   transform: translateY(1px);
 }
-.bar-btn.more {
-  font-weight: 700;
-}
 .bar-btn.danger:hover {
   background: #fde0e0;
+}
+/* The hovered button's name, above the bar and the music strip (below, Mochi's head would cover it). */
+.bar-caption {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  bottom: calc(100% + 1px);
+  transform: translateX(-50%);
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #3b2f4a;
+  color: #fffdfb;
+  font: 11px/16px system-ui, "Microsoft YaHei UI", sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: caption-in 0.12s ease-out;
+}
+@keyframes caption-in {
+  from { opacity: 0; transform: translate(-50%, 2px); }
 }
 @keyframes bar-in {
   from { opacity: 0; transform: translateY(4px) scale(0.96); }
@@ -1295,4 +1341,76 @@ body,
 }
 .anim-cook .arm-l {
   animation: arm-wave 0.8s ease-in-out infinite;
+}
+
+/* "Hi Mochi" is listening: the ears perk up (higher, tipped outward) and one
+   twitches now and then, like a hamster listening. Hearing it: both flick. */
+.pet .ear {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transition: transform 0.35s ease-out;
+}
+.pet.listening .ear-left {
+  transform: translate(-1px, -4px) rotate(-12deg);
+  animation: ear-twitch-left 5s ease-in-out infinite;
+}
+.pet.listening .ear-right {
+  transform: translate(1px, -4px) rotate(12deg);
+  animation: ear-twitch-right 5s ease-in-out 2.5s infinite;
+}
+.pet.heard .ear-left {
+  animation: ear-flick-left 0.7s ease-out;
+}
+.pet.heard .ear-right {
+  animation: ear-flick-right 0.7s ease-out;
+}
+@keyframes ear-twitch-left {
+  0%, 88%, 100% { transform: translate(-1px, -4px) rotate(-12deg); }
+  92% { transform: translate(-1px, -5px) rotate(-24deg); }
+  96% { transform: translate(-1px, -4px) rotate(-8deg); }
+}
+@keyframes ear-twitch-right {
+  0%, 88%, 100% { transform: translate(1px, -4px) rotate(12deg); }
+  92% { transform: translate(1px, -5px) rotate(24deg); }
+  96% { transform: translate(1px, -4px) rotate(8deg); }
+}
+@keyframes ear-flick-left {
+  0%, 100% { transform: translate(-1px, -4px) rotate(-12deg); }
+  35% { transform: translate(-2px, -8px) rotate(-22deg); }
+  65% { transform: translate(-1px, -5px) rotate(-16deg); }
+}
+@keyframes ear-flick-right {
+  0%, 100% { transform: translate(1px, -4px) rotate(12deg); }
+  35% { transform: translate(2px, -8px) rotate(22deg); }
+  65% { transform: translate(1px, -5px) rotate(16deg); }
+}
+
+/* The "Hi Mochi" button: a tiny Mochi, ears perked or drooped. */
+.ears-icon {
+  width: 18px;
+  height: 18px;
+  margin-top: -2px;
+  vertical-align: middle;
+  overflow: visible;
+}
+.ears-skin {
+  fill: #b9a7d6;
+  stroke: #3b2f4a;
+  stroke-width: 1.8;
+}
+.ears-eye {
+  fill: #3b2f4a;
+}
+.ears-shut {
+  fill: none;
+  stroke: #3b2f4a;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+.ears-icon.paused .ears-skin {
+  fill: #d9d0e6;
+  stroke: #7d7290;
+}
+.ears-icon.paused .ears-shut {
+  stroke: #7d7290;
 }

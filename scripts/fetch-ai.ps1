@@ -64,6 +64,13 @@ $voiceArchives = @(
         Url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_1.tar.bz2"
         Sha = "b78e1ac42b852e839cceaafbe88f66806bf5860992d1d7b9a3f2ad1198427aed"
         Folder = "kokoro-multi-lang-v1_1"
+    },
+    @{
+        # Keyword spotting for the opt-in "Hi Mochi" wake word (Chinese and English).
+        Name = "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20.tar.bz2"
+        Url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20.tar.bz2"
+        Sha = "68447f4fbc67e70eee3a93961f36e81e98f47aef73ce7e7ca00885c6cd3616a6"
+        Folder = "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20"
     }
 )
 $voiceFiles = @(

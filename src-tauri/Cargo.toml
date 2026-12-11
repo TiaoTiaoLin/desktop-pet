@@ -44,6 +44,7 @@ windows-sys = { version = "0.59", features = [
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
 # WinRT APIs for Windows' built-in OCR.
@@ -55,7 +56,13 @@ windows = { version = "0.61", features = [
     "Media_Control",
     "Media_Ocr",
     "Storage_Streams",
+    "Win32_Devices_FunctionDiscovery",
+    "Win32_Media_Audio",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
     "Win32_System_WinRT",
+    "Win32_UI_Shell_PropertiesSystem",
 ] }
 
 # Dev builds: keep debug info for our own code only. Full debug info for

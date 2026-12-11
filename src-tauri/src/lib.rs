@@ -8,6 +8,7 @@ mod greeting;
 mod input;
 mod llm;
 mod media;
+mod mic;
 mod mood;
 mod notice;
 mod numbers;
@@ -19,6 +20,7 @@ mod setup;
 mod storage;
 mod toy;
 mod voice;
+mod wake;
 mod weather;
 
 use std::sync::{Arc, Mutex};
@@ -291,7 +293,27 @@ fn settings_set(app: AppHandle, settings: Settings) -> Result<Settings, String> 
     let _ = app.emit("settings-changed", &saved);
     app.state::<Weather>().refresh_now();
     send(&app, Cmd::AdventureMode(saved.adventure_mode));
+    app.state::<wake::Wake>().configure(&app, saved.wake_word, saved.wake_sensitivity);
     Ok(saved)
+}
+
+// ---- "Hi Mochi" (opt-in wake word) ----
+
+#[tauri::command]
+fn wake_state(app: AppHandle) -> wake::WakeState {
+    app.state::<wake::Wake>().state(&app)
+}
+
+/// Pauses or resumes listening for the wake word (from the hover bar).
+#[tauri::command]
+fn wake_pause(app: AppHandle, paused: bool) {
+    app.state::<wake::Wake>().pause(&app, paused);
+}
+
+/// The page tells us while Mochi's voice plays, so it never wakes itself.
+#[tauri::command]
+fn wake_speaking(wake: State<wake::Wake>, speaking: bool) {
+    wake.speaking(speaking);
 }
 
 // ---- weather (opt-in, the only thing that goes online) ----
@@ -635,6 +657,7 @@ pub fn run() {
             app.manage(media::Media::default());
             app.manage(Focus::default());
             app.manage(Voice::default());
+            app.manage(wake::Wake::default());
             app.manage(setup::Setup::default());
             let hits = pet::HitRegions::default();
             app.manage(hits.clone());
@@ -695,6 +718,11 @@ pub fn run() {
             adventure::spawn(app.handle().clone());
             weather::spawn(app.handle().clone());
             media::spawn(app.handle().clone());
+            {
+                let s = app.state::<SettingsStore>().get();
+                app.state::<wake::Wake>().configure(app.handle(), s.wake_word, s.wake_sensitivity);
+            }
+            wake::spawn(app.handle().clone());
 
             // First launch without the AI files: offer to download them, once.
             let ready = llm::chat_ready(app.handle()) && voice::voice_ready(app.handle());
@@ -757,6 +785,9 @@ pub fn run() {
             voice_stop,
             voice_speak,
             voice_hush,
+            wake_state,
+            wake_pause,
+            wake_speaking,
             weather_status,
             weather_outfit,
             weather_preview,

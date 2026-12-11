@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Outfit } from "./Pet";
 import { Speaker, type VoiceStatus } from "./voice";
+import MochiPortrait from "./MochiPortrait";
 import "./Memories.css";
 import "./Settings.css";
 
@@ -16,7 +17,23 @@ export type Settings = {
   weather: boolean;
   place: Place | null;
   adventure_mode: boolean;
+  wake_word: boolean;
+  wake_sensitivity: number;
 };
+export type WakeState = {
+  on: boolean;
+  ready: boolean;
+  paused: boolean;
+  listening: boolean;
+  error: string | null;
+  waiting_for: string[];
+  bluetooth: string | null;
+};
+type Progress =
+  | { kind: "downloading" | "preparing"; file: string; done: number; total: number }
+  | { kind: "finished" }
+  | { kind: "cancelled" }
+  | { kind: "failed"; message: string };
 type Place = { name: string; lat: number; lon: number };
 type WeatherStatus = { outfit: Outfit | null; summary: string | null; fetched_at: number | null; error: string | null };
 
@@ -50,8 +67,19 @@ const SAMPLE = {
   en: "Hi there! Don't forget to drink some water and take a little break.",
 };
 
-/** The settings window: Mochi's language and voice. */
+type Section = "voice" | "wake" | "weather" | "adventures" | "startup" | "storage";
+const SECTIONS: { id: Section; icon: string; label: string; title: string; blurb: string }[] = [
+  { id: "voice", icon: "🗣", label: "Voice", title: "Language & voice", blurb: "How Mochi listens, talks and sounds." },
+  { id: "wake", icon: "🐹", label: "Hi Mochi", title: "Hi Mochi", blurb: "Wake Mochi just by saying hello." },
+  { id: "weather", icon: "⛅", label: "Weather", title: "Weather", blurb: "Mochi dresses for the day outside." },
+  { id: "adventures", icon: "🗺", label: "Trips", title: "Adventures", blurb: "How Mochi's trips look on your desktop." },
+  { id: "startup", icon: "🚀", label: "Startup", title: "Starting up", blurb: "When Mochi wakes up with your PC." },
+  { id: "storage", icon: "💾", label: "Storage", title: "Storage", blurb: "What Mochi keeps, and backing it up." },
+];
+
+/** The settings window: one section at a time, picked from the sidebar. */
 export default function SettingsView() {
+  const [section, setSection] = useState<Section>("voice");
   const [settings, setSettings] = useState<Settings | null>(null);
   const [voice, setVoice] = useState<VoiceStatus>({ listen: false, speak: false });
   const [playing, setPlaying] = useState(false);
@@ -65,7 +93,7 @@ export default function SettingsView() {
     return () => speaker.current?.stop();
   }, []);
 
-  if (!settings) return <main className="mem">{error ?? "Loading…"}</main>;
+  if (!settings) return <main className="mem settings">{error ?? "Loading…"}</main>;
 
   async function save(change: Partial<Settings>) {
     const next = { ...settings!, ...change };
@@ -124,88 +152,230 @@ export default function SettingsView() {
     { value: "en", label: "English", hint: "Listen for English only, and reply in English" },
   ];
 
+  const current = SECTIONS.find((x) => x.id === section)!;
   return (
-    <main className="mem settings">
-      <h1>Mochi settings</h1>
-      {error && <p className="error">{error}</p>}
-
-      <h2>Language</h2>
-      <div className="choices">
-        {languages.map((l) => (
-          <label key={l.value} className={settings.language === l.value ? "choice on" : "choice"}>
-            <input
-              type="radio"
-              name="language"
-              checked={settings.language === l.value}
-              onChange={() => save({ language: l.value })}
-            />
-            <span className="choice-label">{l.label}</span>
-            <span className="meta">{l.hint}</span>
-          </label>
+    <div className="settings-app">
+      <nav className="side" aria-label="Settings sections">
+        {SECTIONS.map((x) => (
+          <button
+            key={x.id}
+            className={x.id === section ? "on" : ""}
+            aria-current={x.id === section ? "page" : undefined}
+            title={x.title}
+            onClick={() => setSection(x.id)}
+          >
+            <span className="side-icon">{x.icon}</span>
+            <span className="side-label">{x.label}</span>
+          </button>
         ))}
-      </div>
-      <p className="hint">
-        Picking one language makes speech recognition much more reliable with accents, and Mochi always answers in
-        it.
-      </p>
+      </nav>
+      <main className="mem settings" key={section}>
+        <header className="pane-head">
+          <MochiPortrait size={50} talking={playing} />
+          <div>
+            <h1>{current.title}</h1>
+            <span className="meta">{current.blurb}</span>
+          </div>
+        </header>
+        {error && <p className="error">{error}</p>}
 
-      <h2>Voice</h2>
-      {!voice.speak ? (
-        <p className="hint">The voice model isn't installed. Run scripts/fetch-ai.ps1 to add it.</p>
-      ) : (
-        <>
-          {settings.language !== "en" && voicePicker("zh")}
-          {settings.language !== "zh" && voicePicker("en")}
+        {section === "voice" && (
+          <>
+            <h2>Language</h2>
+            <div className="choices">
+              {languages.map((l) => (
+                <label key={l.value} className={settings.language === l.value ? "choice on" : "choice"}>
+                  <input
+                    type="radio"
+                    name="language"
+                    checked={settings.language === l.value}
+                    onChange={() => save({ language: l.value })}
+                  />
+                  <span className="choice-label">{l.label}</span>
+                  <span className="meta">{l.hint}</span>
+                </label>
+              ))}
+            </div>
+            <p className="hint">
+              Picking one language makes speech recognition much more reliable with accents, and Mochi always answers in
+              it.
+            </p>
 
-          <label className="slider">
-            <span>Cuteness</span>
-            <input
-              type="range"
-              min={1}
-              max={1.6}
-              step={0.05}
-              value={settings.pitch}
-              onChange={(e) => setSettings({ ...settings, pitch: Number(e.target.value) })}
-              onPointerUp={() => save({})}
-              onKeyUp={() => save({})}
-            />
-            <span className="meta">{settings.pitch <= 1.02 ? "natural" : `+${Math.round((settings.pitch - 1) * 100)}% pitch`}</span>
-          </label>
-          <label className="slider">
-            <span>Speed</span>
-            <input
-              type="range"
-              min={0.7}
-              max={1.4}
-              step={0.05}
-              value={settings.speed}
-              onChange={(e) => setSettings({ ...settings, speed: Number(e.target.value) })}
-              onPointerUp={() => save({})}
-              onKeyUp={() => save({})}
-            />
-            <span className="meta">{settings.speed.toFixed(2)}×</span>
-          </label>
-          <p className="hint">Mochi speaks out loud when you talk to it with 🎤. Press 🔊 Play to hear a change.</p>
-        </>
-      )}
+            <h2>Voice</h2>
+            {!voice.speak ? (
+              <p className="hint">The voice model isn't installed. Run scripts/fetch-ai.ps1 to add it.</p>
+            ) : (
+              <>
+                {settings.language !== "en" && voicePicker("zh")}
+                {settings.language !== "zh" && voicePicker("en")}
 
-      <WeatherSection settings={settings} save={save} />
+                <label className="slider">
+                  <span>Cuteness</span>
+                  <input
+                    type="range"
+                    min={1}
+                    max={1.6}
+                    step={0.05}
+                    value={settings.pitch}
+                    onChange={(e) => setSettings({ ...settings, pitch: Number(e.target.value) })}
+                    onPointerUp={() => save({})}
+                    onKeyUp={() => save({})}
+                  />
+                  <span className="meta">{settings.pitch <= 1.02 ? "natural" : `+${Math.round((settings.pitch - 1) * 100)}% pitch`}</span>
+                </label>
+                <label className="slider">
+                  <span>Speed</span>
+                  <input
+                    type="range"
+                    min={0.7}
+                    max={1.4}
+                    step={0.05}
+                    value={settings.speed}
+                    onChange={(e) => setSettings({ ...settings, speed: Number(e.target.value) })}
+                    onPointerUp={() => save({})}
+                    onKeyUp={() => save({})}
+                  />
+                  <span className="meta">{settings.speed.toFixed(2)}×</span>
+                </label>
+                <p className="hint">Mochi speaks out loud when you talk to it with 🎤. Press 🔊 Play to hear a change.</p>
+              </>
+            )}
+          </>
+        )}
 
-      <h2>Adventures</h2>
-      <label className={settings.adventure_mode ? "choice wide on" : "choice wide"}>
-        <input type="checkbox" checked={settings.adventure_mode} onChange={(e) => save({ adventure_mode: e.target.checked })} />
-        <span className="choice-label">Adventure mode</span>
-        <span className="meta">uses more CPU</span>
+        {section === "wake" && <WakeSection settings={settings} save={save} canListen={voice.listen} />}
+
+        {section === "weather" && <WeatherSection settings={settings} save={save} />}
+
+        {section === "adventures" && (
+          <>
+            <label className={settings.adventure_mode ? "choice wide on" : "choice wide"}>
+              <input type="checkbox" checked={settings.adventure_mode} onChange={(e) => save({ adventure_mode: e.target.checked })} />
+              <span className="choice-label">Adventure mode</span>
+              <span className="meta">Uses more CPU</span>
+            </label>
+            <p className="hint">
+              Richer adventures: instead of leaving a signpost, Mochi walks its trips right on your taskbar while the place
+              goes by around it, with more to come. Off, Mochi still explores and finds just as much, out of sight.
+            </p>
+          </>
+        )}
+
+        {section === "startup" && <StartupSection />}
+
+        {section === "storage" && <StorageSection />}
+      </main>
+    </div>
+  );
+}
+
+const SENSITIVITY = ["", "strict", "careful", "normal", "eager", "very eager"];
+
+/** "Hi Mochi": the opt-in wake word. */
+function WakeSection({ settings, save, canListen }: { settings: Settings; save: (change: Partial<Settings>) => void; canListen: boolean }) {
+  const [wake, setWake] = useState<WakeState | null>(null);
+  /** The default mic, if it's a Bluetooth headset (checked when Settings opens). */
+  const [bluetooth, setBluetooth] = useState<string | null>(null);
+  const [progress, setProgress] = useState<number | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    invoke<WakeState>("wake_state").then((w) => {
+      setWake(w);
+      setBluetooth(w.bluetooth);
+    });
+    const offs = [
+      listen<WakeState>("wake-state", (e) => setWake(e.payload)),
+      listen<Progress>("setup-progress", (e) => {
+        const p = e.payload;
+        if (p.kind === "downloading" || p.kind === "preparing") setProgress(p.total ? p.done / p.total : 0);
+        else {
+          setProgress(null);
+          if (p.kind === "failed") setProblem(p.message);
+          invoke<WakeState>("wake_state").then((w) => {
+            setWake(w);
+            // Downloaded to turn it on: turn it on.
+            if (p.kind === "finished" && w.ready) save({ wake_word: true });
+          });
+        }
+      }),
+    ];
+    return () => offs.forEach((off) => off.then((f) => f()));
+  }, []);
+
+  function download() {
+    setProblem(null);
+    setProgress(0);
+    invoke("setup_start", { parts: ["wake"] });
+  }
+
+  const status = !wake?.on
+    ? null
+    : wake.error
+      ? `⚠️ ${wake.error}`
+      : wake.paused
+        ? "⏸ Paused from the hover bar."
+        : wake.waiting_for.length > 0
+          ? `⏸ Waiting while ${wake.waiting_for.join(", ")} ${wake.waiting_for.length === 1 ? "uses" : "use"} the microphone.`
+          : wake.listening
+          ? "🟢 Listening for “Hi Mochi”."
+          : "💤 Not listening right now (Mochi is talking or listening, or a fullscreen app is up).";
+
+  return (
+    <>
+      <label className={settings.wake_word ? "choice wide on" : "choice wide"}>
+        <input
+          type="checkbox"
+          checked={settings.wake_word}
+          disabled={!canListen || !wake?.ready}
+          onChange={(e) => save({ wake_word: e.target.checked })}
+        />
+        <span className="choice-label">Wake Mochi by saying “Hi Mochi”</span>
+        <span className="meta">Keeps the microphone on</span>
       </label>
+      {!canListen ? (
+        <p className="hint">Needs the voice models: download Voice in “Set up Mochi” first.</p>
+      ) : (
+        wake &&
+        !wake.ready && (
+          <div className="voice-row">
+            <span className="meta">The “Hi Mochi” listener is a small extra download (33 MB).</span>
+            <button onClick={download} disabled={progress !== null}>
+              {progress !== null ? `Downloading… ${Math.round(progress * 100)}%` : "Download"}
+            </button>
+          </div>
+        )
+      )}
+      {problem && <p className="error">{problem}</p>}
+      {bluetooth && (
+        <p className="warning">
+          🎧 Your microphone is a Bluetooth headset ({bluetooth}). While “Hi Mochi” listens, Windows switches the headset
+          to hands-free mode, and music, videos and games sound like a phone call. Use your computer's own or a wired
+          mic as the default for best sound, or keep this off.
+        </p>
+      )}
+      {settings.wake_word && (
+        <label className="slider">
+          <span>Sensitivity</span>
+          <input
+            type="range"
+            min={1}
+            max={5}
+            step={1}
+            value={settings.wake_sensitivity}
+            onChange={(e) => save({ wake_sensitivity: Number(e.target.value) })}
+          />
+          <span className="meta">{SENSITIVITY[settings.wake_sensitivity]}</span>
+        </label>
+      )}
+      {status && <p className="hint">{status}</p>}
       <p className="hint">
-        Richer adventures: instead of leaving a signpost, Mochi walks its trips right on your taskbar while the place
-        goes by around it, with more to come. Off, Mochi still explores and finds just as much, out of sight.
+        Say “Hi Mochi”, “Hey Mochi” or “你好 Mochi” and the chat opens, listening. A tiny model on your computer
+        listens for that phrase only: nothing is recorded, saved or sent anywhere. Windows shows its microphone icon
+        while it's on. It steps aside while another app uses the microphone (a call, a recording, voice typing), while
+        Mochi talks, while a fullscreen app or game is up, and whenever you pause it from the hover bar. If Mochi misses you, raise the sensitivity; if it wakes by mistake, lower it.
       </p>
-
-      <StartupSection />
-
-      <StorageSection />
-    </main>
+    </>
   );
 }
 
@@ -226,11 +396,10 @@ function StartupSection() {
 
   return (
     <>
-      <h2>Starting up</h2>
       <label className={autostart ? "choice wide on" : "choice wide"}>
         <input type="checkbox" checked={!!autostart} disabled={autostart === null} onChange={(e) => toggle(e.target.checked)} />
         <span className="choice-label">Start Mochi when Windows starts</span>
-        {autostart === null && <span className="meta">only in the installed app</span>}
+        {autostart === null && <span className="meta">Only in the installed app</span>}
       </label>
     </>
   );
@@ -300,7 +469,6 @@ function StorageSection() {
   if (!status) return null;
   return (
     <>
-      <h2>Storage</h2>
       <ul className="storage">
         {status.parts.map((p) => (
           <li key={p.part}>
@@ -403,11 +571,10 @@ function WeatherSection({ settings, save }: { settings: Settings; save: (change:
 
   return (
     <>
-      <h2>Weather</h2>
       <label className={settings.weather ? "choice wide on" : "choice wide"}>
         <input type="checkbox" checked={settings.weather} onChange={(e) => save({ weather: e.target.checked })} />
         <span className="choice-label">Dress for the weather</span>
-        <span className="meta">uses the internet</span>
+        <span className="meta">Uses the internet</span>
       </label>
       {settings.weather && (
         <>

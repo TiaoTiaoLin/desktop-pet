@@ -21,10 +21,12 @@ type Props = {
   lookFirst?: boolean;
   /** Opened from the bar's 🎤: start listening right away. */
   listenFirst?: boolean;
+  /** Counts "Hi Mochi"s heard while the chat is open: each starts listening. */
+  wakes?: number;
   onClose: () => void;
 };
 
-export default function ChatPanel({ lookFirst = false, listenFirst = false, onClose }: Props) {
+export default function ChatPanel({ lookFirst = false, listenFirst = false, wakes = 0, onClose }: Props) {
   const [input, setInput] = useState("");
   const [asked, setAsked] = useState("");
   const [askedLook, setAskedLook] = useState<string | null>(null);
@@ -67,6 +69,14 @@ export default function ChatPanel({ lookFirst = false, listenFirst = false, onCl
       speaker.current?.stop();
     };
   }, []);
+
+  // "Hi Mochi" while the chat is already open: listen again.
+  const seenWakes = useRef(wakes);
+  useEffect(() => {
+    if (wakes === seenWakes.current) return;
+    seenWakes.current = wakes;
+    if (listenId.current === 0) startListening();
+  }, [wakes]);
 
   useEffect(() => {
     bubbleRef.current?.scrollTo({ top: bubbleRef.current.scrollHeight });

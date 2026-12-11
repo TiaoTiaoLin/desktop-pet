@@ -62,7 +62,7 @@ const BLUEBERRY_HAPPINESS: f64 = 12.0;
 /// Window sizes (logical px): the pet (with room above it for the hover bar,
 /// so showing the bar never resizes the window, which flickers), or the pet
 /// with a chat/notice panel above it.
-const PET_SIZE: (f64, f64) = (200.0, 190.0);
+const PET_SIZE: (f64, f64) = (220.0, 190.0);
 const CHAT_SIZE: (f64, f64) = (300.0, 400.0);
 
 /// A window-relative rectangle in logical pixels where the pet can be clicked.

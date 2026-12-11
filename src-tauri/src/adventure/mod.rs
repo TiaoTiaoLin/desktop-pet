@@ -5,7 +5,6 @@
 //! a happy Mochi, and it only improves what Mochi finds: trips never fail, and
 //! nothing is lost for being away.
 
-use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -753,6 +752,7 @@ pub fn spawn(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap;
     use rand::SeedableRng;
     use rand::rngs::StdRng;
 
