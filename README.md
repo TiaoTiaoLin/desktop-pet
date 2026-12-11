@@ -6,6 +6,8 @@
 
 No account, no cloud, nothing sent anywhere. The only exception is an optional weather forecast, which stays off unless you turn it on.
 
+Mochi is light, too: at rest, with the garden out and "Hi Mochi" listening, it uses about 7% of one CPU core. It slows down while it naps, and the wake word only wakes its model when there's sound.
+
 ## What Mochi does
 
 ### 🏠 Lives on your desktop

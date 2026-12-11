@@ -30,7 +30,9 @@ export default function GardenView() {
     return () => watch.disconnect();
   }, []);
 
-  useEffect(() => lowFpsAnimations(10), []);
+  // Slow, gentle swaying: a few frames a second is plenty, and this window
+  // spans the whole screen.
+  useEffect(() => lowFpsAnimations(6), []);
   useEffect(() => {
     const off = listen<Plant[]>("garden", (e) => setPlants(e.payload));
     return () => {
@@ -156,7 +158,7 @@ function Falling({ season, xs }: { season: Season; xs: number[] }) {
   return (
     <g className={`falling falling-${season}`}>
       {xs.flatMap((x, i) =>
-        [0, 1, 2].map((k) => (
+        [0, 1].map((k) => (
           <g key={`${i}-${k}`} transform={`translate(${x - 24 + k * 22 + (i % 3) * 5} 0)`}>
             <g className="drift" style={{ animationDelay: `${-(i * 1.7 + k * 2.3) % 7}s`, animationDuration: `${6 + ((i + k) % 3)}s` }}>
               {season === "winter" ? (

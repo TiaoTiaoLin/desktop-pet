@@ -51,8 +51,6 @@ export default function App() {
     invoke("warm_up");
   }, []);
 
-  // Mochi moves slowly: 15 frames a second is plenty and far cheaper.
-  useEffect(() => lowFpsAnimations(15), []);
 
   // Events from Rust: animation state, tray "Talk", notices, focus timer.
   useEffect(() => {
@@ -120,6 +118,12 @@ export default function App() {
   }, [barWanted]);
   // Out of the way while Mochi is being dragged, flying, jumping or petted.
   const barShown = barWanted && !["drag", "fall", "jump", "loved"].includes(state.anim);
+
+  // Mochi moves slowly, so a few frames a second is plenty and far cheaper:
+  // fewer still while it naps or sits about with nothing open.
+  const busy = hover || chatOpen || barOpen || notices.length > 0;
+  const fps = busy ? 15 : ["sleep", "away"].includes(state.anim) ? 6 : ["idle", "sit"].includes(state.anim) ? 10 : 15;
+  useEffect(() => lowFpsAnimations(fps), [fps]);
 
   function closeBar() {
     setBarOpen(false);

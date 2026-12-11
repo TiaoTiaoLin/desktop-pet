@@ -23,6 +23,9 @@ use crate::toy::{self, Bounds, Toy, ToyKind};
 use crate::weather::Outfit;
 
 const TICK: Duration = Duration::from_millis(16);
+/// While Mochi sits still and the cursor is far away, the loop only needs to
+/// notice when to start something new, so it wakes far less often.
+const CALM_TICK: Duration = Duration::from_millis(100);
 const GRAVITY: f64 = 2600.0; // logical px/s²
 const WALK_SPEED: f64 = 32.0; // logical px/s: a slow, heavy waddle
 const MAX_THROW: f64 = 3500.0; // logical px/s
@@ -370,6 +373,10 @@ struct Pet {
     ignoring: Option<bool>,
     hovering: Option<bool>,
     last_pos: Option<(i32, i32)>,
+    /// When the window last moved, and whether the cursor is near enough
+    /// for Mochi to watch it: either keeps the loop at full speed.
+    moved_at: Instant,
+    cursor_near: bool,
     last_sent: Option<PetState>,
     /// You dropped or threw it (not the drop-in at start), and whether it
     /// then landed hard enough to be dizzy.
@@ -454,6 +461,8 @@ pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::R
         ignoring: None,
         hovering: None,
         last_pos: None,
+        moved_at: Instant::now(),
+        cursor_near: true,
         last_sent: None,
         thrown: false,
         hard_landing: false,
@@ -505,15 +514,21 @@ pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::R
         let mut last = Instant::now();
         loop {
             let frame_start = Instant::now();
-            let dt = frame_start.duration_since(last).as_secs_f64().min(0.05);
+            let elapsed = frame_start.duration_since(last);
+            let dt = elapsed.as_secs_f64().min(0.05);
+            // How many 16 ms frames that was, for the things done every so many frames.
+            let frames = (elapsed.as_secs_f64() / TICK.as_secs_f64()).round().max(1.0) as u64;
             last = frame_start;
 
+            let mut busy = false;
             while let Ok(cmd) = rx.try_recv() {
                 pet.handle(cmd);
+                busy = true;
             }
-            pet.tick(dt);
+            pet.tick(dt, elapsed.as_secs_f64().min(1.0), frames);
 
-            if let Some(rest) = TICK.checked_sub(frame_start.elapsed()) {
+            let frame = if pet.calm() && !busy { CALM_TICK } else { TICK };
+            if let Some(rest) = frame.checked_sub(frame_start.elapsed()) {
                 thread::sleep(rest);
             }
         }
@@ -524,7 +539,7 @@ pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::R
 
 impl Pet {
     fn cursor(&self) -> Option<(f64, f64)> {
-        self.app.cursor_position().ok().map(|p| (p.x, p.y))
+        input::cursor_position()
     }
 
     /// The window y at which Mochi stands on the floor.
@@ -749,8 +764,8 @@ impl Pet {
                 }
             }
             Cmd::ToyPointerDown => {
-                if let (Some(toy), Some(c)) = (self.toy.as_mut(), self.app.cursor_position().ok()) {
-                    toy.grab((c.x, c.y));
+                if let (Some(toy), Some(c)) = (self.toy.as_mut(), input::cursor_position()) {
+                    toy.grab(c);
                 }
             }
             Cmd::WeatherMoment => {
@@ -858,25 +873,45 @@ impl Pet {
         self.apply_position();
     }
 
-    fn tick(&mut self, dt: f64) {
-        self.ticks += 1;
-        if self.ticks % 30 == 0 {
+    /// Sitting still on the ground, nothing to chase, and the cursor far
+    /// away: the loop can take it easy.
+    fn calm(&self) -> bool {
+        matches!(self.mode, Mode::Grounded { .. })
+            && self.toy.is_none()
+            && !self.cursor_near
+            && self.moved_at.elapsed() > Duration::from_millis(500)
+    }
+
+    /// `dt` drives movement (capped, so a stall never teleports Mochi);
+    /// `real_dt` is the time that actually passed, for the mood.
+    fn tick(&mut self, dt: f64, real_dt: f64, frames: u64) {
+        // Things done every n frames happen when the count passes a multiple
+        // of n, so a slower loop still does them on time.
+        let prev = self.ticks;
+        self.ticks += frames;
+        let now = self.ticks;
+        let every = move |n: u64| prev / n != now / n;
+        if every(30) {
             self.refresh_metrics();
         }
         let cursor = self.cursor();
+        self.cursor_near = cursor.is_some_and(|(cx, cy)| {
+            let (mx, my) = (self.x + self.w / 2.0, self.y + self.h / 2.0);
+            ((cx - mx) / self.scale).hypot((cy - my) / self.scale) < GAZE_RANGE * 3.0
+        });
         crate::screen::note_foreground(self.own_hwnd);
-        if self.ticks % 30 == 0 {
+        if every(30) {
             self.watch_presence();
         }
-        if self.ticks % 15 == 0 {
+        if every(15) {
             self.refresh_platforms();
         }
-        if self.ticks % 300 == 0 {
+        if every(300) {
             self.update_garden(false);
         }
         let asleep = matches!(self.mode, Mode::Grounded { anim: Anim::Sleep, .. });
         if let Ok(mut mood) = self.mood.lock() {
-            mood.tick(dt, asleep);
+            mood.tick(real_dt, asleep);
         }
 
         let mode = std::mem::replace(&mut self.mode, Mode::Airborne);
@@ -891,7 +926,7 @@ impl Pet {
         self.update_click_through(cursor);
         self.apply_position();
         self.emit_state();
-        if self.ticks % 3 == 0 {
+        if every(3) {
             self.emit_gaze(cursor);
         }
     }
@@ -1754,6 +1789,7 @@ impl Pet {
         let pos = (self.x.round() as i32, self.y.round() as i32);
         if self.last_pos != Some(pos) && self.win.set_position(PhysicalPosition::new(pos.0, pos.1)).is_ok() {
             self.last_pos = Some(pos);
+            self.moved_at = Instant::now();
         }
     }
 

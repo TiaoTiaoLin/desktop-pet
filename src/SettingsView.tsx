@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { Outfit } from "./Pet";
 import { Speaker, type VoiceStatus } from "./voice";
 import MochiPortrait from "./MochiPortrait";
+import { lowFpsAnimations } from "./lowFps";
 import "./Memories.css";
 import "./Settings.css";
 
@@ -83,6 +84,7 @@ export default function SettingsView() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [voice, setVoice] = useState<VoiceStatus>({ listen: false, speak: false });
   const [playing, setPlaying] = useState(false);
+  useEffect(() => lowFpsAnimations(10, { endlessOnly: true, background: true }), []);
   const [error, setError] = useState<string | null>(null);
   const speaker = useRef<Speaker | null>(null);
   speaker.current ??= new Speaker(setPlaying);

@@ -37,6 +37,67 @@ const OTHERS_EVERY: Duration = Duration::from_millis(1500);
 const RETRY: Duration = Duration::from_secs(15);
 pub const DEFAULT_SENSITIVITY: u8 = 3;
 
+/// The quietest sound that opens the gate, whatever the room (RMS, full scale 1.0).
+const GATE_MIN_LEVEL: f32 = 0.002;
+/// Sound must be this many times the room's background level to open it.
+const GATE_ABOVE_FLOOR: f32 = 3.0;
+/// Audio kept from just before the gate opens, so the start of "Hi" isn't
+/// lost. The model hears the phrase best with a little quiet before it:
+/// with 0.6 s it hears just what it hears ungated (see the ignored test).
+const GATE_PREROLL: usize = RATE as usize * 6 / 10;
+/// How long the gate stays open after the last loud bit.
+const GATE_HANG: usize = RATE as usize * 3 / 2;
+
+/// Lets audio through to the spotter only around sound. The model is the
+/// costly part, and most of the time the room is quiet: then it doesn't run.
+struct Gate {
+    /// The room's background level, learned while it's quiet.
+    floor: f32,
+    /// The last bit of quiet audio, fed in first when the gate opens.
+    preroll: std::collections::VecDeque<f32>,
+    /// Samples left before the gate closes again.
+    open_for: usize,
+}
+
+impl Gate {
+    fn new() -> Gate {
+        Gate { floor: GATE_MIN_LEVEL, preroll: std::collections::VecDeque::with_capacity(GATE_PREROLL), open_for: 0 }
+    }
+
+    /// What to give the spotter for this bit of 16 kHz audio, if anything,
+    /// and whether the gate just opened (so the spotter starts afresh).
+    fn push(&mut self, pcm: &[f32]) -> Option<(Vec<f32>, bool)> {
+        if pcm.is_empty() {
+            return None;
+        }
+        let rms = (pcm.iter().map(|x| x * x).sum::<f32>() / pcm.len() as f32).sqrt();
+        let loud = rms > (self.floor * GATE_ABOVE_FLOOR).max(GATE_MIN_LEVEL);
+        if loud {
+            // A sound that never stops (a fan, an air conditioner) slowly
+            // becomes the room's background; a few words barely move it.
+            self.floor = self.floor * 0.997 + rms * 0.003;
+            let opening = self.open_for == 0;
+            self.open_for = GATE_HANG;
+            if opening {
+                let mut out: Vec<f32> = self.preroll.drain(..).collect();
+                out.extend_from_slice(pcm);
+                return Some((out, true));
+            }
+            return Some((pcm.to_vec(), false));
+        }
+        if self.open_for > 0 {
+            self.open_for = self.open_for.saturating_sub(pcm.len());
+            return Some((pcm.to_vec(), false));
+        }
+        // Quiet: learn the room (down quickly, up slowly), and keep a little.
+        self.floor = if rms < self.floor { self.floor * 0.8 + rms * 0.2 } else { self.floor * 0.995 + rms * 0.005 };
+        self.preroll.extend(pcm);
+        let excess = self.preroll.len().saturating_sub(GATE_PREROLL);
+        self.preroll.drain(..excess);
+        None
+    }
+}
+
 /// The phrases, as the model's tokens: English in phones (CMU dictionary),
 /// Chinese in pinyin initials and finals. "你好" is said "ní hǎo" too.
 const KEYWORDS: &[&str] = &[
@@ -235,10 +296,15 @@ fn listen(app: &AppHandle, wake: &Wake, kws: &KeywordSpotter, sensitivity: u8) -
     });
     let mut last_check = Instant::now();
     let mut last_heard: Option<Instant> = None;
+    let mut gate = Gate::new();
     loop {
         match chunks.recv_timeout(Duration::from_millis(100)) {
             Ok(chunk) => {
-                stream.accept_waveform(RATE, &resampler.resample(&chunk, false));
+                let Some((pcm, opened)) = gate.push(&resampler.resample(&chunk, false)) else { continue };
+                if opened {
+                    kws.reset(&stream);
+                }
+                stream.accept_waveform(RATE, &pcm);
                 while kws.is_ready(&stream) {
                     kws.decode(&stream);
                     let heard = kws.get_result(&stream).is_some_and(|r| !r.keyword.is_empty());
@@ -346,6 +412,38 @@ mod tests {
     /// in an ordinary sentence.
     /// cargo test --release wake_word_hears_hi_mochi -- --ignored --nocapture
     #[test]
+    fn the_gate_wakes_the_spotter_only_around_sound() {
+        let mut gate = Gate::new();
+        let quiet = vec![0.0005f32; 320];
+        for _ in 0..100 {
+            assert!(gate.push(&quiet).is_none(), "a quiet room runs nothing");
+        }
+        // A voice: let through with the half second before it, starting afresh.
+        let voice: Vec<f32> = (0..320).map(|i| 0.05 * (i as f32 * 0.3).sin()).collect();
+        let (fed, opened) = gate.push(&voice).unwrap();
+        assert!(opened);
+        assert_eq!(fed.len(), GATE_PREROLL + 320);
+        // A pause between words keeps it open; then it closes.
+        assert!(gate.push(&quiet).is_some_and(|(_, o)| !o));
+        let mut open = 1;
+        while gate.push(&quiet).is_some() {
+            open += 1;
+        }
+        assert_eq!(open * 320, GATE_HANG.div_ceil(320) * 320, "open for the hang time");
+        // A steady hum (a fan) becomes the background within a minute, and
+        // the gate closes again.
+        let hum: Vec<f32> = (0..320).map(|i| 0.004 * (i as f32 * 0.2).sin()).collect();
+        let fed: Vec<bool> = (0..3000).map(|_| gate.push(&hum).is_some()).collect();
+        assert!(fed[0], "a new sound opens it");
+        let settled = fed.iter().rposition(|f| *f).unwrap_or(0);
+        assert!(settled < 50 * 60, "closed after {} s of hum", settled / 50);
+        assert!(!fed[2999]);
+        // And a voice over the hum still opens it.
+        let louder: Vec<f32> = voice.iter().map(|x| x * 2.0).collect();
+        assert!(gate.push(&louder).is_some_and(|(_, o)| o));
+    }
+
+    #[test]
     #[ignore]
     fn wake_word_hears_hi_mochi() {
         use sherpa_onnx::{GenerationConfig, OfflineTts, OfflineTtsConfig, OfflineTtsKokoroModelConfig};
@@ -403,9 +501,18 @@ mod tests {
         }
         for sensitivity in 1..=5 {
             let kws = spotter(&kws_dir, sensitivity).unwrap();
+            // Fed the way the microphone feeds it: 20 ms at a time, through the gate.
             let spot = |pcm: &[f32]| {
                 let stream = kws.create_stream();
-                stream.accept_waveform(RATE, pcm);
+                let mut gate = Gate::new();
+                for chunk in pcm.chunks(RATE as usize / 50) {
+                    if let Some((fed, opened)) = gate.push(chunk) {
+                        if opened {
+                            kws.reset(&stream);
+                        }
+                        stream.accept_waveform(RATE, &fed);
+                    }
+                }
                 stream.input_finished();
                 let mut found = Vec::new();
                 while kws.is_ready(&stream) {

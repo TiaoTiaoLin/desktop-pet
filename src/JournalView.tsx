@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { WeaponIcon } from "./Weapon";
 import { HatIcon } from "./Hat";
 import MochiPortrait from "./MochiPortrait";
+import { lowFpsAnimations } from "./lowFps";
 import type { Kind } from "./HeldItem";
 import { useToday, type Holiday, type Season } from "./season";
 import "./Memories.css";
@@ -163,6 +164,7 @@ export default function JournalView() {
   const [tab, setTab] = useState<Tab>(startTab);
   const [error, setError] = useState<string | null>(null);
   const today = useToday();
+  useEffect(() => lowFpsAnimations(10, { endlessOnly: true, background: true }), []);
 
   useEffect(() => {
     invoke<View>("adventure_view").then(setView);
