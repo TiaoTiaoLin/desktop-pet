@@ -7,6 +7,7 @@ use chrono::Timelike;
 use serde::{Deserialize, Serialize};
 
 use crate::db::{self, Db};
+use crate::season::Season;
 
 pub const MAX_PLANTS: usize = 7;
 /// Plants keep at least this far apart (logical px).
@@ -25,6 +26,11 @@ pub enum Kind {
     Sunflower,
     Moonflower,
     Pumpkin,
+    /// Season-only plants: they give only in their own season.
+    Tulip,
+    Watermelon,
+    Grapes,
+    Fir,
 }
 
 /// How a kind of plant grows, in seconds after planting.
@@ -56,12 +62,37 @@ impl Kind {
             Kind::Sunflower => g(2, 6, 12, 18, 0, 0),
             Kind::Moonflower => g(3, 8, 14, 20, 30, 1),
             Kind::Pumpkin => g(3, 10, 25, 60, 0, 1),
+            Kind::Tulip => g(2, 5, 9, 14, 12, 2),
+            Kind::Watermelon => g(3, 10, 20, 45, 0, 1),
+            Kind::Grapes => g(2, 8, 14, 20, 15, 2),
+            Kind::Fir => g(3, 10, 16, 25, 30, 1),
         }
     }
 
     /// Gives one thing and is gone.
     fn once(self) -> bool {
-        self == Kind::Pumpkin
+        matches!(self, Kind::Pumpkin | Kind::Watermelon)
+    }
+
+    /// The season a season-only plant gives in.
+    pub fn season(self) -> Option<Season> {
+        match self {
+            Kind::Tulip => Some(Season::Spring),
+            Kind::Watermelon => Some(Season::Summer),
+            Kind::Grapes => Some(Season::Autumn),
+            Kind::Fir => Some(Season::Winter),
+            _ => None,
+        }
+    }
+
+    /// The season-only plant of a season.
+    pub fn of_season(season: Season) -> Kind {
+        match season {
+            Season::Spring => Kind::Tulip,
+            Season::Summer => Kind::Watermelon,
+            Season::Autumn => Kind::Grapes,
+            Season::Winter => Kind::Fir,
+        }
     }
 }
 
@@ -118,9 +149,15 @@ impl Plant {
         }
     }
 
-    /// Ready to pick right now (moonflowers only at night).
-    pub fn fruits(&self, now: i64, night: bool) -> u8 {
-        if self.kind == Kind::Moonflower && !night {
+    /// Resting until its season comes back.
+    pub fn dormant(&self, season: Season) -> bool {
+        self.kind.season().is_some_and(|s| s != season)
+    }
+
+    /// Ready to pick right now (moonflowers only at night, season-only
+    /// plants only in their season).
+    pub fn fruits(&self, now: i64, night: bool, season: Season) -> u8 {
+        if (self.kind == Kind::Moonflower && !night) || self.dormant(season) {
             return 0;
         }
         // Picking makes room for more; a full plant waits until picked.
@@ -149,6 +186,8 @@ pub struct PlantView {
     pub fruits: u8,
     /// A moonflower showing its bloom (after dark).
     pub open: bool,
+    /// A season-only plant resting out of its season.
+    pub dormant: bool,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -171,7 +210,7 @@ impl Garden {
         }
     }
 
-    pub fn view(&self, now: i64, night: bool) -> Vec<PlantView> {
+    pub fn view(&self, now: i64, night: bool, season: Season) -> Vec<PlantView> {
         self.plants
             .iter()
             .map(|p| PlantView {
@@ -179,8 +218,9 @@ impl Garden {
                 x: p.x,
                 kind: p.kind,
                 stage: p.stage(now),
-                fruits: p.fruits(now, night),
+                fruits: p.fruits(now, night, season),
                 open: p.kind == Kind::Moonflower && night && p.stage(now) == Stage::Fruit,
+                dormant: p.dormant(season),
             })
             .collect()
     }
@@ -202,14 +242,32 @@ impl Garden {
             .find(|&c| free(c))
     }
 
-    /// Where a seed from an adventure can go: a free spot, or else the spot
-    /// of the oldest strawberry plant, which gets pulled up to make room.
-    pub fn room_for_seed(&self, x: f64, width: f64) -> Option<(f64, Option<i64>)> {
+    /// Where a seed of `kind` can go: a free spot, or else the spot of a
+    /// plant pulled up to make room. In turn: a season-only plant resting out
+    /// of its season, the oldest strawberry plant, or the oldest plant of
+    /// whatever kind there's most of. Never one of the seed's own kind, so a
+    /// full garden still turns over instead of getting stuck.
+    pub fn room_for_seed(&self, x: f64, width: f64, kind: Kind, season: Season) -> Option<(f64, Option<i64>)> {
         if let Some(spot) = self.free_spot(x, width) {
             return Some((spot, None));
         }
-        let oldest = self.plants.iter().filter(|p| p.kind == Kind::Strawberry).min_by_key(|p| p.planted_at)?;
-        Some((oldest.x, Some(oldest.id)))
+        let oldest = |pick: &dyn Fn(&Plant) -> bool| {
+            self.plants.iter().filter(|p| p.kind != kind && pick(p)).min_by_key(|p| p.planted_at)
+        };
+        let count = |k: Kind| self.plants.iter().filter(|p| p.kind == k).count();
+        let most = self.plants.iter().filter(|p| p.kind != kind).map(|p| p.kind).max_by_key(|k| count(*k));
+        let victim = oldest(&|p| p.dormant(season))
+            .or_else(|| oldest(&|p| p.kind == Kind::Strawberry))
+            .or_else(|| oldest(&|p| Some(p.kind) == most))?;
+        Some((victim.x, Some(victim.id)))
+    }
+
+    /// Puts this kind of seed first in the pouch, so it's planted next.
+    pub fn plant_next(&mut self, kind: Kind) -> bool {
+        let Some(i) = self.pouch.iter().position(|k| *k == kind) else { return false };
+        let k = self.pouch.remove(i);
+        self.pouch.insert(0, k);
+        true
     }
 
     pub fn plant(&mut self, x: f64, kind: Kind, now: i64) -> i64 {
@@ -223,17 +281,17 @@ impl Garden {
     }
 
     /// The nearest plant with something ripe that `wanted` accepts.
-    pub fn nearest_ripe(&self, x: f64, now: i64, night: bool, wanted: impl Fn(Kind) -> bool) -> Option<&Plant> {
+    pub fn nearest_ripe(&self, x: f64, now: i64, night: bool, season: Season, wanted: impl Fn(Kind) -> bool) -> Option<&Plant> {
         self.plants
             .iter()
-            .filter(|p| wanted(p.kind) && p.fruits(now, night) > 0)
+            .filter(|p| wanted(p.kind) && p.fruits(now, night, season) > 0)
             .min_by(|a, b| (a.x - x).abs().total_cmp(&(b.x - x).abs()))
     }
 
     /// Picks one thing; None if there was nothing ripe. A plant that gives
     /// only once (a pumpkin) is gone afterwards.
-    pub fn pick(&mut self, id: i64, now: i64, night: bool) -> Option<Kind> {
-        let i = self.plants.iter().position(|p| p.id == id && p.fruits(now, night) > 0)?;
+    pub fn pick(&mut self, id: i64, now: i64, night: bool, season: Season) -> Option<Kind> {
+        let i = self.plants.iter().position(|p| p.id == id && p.fruits(now, night, season) > 0)?;
         let kind = self.plants[i].kind;
         if kind.once() {
             self.plants.remove(i);
@@ -269,9 +327,9 @@ mod tests {
         assert_eq!(p.stage(g.sprout), Stage::Sprout);
         assert_eq!(p.stage(g.bush + 1), Stage::Bush);
         assert_eq!(p.stage(g.flower), Stage::Flower);
-        assert_eq!((p.stage(g.fruit), p.fruits(g.fruit, false)), (Stage::Fruit, 1));
-        assert_eq!(p.fruits(g.fruit + g.regrow, false), 2);
-        assert_eq!(p.fruits(g.fruit + 10 * g.regrow, false), g.max, "a full plant stops growing more");
+        assert_eq!((p.stage(g.fruit), p.fruits(g.fruit, false, Season::Winter)), (Stage::Fruit, 1));
+        assert_eq!(p.fruits(g.fruit + g.regrow, false, Season::Winter), 2);
+        assert_eq!(p.fruits(g.fruit + 10 * g.regrow, false, Season::Winter), g.max, "a full plant stops growing more");
     }
 
     #[test]
@@ -280,10 +338,10 @@ mod tests {
         let id = g.plant(100.0, Kind::Strawberry, 0);
         let growth = Kind::Strawberry.growth();
         let late = growth.fruit + 10 * growth.regrow;
-        assert_eq!(g.pick(id, late, false), Some(Kind::Strawberry));
-        assert_eq!(g.plants[0].fruits(late, false), growth.max - 1);
-        assert_eq!(g.plants[0].fruits(late + growth.regrow, false), growth.max);
-        assert_eq!(g.pick(id, 0, false), None, "nothing ripe yet");
+        assert_eq!(g.pick(id, late, false, Season::Winter), Some(Kind::Strawberry));
+        assert_eq!(g.plants[0].fruits(late, false, Season::Winter), growth.max - 1);
+        assert_eq!(g.plants[0].fruits(late + growth.regrow, false, Season::Winter), growth.max);
+        assert_eq!(g.pick(id, 0, false, Season::Winter), None, "nothing ripe yet");
     }
 
     #[test]
@@ -300,27 +358,48 @@ mod tests {
     }
 
     #[test]
-    fn a_full_garden_makes_room_by_pulling_the_oldest_strawberry() {
+    fn a_full_garden_always_makes_room() {
+        let w = Season::Winter;
         let mut g = Garden::default();
         g.plant(100.0, Kind::Mint, 0);
         g.plant(200.0, Kind::Strawberry, 50);
         let oldest = g.plant(300.0, Kind::Strawberry, 10);
         for i in 0..MAX_PLANTS - 3 {
-            g.plant(400.0 + i as f64 * 100.0, Kind::Blueberry, 0);
+            g.plant(400.0 + i as f64 * 100.0, Kind::Blueberry, i as i64);
         }
-        assert_eq!(g.room_for_seed(0.0, 2000.0), Some((300.0, Some(oldest))));
-        g.plants.retain(|p| p.kind != Kind::Strawberry);
+        assert_eq!(g.room_for_seed(0.0, 2000.0, Kind::Mint, w), Some((300.0, Some(oldest))), "the oldest strawberry first");
+
+        // A resting season-only plant goes before anything else.
+        let tulip = g.plant(150.0, Kind::Tulip, 99);
+        g.remove(&[oldest]);
+        assert_eq!(g.room_for_seed(0.0, 2000.0, Kind::Mint, w).and_then(|r| r.1), Some(tulip));
+        assert_ne!(g.room_for_seed(0.0, 2000.0, Kind::Mint, Season::Spring).and_then(|r| r.1), Some(tulip), "not in its own season");
+
+        // No strawberries: the oldest of the most common kind.
+        g.plants.retain(|p| p.kind != Kind::Strawberry && p.kind != Kind::Tulip);
         g.plant(200.0, Kind::Sunflower, 0);
         g.plant(300.0, Kind::Sunflower, 0);
-        assert_eq!(g.room_for_seed(0.0, 2000.0), None, "only strawberries get pulled up");
+        let first_blueberry = g.plants.iter().find(|p| p.kind == Kind::Blueberry).map(|p| p.id);
+        assert_eq!(g.room_for_seed(0.0, 2000.0, Kind::Pumpkin, w).and_then(|r| r.1), first_blueberry);
+        // Never pulls up a plant just to plant the same kind.
+        g.plants.iter_mut().for_each(|p| p.kind = Kind::Mint);
+        assert_eq!(g.room_for_seed(0.0, 2000.0, Kind::Mint, w), None);
+    }
+
+    #[test]
+    fn a_chosen_seed_is_planted_next() {
+        let mut g = Garden { pouch: vec![Kind::Mint, Kind::Blueberry, Kind::Fir], ..Default::default() };
+        assert!(g.plant_next(Kind::Fir));
+        assert_eq!(g.pouch, vec![Kind::Fir, Kind::Mint, Kind::Blueberry]);
+        assert!(!g.plant_next(Kind::Pumpkin));
     }
 
     #[test]
     fn moonflowers_give_petals_only_at_night() {
         let p = Plant { id: 1, x: 0.0, planted_at: 0, kind: Kind::Moonflower, picked: 0 };
         let ripe = Kind::Moonflower.growth().fruit;
-        assert_eq!(p.fruits(ripe, false), 0);
-        assert_eq!(p.fruits(ripe, true), 1);
+        assert_eq!(p.fruits(ripe, false, Season::Winter), 0);
+        assert_eq!(p.fruits(ripe, true, Season::Winter), 1);
     }
 
     #[test]
@@ -329,10 +408,33 @@ mod tests {
         let pumpkin = g.plant(100.0, Kind::Pumpkin, 0);
         let sunflower = g.plant(300.0, Kind::Sunflower, 0);
         let late = 10 * 3600;
-        assert_eq!(g.plants[1].fruits(late, true), 0);
+        assert_eq!(g.plants[1].fruits(late, true, Season::Winter), 0);
         assert_eq!(g.blooming_sunflowers(late), vec![sunflower]);
         assert_eq!(g.blooming_sunflowers(60), Vec::<i64>::new());
-        assert_eq!(g.pick(pumpkin, late, false), Some(Kind::Pumpkin));
+        assert_eq!(g.pick(pumpkin, late, false, Season::Winter), Some(Kind::Pumpkin));
         assert_eq!(g.plants.len(), 1, "the pumpkin is gone");
+    }
+}
+
+#[cfg(test)]
+mod season_tests {
+    use super::*;
+
+    #[test]
+    fn season_only_plants_rest_out_of_season() {
+        let p = Plant { id: 1, x: 0.0, planted_at: 0, kind: Kind::Fir, picked: 0 };
+        let ripe = Kind::Fir.growth().fruit;
+        assert_eq!(p.fruits(ripe, false, Season::Winter), 1);
+        assert_eq!(p.fruits(ripe, false, Season::Spring), 0, "resting until winter");
+        assert!(p.dormant(Season::Summer) && !p.dormant(Season::Winter));
+        for s in [Season::Spring, Season::Summer, Season::Autumn, Season::Winter] {
+            assert_eq!(Kind::of_season(s).season(), Some(s));
+        }
+        let mut g = Garden::default();
+        let melon = g.plant(100.0, Kind::Watermelon, 0);
+        let late = Kind::Watermelon.growth().fruit;
+        assert_eq!(g.pick(melon, late, false, Season::Winter), None);
+        assert_eq!(g.pick(melon, late, false, Season::Summer), Some(Kind::Watermelon));
+        assert!(g.plants.is_empty(), "a watermelon is picked once");
     }
 }

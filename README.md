@@ -39,7 +39,7 @@ Start a focus session and Mochi sets off exploring. It comes home with treasures
 - **Shelby the traveling snail** 🐌 visits the garden every few days. Trade your extra treasures for rare seeds, gear you can't find anywhere else, or a map to a hidden place.
 
 ### 🍂 Follows the seasons
-The trails and the garden change with the real calendar: blossoms in spring, falling leaves in autumn, snow in winter (flipped below the equator if you set a weather city). Each season has a keepsake Mochi can only find then. On New Year, Spring Festival, Halloween and Christmas, Mochi greets you specially, decorates the garden and brings you a little gift.
+The trails and the garden change with the real calendar: blossoms in spring, falling leaves in autumn, snow in winter (flipped below the equator if you set a weather city). Each season has a keepsake Mochi can only find then, and a plant that only grows then. On New Year, Spring Festival, Halloween and Christmas, Mochi greets you specially, decorates the garden and brings you a little gift.
 
 ### 🌻 Tends a garden
 Plants grow along the bottom of your screen in real time, even while Mochi is closed.
@@ -52,6 +52,12 @@ Plants grow along the bottom of your screen in real time, even while Mochi is cl
 | 🌻 Sunflower | +1 power next trip |
 | 🌙 Moonflower | Rarer finds (opens after dark) |
 | 🎃 Pumpkin | A feast, or cooking |
+| 🌷 Tulip *(spring)* | A friend comes along on the next trip |
+| 🍉 Watermelon *(summer)* | A picnic: full energy |
+| 🍇 Grapes *(autumn)* | Wins over any shy critter on the next trip |
+| 🌲 Little fir *(winter)* | Treasures turn up under it |
+
+Season-only plants rest out of their season. Mochi plants and harvests on its own, and makes room when the garden is full; from the journal you can pull up a plant or pick which seed goes in next.
 
 ## Privacy
 

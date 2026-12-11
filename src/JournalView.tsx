@@ -50,8 +50,15 @@ type Critter = {
 type TripCritter = { id: string; name: string; icon: string; companion: boolean };
 type Place = { key: string; name: string; treasure: string | null; needs_power: number | null; unlocked: boolean; good_for: string };
 type Odds = { rare: number; gear: number; gear_cap: number; next_gear: [number, number] | null };
-type SeedInfo = { kind: Kind; name: string; icon: string; found: boolean; rare: boolean; benefit: string };
-type GrowingPlant = { id: number; kind: Kind; stage: "seed" | "sprout" | "bush" | "flower" | "fruit"; fruits: number; open: boolean };
+type SeedInfo = { kind: Kind; name: string; icon: string; found: boolean; rare: boolean; benefit: string; season: Season | null };
+type GrowingPlant = {
+  id: number;
+  kind: Kind;
+  stage: "seed" | "sprout" | "bush" | "flower" | "fruit";
+  fruits: number;
+  open: boolean;
+  dormant: boolean;
+};
 type Trip = { kind: "focus" | "explore"; started_at: number; ends_at: number; place: string; critter: TripCritter | null };
 type View = {
   power: number;
@@ -115,6 +122,8 @@ const BOOSTS: Partial<Record<Kind, string>> = {
   moonflower: "rarer finds",
   pumpkin: "+2 finds",
   sunflower: "+1 power",
+  tulip: "a friend came along",
+  grapes: "wins over shy critters",
 };
 
 /** A place's icon: its treasure's, or one of its own. */
@@ -245,7 +254,13 @@ export default function JournalView() {
       {tab === "gear" && (
         <Gear view={view} onEquip={(slot, id) => run("adventure_equip", { slot, id })} onPolish={(id) => run("adventure_polish", { id })} />
       )}
-      {tab === "garden" && <Garden view={view} />}
+      {tab === "garden" && (
+        <Garden
+          view={view}
+          onPullUp={(id) => run("garden_pull_up", { id })}
+          onPlantNext={(kind) => run("garden_plant_next", { kind })}
+        />
+      )}
       {tab === "kitchen" && <Kitchen view={view} onCook={(recipe) => run("adventure_cook", { recipe })} />}
       {tab === "shop" && <ShelbyShop view={view} onBuy={(id) => run("adventure_buy", { id })} />}
       </div>
@@ -778,10 +793,26 @@ function Gear({
   );
 }
 
-function Garden({ view }: { view: View }) {
+function Garden({
+  view,
+  onPullUp,
+  onPlantNext,
+}: {
+  view: View;
+  onPullUp: (id: number) => void;
+  onPlantNext: (kind: Kind) => void;
+}) {
   const name = (k: Kind) => view.seeds.find((x) => x.kind === k)?.name ?? k;
   const pouch = new Map<Kind, number>();
   view.pouch.forEach((k) => pouch.set(k, (pouch.get(k) ?? 0) + 1));
+  const next = view.pouch[0];
+  // Pulling up asks once more, on the same button.
+  const [asking, setAsking] = useState<number | null>(null);
+  useEffect(() => {
+    if (asking === null) return;
+    const id = setTimeout(() => setAsking(null), 4000);
+    return () => clearTimeout(id);
+  }, [asking]);
   return (
     <>
       <h2>Growing</h2>
@@ -790,7 +821,22 @@ function Garden({ view }: { view: View }) {
       ) : (
         <ul className="growing">
           {view.garden.map((p) => (
-            <li key={p.id}>
+            <li key={p.id} className={p.dormant ? "dormant" : ""}>
+              <button
+                className={asking === p.id ? "pull-up asking" : "pull-up"}
+                title={asking === p.id ? "Click again to pull it up" : `Pull up this ${name(p.kind).toLowerCase()}`}
+                aria-label={`Pull up this ${name(p.kind).toLowerCase()}`}
+                onClick={() => {
+                  if (asking === p.id) {
+                    setAsking(null);
+                    onPullUp(p.id);
+                  } else {
+                    setAsking(p.id);
+                  }
+                }}
+              >
+                {asking === p.id ? "Pull up?" : "×"}
+              </button>
               <span className="find-icon">{seedIcon(view, p.kind)}</span>
               <span className="find-name">{name(p.kind)}</span>
               <span className="meta">{growth(p)}</span>
@@ -803,15 +849,25 @@ function Garden({ view }: { view: View }) {
       {pouch.size === 0 ? (
         <p className="empty">Empty. Mochi plants seeds from adventures as soon as there's room.</p>
       ) : (
-        <div className="loot">
+        <div className="loot pouch">
           {[...pouch].map(([k, n]) => (
-            <span key={k} className="chip seed">
+            <button
+              key={k}
+              className={k === next ? "chip seed next" : "chip seed"}
+              title={k === next ? "Mochi plants this one next" : "Plant this one next"}
+              onClick={() => k !== next && onPlantNext(k)}
+            >
               {seedIcon(view, k)} {name(k)} ×{n}
-            </span>
+              {k === next && <span className="next-tag">next</span>}
+            </button>
           ))}
         </div>
       )}
-      <p className="hint">When the garden is full, Mochi pulls up its oldest strawberry plant to make room for a new seed.</p>
+      <p className="hint">
+        Tap a seed to have Mochi plant it next. When the garden is full, Mochi makes room by pulling up a season-only plant
+        resting out of its season, then its oldest strawberry plant, then the oldest of whatever it grows most. Press × on a
+        plant to pull it up yourself.
+      </p>
 
       <h2>Seeds</h2>
       <ul className="gear">
@@ -823,7 +879,16 @@ function Garden({ view }: { view: View }) {
             <div className="gear-text">
               <span className="gear-name">
                 {seed.name}
-                <span className="meta"> · {seed.found ? (seed.rare ? "rare find" : "found on adventures") : "spreads on its own"}</span>
+                <span className="meta">
+                  {" · "}
+                  {seed.season
+                    ? `${SEASON_ICONS[seed.season]} ${seed.season} only`
+                    : seed.found
+                      ? seed.rare
+                        ? "rare find"
+                        : "found on adventures"
+                      : "spreads on its own"}
+                </span>
               </span>
               <span className="meta">{seed.benefit}</span>
             </div>
@@ -838,6 +903,7 @@ function Garden({ view }: { view: View }) {
 }
 
 function growth(p: GrowingPlant) {
+  if (p.dormant && p.stage !== "seed" && p.stage !== "sprout") return "resting until its season";
   switch (p.stage) {
     case "seed":
       return "just planted";
@@ -850,7 +916,8 @@ function growth(p: GrowingPlant) {
   }
   if (p.kind === "sunflower") return "in bloom: +1 power next trip";
   if (p.kind === "moonflower" && !p.open) return "opens after dark";
-  if (p.kind === "pumpkin") return "ripe!";
+  if (p.kind === "pumpkin" || p.kind === "watermelon") return "ripe!";
+  if (p.kind === "fir") return p.fruits > 0 ? "something under it!" : "waiting";
   return p.fruits > 0 ? `${p.fruits} ready` : "regrowing";
 }
 

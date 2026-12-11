@@ -2,7 +2,7 @@ import Strawberry from "./Strawberry";
 import "./HeldItem.css";
 
 /** A kind of plant in Mochi's garden (matches garden::Kind in Rust). */
-export type Kind = "strawberry" | "blueberry" | "mint" | "sunflower" | "moonflower" | "pumpkin";
+export type Kind = "strawberry" | "blueberry" | "mint" | "sunflower" | "moonflower" | "pumpkin" | "tulip" | "watermelon" | "grapes" | "fir";
 
 /** Seed colours, for seeds Mochi carries to plant. */
 const SEED_FILL: Record<Kind, string> = {
@@ -12,6 +12,10 @@ const SEED_FILL: Record<Kind, string> = {
   sunflower: "#4a4a4a",
   moonflower: "#f3effa",
   pumpkin: "#f1e3c2",
+  tulip: "#c98a5a",
+  watermelon: "#2f2a2a",
+  grapes: "#8a6a4a",
+  fir: "#7a5a3a",
 };
 
 /**
@@ -76,6 +80,47 @@ function Produce({ kind }: { kind: Kind }) {
           <ellipse className="gi-pumpkin" cx="0" cy="1" rx="10" ry="8" />
           <path className="gi-ridge" d="M-4 -6 Q -7 1 -4 8 M 4 -6 Q 7 1 4 8 M 0 -7 L 0 9" />
           <path className="gi-stem" d="M0 -7 Q 1 -11 3 -12" />
+        </g>
+      );
+    case "tulip":
+      return (
+        <g>
+          <path className="gi-stem" d="M0 9 L 0 0" />
+          <path className="gi-tulip" d="M-5 -1 C -6 -8, -4 -11, -2.5 -9 L 0 -12 L 2.5 -9 C 4 -11, 6 -8, 5 -1 C 3 2, -3 2, -5 -1 Z" />
+        </g>
+      );
+    case "watermelon":
+      return (
+        <g>
+          <path className="gi-melon-rind" d="M-10 -2 A 10 10 0 0 0 10 -2 Z" />
+          <path className="gi-melon" d="M-8 -2 A 8 8 0 0 0 8 -2 Z" />
+          {[-4, 0, 4].map((x) => (
+            <ellipse key={x} className="gi-pip" cx={x} cy={x === 0 ? 2.5 : 1} rx="0.8" ry="1.2" />
+          ))}
+        </g>
+      );
+    case "grapes":
+      return (
+        <g>
+          <path className="gi-stem" d="M0 -9 L 0 -6" />
+          {[
+            [-4, -4],
+            [0, -4],
+            [4, -4],
+            [-2, 0],
+            [2, 0],
+            [0, 4],
+          ].map(([cx, cy]) => (
+            <circle key={`${cx},${cy}`} className="gi-grape" cx={cx} cy={cy} r="2.8" />
+          ))}
+        </g>
+      );
+    case "fir":
+      // A pinecone from under the fir.
+      return (
+        <g>
+          <ellipse className="gi-cone" rx="5.5" ry="8" />
+          <path className="gi-ridge" d="M-5 -3 L 0 0 L 5 -3 M -5 2 L 0 5 L 5 2 M -3 -7 L 0 -4 L 3 -7" />
         </g>
       );
     default:

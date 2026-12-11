@@ -143,6 +143,11 @@ pub fn latitude(app: &AppHandle) -> f64 {
     app.state::<SettingsStore>().get().place.map_or(1.0, |p| p.lat)
 }
 
+/// The season right now.
+pub fn current(app: &AppHandle) -> Season {
+    Season::of(date(Local::now()), latitude(app))
+}
+
 pub fn today(app: &AppHandle) -> Today {
     let date = date(Local::now());
     Today {
@@ -172,6 +177,7 @@ pub fn spawn(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         let mut last: Option<Today> = None;
         loop {
+            app.state::<crate::adventure::Adventure>().set_latitude(latitude(&app));
             let now = today(&app);
             if last != Some(now) {
                 let _ = app.emit("season", now);

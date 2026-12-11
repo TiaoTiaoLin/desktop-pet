@@ -237,13 +237,15 @@ pub(super) struct Along<'a> {
 
 /// The first of the critter's likes Mochi had along, in words.
 pub(super) fn won_over(critter: &Critter, along: &Along) -> Option<String> {
-    critter.likes.iter().find_map(|like| match *like {
+    let liked = critter.likes.iter().find_map(|like| match *like {
         Likes::Gear(id) if along.gear.contains(&id) => item_by_id(id).map(|i| format!("the {}", i.name.to_lowercase())),
         Likes::Treat(r) if along.treats.contains(&r) => Some(recipe_info(r).name.to_lowercase()),
         Likes::Packed(k) if along.boosts.contains(&k) => Some(format!("the {}", seed_info(k).name.to_lowercase())),
         Likes::Night if along.night => Some("a moonlit visit".into()),
         _ => None,
-    })
+    });
+    // Autumn grapes win anyone over.
+    liked.or_else(|| along.boosts.contains(&Kind::Grapes).then(|| "the grapes".into()))
 }
 
 /// What all of Mochi's friends add up to on a trip.

@@ -649,3 +649,60 @@ html:has(.journal) #root {
 .journal .wares li.unfound {
   opacity: 0.6;
 }
+
+/* ---------- Tending the garden from the journal ---------- */
+.journal .growing li .meta {
+  margin-left: auto;
+}
+.journal .growing li .pull-up {
+  order: 3;
+  padding: 0 6px;
+  border: none;
+  background: none;
+  color: #b3a8c2;
+  font-size: 16px;
+  line-height: 1;
+  opacity: 0;
+}
+.journal .growing li:hover .pull-up,
+.journal .growing li .pull-up:focus-visible,
+.journal .growing li .pull-up.asking {
+  opacity: 1;
+}
+.journal .growing li .pull-up:hover {
+  color: #a0465c;
+  background: none;
+}
+.journal .growing li .pull-up.asking {
+  padding: 2px 8px;
+  border: 1.5px solid #a0465c;
+  border-radius: 999px;
+  color: #a0465c;
+  font-size: 12px;
+}
+.journal .growing li.dormant .find-icon {
+  filter: grayscale(0.7);
+  opacity: 0.7;
+}
+.journal .pouch button.chip {
+  border: 1.5px solid transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.journal .pouch button.chip:hover {
+  border-color: #8fd18b;
+}
+.journal .pouch button.chip.next {
+  border-color: #5b8a3c;
+  cursor: default;
+}
+.journal .next-tag {
+  margin-left: 2px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: #5b8a3c;
+  color: #fff;
+  font-size: 10px;
+}

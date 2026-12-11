@@ -7,7 +7,7 @@ import { useToday, type Holiday, type Season } from "./season";
 import "./Garden.css";
 
 type Stage = "seed" | "sprout" | "bush" | "flower" | "fruit";
-type Plant = { id: number; x: number; kind: Kind; stage: Stage; fruits: number; open: boolean };
+type Plant = { id: number; x: number; kind: Kind; stage: Stage; fruits: number; open: boolean; dormant: boolean };
 
 /** Where fruit hangs on a bush. */
 const FRUIT_SPOTS = [
@@ -213,7 +213,7 @@ function Shelby({ x }: { x: number }) {
 function PlantArt({ plant }: { plant: Plant }) {
   const { kind, stage } = plant;
   return (
-    <g className={`plant stage-${stage} kind-${kind}`}>
+    <g className={`plant stage-${stage} kind-${kind}${plant.dormant ? " dormant" : ""}`}>
       {stage === "sprout" && (
         <g className="sway">
           <path className="stem" d="M0 -4 L 0 -14" />
@@ -232,9 +232,15 @@ function PlantArt({ plant }: { plant: Plant }) {
 }
 
 /** A plant past the sprout stage, drawn by kind. */
-function Grown({ plant: { kind, stage, fruits, open } }: { plant: Plant }) {
+function Grown({ plant }: { plant: Plant }) {
+  const { kind, stage, fruits, open } = plant;
   const flowering = stage === "flower" || (stage === "fruit" && fruits === 0);
   switch (kind) {
+    case "tulip":
+    case "watermelon":
+    case "grapes":
+    case "fir":
+      return <SeasonPlant plant={plant} />;
     case "strawberry":
     case "blueberry":
       return (
@@ -328,6 +334,94 @@ function Grown({ plant: { kind, stage, fruits, open } }: { plant: Plant }) {
           )}
         </>
       );
+  }
+}
+
+/** The season-only plants (the season's look is on the plant group). */
+function SeasonPlant({ plant: { kind, stage, fruits, dormant } }: { plant: Plant }) {
+  const ripe = stage === "fruit" && !dormant;
+  switch (kind) {
+    case "tulip":
+      return (
+        <>
+          <path className="leaf" d="M-1 -4 C -12 -10, -10 -22, -2 -14 Z" />
+          <path className="leaf" d="M1 -4 C 12 -12, 10 -24, 2 -16 Z" />
+          {[-6, 6].slice(0, stage === "bush" ? 0 : 2).map((x, i) => {
+            const h = i ? 30 : 26;
+            const open = ripe && i < fruits;
+            return (
+              <g key={x}>
+                <path className="stem" d={`M0 -4 Q ${x / 2} ${-h / 2} ${x} ${-h}`} />
+                <g transform={`translate(${x} ${-h})`}>
+                  {open ? (
+                    <path className="tulip" d="M-5 0 C -6 -8, -4 -11, -2.5 -9 L 0 -12 L 2.5 -9 C 4 -11, 6 -8, 5 0 C 3 3, -3 3, -5 0 Z" />
+                  ) : (
+                    <path className="tulip-bud" d="M-3 0 C -3 -6, 3 -6, 3 0 C 2 2, -2 2, -3 0 Z" />
+                  )}
+                </g>
+              </g>
+            );
+          })}
+        </>
+      );
+    case "watermelon":
+      return (
+        <>
+          <path className="vine" d="M-16 -4 C -8 -9, 8 -9, 16 -4" />
+          <path className="leaf" d="M-12 -6 C -22 -10, -20 -20, -8 -13 Z" />
+          <path className="leaf" d="M10 -6 C 20 -11, 22 -20, 8 -13 Z" />
+          {stage === "flower" && <circle className="melon-flower" cx="0" cy="-12" r="3" />}
+          {stage === "fruit" && (
+            <g transform="translate(0 -14)">
+              <ellipse className="watermelon" rx="14" ry="9.5" />
+              <path className="melon-stripes" d="M-9 -6 Q -11 0 -9 6 M -3 -9 Q -5 0 -3 9 M 3 -9 Q 5 0 3 9 M 9 -6 Q 11 0 9 6" />
+            </g>
+          )}
+        </>
+      );
+    case "grapes":
+      return (
+        <>
+          <path className="stem thick vine-wood" d="M-6 -4 L -6 -30 L 10 -30" />
+          <path className="leaf" d="M-6 -30 C -16 -36, -14 -46, -4 -38 Z" />
+          <path className="leaf" d="M4 -30 C 8 -40, 18 -38, 10 -30 Z" />
+          {stage === "flower" && <circle className="mint-flower" cx="6" cy="-25" r="2.2" />}
+          {ripe &&
+            [-2, 12].slice(0, fruits).map((x) => (
+              <g key={x} transform={`translate(${x} -24)`}>
+                {[
+                  [-2.5, 0],
+                  [2.5, 0],
+                  [0, 4],
+                  [-2.5, 7.5],
+                  [2.5, 7.5],
+                  [0, 11],
+                ]
+                  .slice(0, 6)
+                  .map(([cx, cy]) => (
+                    <circle key={`${cx},${cy}`} className="grape" cx={cx} cy={cy} r="2.4" />
+                  ))}
+              </g>
+            ))}
+        </>
+      );
+    case "fir": {
+      const tall = stage === "bush" ? 0.7 : 1;
+      return (
+        <g transform={`scale(${tall})`}>
+          <rect className="trunk" x="-2.5" y="-9" width="5" height="6" />
+          <path className="fir" d="M0 -46 L 10 -30 L 5 -30 L 14 -18 L 8 -18 L 16 -8 L -16 -8 L -8 -18 L -14 -18 L -5 -30 L -10 -30 Z" />
+          {ripe && fruits > 0 && (
+            <g transform="translate(16 -11) rotate(20)">
+              <ellipse className="cone" rx="3" ry="4.2" />
+            </g>
+          )}
+          {stage === "flower" && <circle className="fir-star" cx="0" cy="-47" r="2" />}
+        </g>
+      );
+    }
+    default:
+      return null;
   }
 }
 

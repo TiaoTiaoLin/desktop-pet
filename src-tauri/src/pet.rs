@@ -103,6 +103,10 @@ pub enum Cmd {
     ToyAway,
     ToyPointerDown,
     ClearGarden,
+    /// You pulled up a plant (from the journal).
+    PullUp(i64),
+    /// You chose which seed Mochi plants next.
+    PlantNext(Kind),
     /// Off on an adventure (true), or home again (false).
     Explore(bool),
     /// Wild strawberries brought home from an adventure.
@@ -634,7 +638,7 @@ impl Pet {
             self.garden.save(&self.app.state::<Arc<Db>>());
             self.place_garden();
         }
-        let view = self.garden.view(garden::now(), garden::is_night());
+        let view = self.garden.view(garden::now(), garden::is_night(), crate::season::current(&self.app));
         self.app.state::<crate::adventure::Adventure>().garden_report(&self.app, view.clone(), self.garden.pouch.clone());
         if self.garden_sent.as_ref() != Some(&view) && self.app.emit_to("garden", "garden", &view).is_ok() {
             self.garden_sent = Some(view);
@@ -734,6 +738,15 @@ impl Pet {
                 self.garden.clear();
                 self.task = None;
                 self.update_garden(true);
+            }
+            Cmd::PullUp(id) => {
+                self.garden.remove(&[id]);
+                self.update_garden(true);
+            }
+            Cmd::PlantNext(kind) => {
+                if self.garden.plant_next(kind) {
+                    self.update_garden(true);
+                }
             }
             Cmd::ToyPointerDown => {
                 if let (Some(toy), Some(c)) = (self.toy.as_mut(), self.app.cursor_position().ok()) {
@@ -1378,11 +1391,16 @@ impl Pet {
                     mood.feed(100.0);
                     mood.cheer(100.0);
                 }
+                // A summer picnic.
+                Kind::Watermelon => {
+                    mood.feed(100.0);
+                    mood.cheer(30.0);
+                }
                 _ => mood.feed(STRAWBERRY_ENERGY),
             }
         }
         self.held = Some(kind);
-        let ms = if kind == Kind::Pumpkin { 3200 } else { 2200 };
+        let ms = if matches!(kind, Kind::Pumpkin | Kind::Watermelon) { 3200 } else { 2200 };
         Mode::Grounded { anim: Anim::Eat, until: Instant::now() + Duration::from_millis(ms) }
     }
 
@@ -1391,8 +1409,14 @@ impl Pet {
         let adventure = self.app.state::<crate::adventure::Adventure>();
         match kind {
             Kind::Strawberry => self.eat_or_plant(),
-            Kind::Mint | Kind::Moonflower => {
+            Kind::Mint | Kind::Moonflower | Kind::Tulip | Kind::Grapes => {
                 adventure.pack(&self.app, kind);
+                self.stash_anim(kind)
+            }
+            Kind::Watermelon => self.eat_kind(kind),
+            // Something left under the little fir.
+            Kind::Fir => {
+                adventure.under_the_fir(&self.app);
                 self.stash_anim(kind)
             }
             // A pumpkin is kept for cooking if there's room, else it's a feast.
@@ -1431,7 +1455,7 @@ impl Pet {
     fn plant_seed(&mut self) -> Option<Mode> {
         let kind = *self.garden.pouch.first()?;
         let width = (self.area.right - self.area.left) / self.scale;
-        let (x, replace) = self.garden.room_for_seed(self.garden_x(), width)?;
+        let (x, replace) = self.garden.room_for_seed(self.garden_x(), width, kind, crate::season::current(&self.app))?;
         self.garden.pouch.remove(0);
         self.task = Some(Task::Plant { x, kind, replace });
         self.held = Some(kind);
@@ -1478,10 +1502,10 @@ impl Pet {
         let room = self.app.state::<crate::adventure::Adventure>().pack_room();
         let wanted = |k: Kind| match k {
             Kind::Sunflower => false,
-            Kind::Mint | Kind::Moonflower => room,
+            Kind::Mint | Kind::Moonflower | Kind::Tulip | Kind::Grapes => room,
             _ => true,
         };
-        let id = self.garden.nearest_ripe(self.garden_x(), garden::now(), garden::is_night(), wanted)?.id;
+        let id = self.garden.nearest_ripe(self.garden_x(), garden::now(), garden::is_night(), crate::season::current(&self.app), wanted)?.id;
         self.task = Some(Task::Harvest { id });
         Some(Mode::Grounded { anim: Anim::Fetch, until: Instant::now() + Duration::from_secs(40) })
     }
@@ -1522,7 +1546,7 @@ impl Pet {
                     self.held = Some(kind);
                     Mode::Grounded { anim: Anim::Dig, until: Instant::now() + Duration::from_millis(1800) }
                 }
-                Some(Task::Harvest { id }) => match self.garden.pick(id, garden::now(), garden::is_night()) {
+                Some(Task::Harvest { id }) => match self.garden.pick(id, garden::now(), garden::is_night(), crate::season::current(&self.app)) {
                     Some(kind) => {
                         self.update_garden(true);
                         self.use_harvest(kind)

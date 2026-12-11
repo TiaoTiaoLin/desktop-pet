@@ -151,10 +151,16 @@ pub struct SeedInfo {
     pub found: bool,
     pub rare: bool,
     pub benefit: &'static str,
+    /// Season-only: found only then, and gives only then.
+    pub season: Option<Season>,
 }
 
 pub(super) const fn seed(kind: Kind, name: &'static str, icon: &'static str, found: bool, rare: bool, benefit: &'static str) -> SeedInfo {
-    SeedInfo { kind, name, icon, found, rare, benefit }
+    SeedInfo { kind, name, icon, found, rare, benefit, season: None }
+}
+
+const fn season_seed(kind: Kind, name: &'static str, icon: &'static str, season: Season, benefit: &'static str) -> SeedInfo {
+    SeedInfo { kind, name, icon, found: true, rare: false, benefit, season: Some(season) }
 }
 
 pub const SEEDS: &[SeedInfo] = &[
@@ -164,7 +170,14 @@ pub const SEEDS: &[SeedInfo] = &[
     seed(Kind::Sunflower, "Sunflower", "🌻", true, false, "In full bloom: +1 power on the next trip, then it withers."),
     seed(Kind::Moonflower, "Moonflower", "🌙", true, true, "Opens after dark. A petal packed for the next trip: rare finds more likely."),
     seed(Kind::Pumpkin, "Pumpkin", "🎃", true, true, "Ripens in about an hour: a feast (full energy and happiness) and +2 finds on the next trip."),
+    season_seed(Kind::Tulip, "Tulip", "🌷", Season::Spring, "A petal packed for the next trip: a friend always comes along."),
+    season_seed(Kind::Watermelon, "Watermelon", "🍉", Season::Summer, "Ripens in about 45 minutes: a picnic (full energy, and happier)."),
+    season_seed(Kind::Grapes, "Grapes", "🍇", Season::Autumn, "A bunch packed for the next trip: any shy critter Mochi meets becomes a friend."),
+    season_seed(Kind::Fir, "Little fir", "🌲", Season::Winter, "Now and then a treasure turns up under it: more extras to trade."),
 ];
+
+/// How often a common seed find is the season's own seed.
+pub(super) const SEASON_SEED_CHANCE: f64 = 0.25;
 
 pub fn seed_info(kind: Kind) -> &'static SeedInfo {
     SEEDS.iter().find(|s| s.kind == kind).unwrap_or(&SEEDS[0])

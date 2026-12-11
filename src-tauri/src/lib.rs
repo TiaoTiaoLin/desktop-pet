@@ -266,6 +266,18 @@ fn adventure_wish(app: AppHandle, wish: Option<adventure::Wish>) -> Result<(), S
     app.state::<adventure::Adventure>().wish(&app, wish)
 }
 
+/// Pulls up a plant from the garden (from the journal).
+#[tauri::command]
+fn garden_pull_up(app: AppHandle, id: i64) {
+    send(&app, Cmd::PullUp(id));
+}
+
+/// Has Mochi plant this kind of seed next.
+#[tauri::command]
+fn garden_plant_next(app: AppHandle, kind: garden::Kind) {
+    send(&app, Cmd::PlantNext(kind));
+}
+
 /// Trades extra treasures with Shelby the traveling snail.
 #[tauri::command]
 fn adventure_buy(app: AppHandle, id: String) -> Result<(), String> {
@@ -803,6 +815,8 @@ pub fn run() {
             adventure_cook,
             adventure_wish,
             adventure_buy,
+            garden_pull_up,
+            garden_plant_next,
             season::season_today,
             settings_get,
             settings_set,

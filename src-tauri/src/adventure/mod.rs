@@ -201,6 +201,8 @@ pub struct Adventure {
     garden: Mutex<GardenReport>,
     /// The story deleted last, with where it was, for undo.
     deleted: Mutex<Option<(usize, Entry)>>,
+    /// Your weather city's latitude (the season flips below the equator).
+    lat: Mutex<f64>,
 }
 
 impl Adventure {
@@ -209,7 +211,7 @@ impl Adventure {
         // Rewards a collection earned before they existed.
         save.give_paper_hat();
         save.unlock(save.gear_power() + mood_power(mood.lock().map(|m| m.happiness).unwrap_or(50.0)));
-        Adventure { save: Mutex::new(save), db, mood, garden: Mutex::new(GardenReport::default()), deleted: Mutex::new(None) }
+        Adventure { save: Mutex::new(save), db, mood, garden: Mutex::new(GardenReport::default()), deleted: Mutex::new(None), lat: Mutex::new(1.0) }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Save> {
@@ -220,6 +222,15 @@ impl Adventure {
         if let Ok(json) = serde_json::to_string(save) {
             let _ = self.db.set_state(STATE_KEY, &json);
         }
+    }
+
+    /// Remembered from the app, for the season in the view.
+    fn latitude(&self) -> f64 {
+        *self.lat.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn set_latitude(&self, lat: f64) {
+        *self.lat.lock().unwrap_or_else(|e| e.into_inner()) = lat;
     }
 
     fn mood_power(&self) -> u32 {
@@ -321,9 +332,22 @@ impl Adventure {
                 .collect(),
             shop: {
                 let today = crate::season::date(chrono::Local::now());
-                s.shop_view(today, s.snail_here(today))
+                s.shop_view(today, s.snail_here(today), crate::season::Season::of(today, self.latitude()))
             },
         }
+    }
+
+    /// Something turned up under the little fir: a common treasure.
+    pub fn under_the_fir(&self, app: &AppHandle) {
+        let pool: Vec<&Treasure> = TREASURES.iter().filter(|t| t.everyday() && !t.rare).collect();
+        let t = pool[rand::rng().random_range(0..pool.len())];
+        {
+            let mut s = self.lock();
+            *s.finds.entry(t.id.into()).or_default() += 1;
+            self.store(&s);
+        }
+        notice::show(app, Notice::new("fir", "🌲", format!("Look what was under the little fir: {} {}!", t.icon, a(&t.name.to_lowercase()))).button("dismiss", "Ooh!"));
+        self.changed(app);
     }
 
     /// Whether Shelby is in the garden on this day.
@@ -363,7 +387,7 @@ impl Adventure {
             if !s.snail_here(today) {
                 return Err("Shelby has moved on for now".into());
             }
-            let bought = s.buy(id, today)?;
+            let bought = s.buy(id, today, crate::season::current(app))?;
             self.store(&s);
             bought
         };
@@ -613,9 +637,11 @@ impl Adventure {
             // The place's critter may be out, if it isn't a friend yet;
             // otherwise a friend sometimes comes along.
             let (mut critter, mut companion) = (None, false);
+            // A tulip in the pack: a friend always comes along.
+            let tulip = s.pack.contains(&Kind::Tulip);
             match critter_at(place_at(place).0) {
                 Some(c) if !s.friends.contains(c.id) && rng.random_bool(MEET_CHANCE) => critter = Some(c.id.to_string()),
-                _ if !s.friends.is_empty() && rng.random_bool(COMPANION_CHANCE) => {
+                _ if !s.friends.is_empty() && (tulip || rng.random_bool(COMPANION_CHANCE)) => {
                     let friends: Vec<&String> = s.friends.iter().collect();
                     critter = Some(friends[rng.random_range(0..friends.len())].clone());
                     companion = true;

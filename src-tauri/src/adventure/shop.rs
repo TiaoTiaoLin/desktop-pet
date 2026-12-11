@@ -7,6 +7,7 @@ use serde::Serialize;
 
 #[allow(unused_imports)]
 use super::*;
+use crate::season::Season;
 
 /// Shelby comes by every this many days, and stays the whole day.
 pub const VISIT_EVERY: i32 = 3;
@@ -42,6 +43,13 @@ pub struct Ware {
     pub rare: u32,
     #[serde(skip)]
     pub(super) goods: Goods,
+    /// Brought only in this season.
+    #[serde(skip)]
+    pub(super) season: Option<Season>,
+}
+
+const fn season_ware(id: &'static str, name: &'static str, icon: &'static str, kind: Kind, season: Season) -> Ware {
+    Ware { id, name, icon, note: "This season's own seed. One per visit.", common: 3, rare: 0, goods: Goods::Seed(kind), season: Some(season) }
 }
 
 pub const WARES: &[Ware] = &[
@@ -53,6 +61,7 @@ pub const WARES: &[Ware] = &[
         common: 4,
         rare: 0,
         goods: Goods::Seed(Kind::Moonflower),
+        season: None,
     },
     Ware {
         id: "pumpkin_seed",
@@ -62,6 +71,7 @@ pub const WARES: &[Ware] = &[
         common: 4,
         rare: 0,
         goods: Goods::Seed(Kind::Pumpkin),
+        season: None,
     },
     Ware {
         id: "shell_helmet",
@@ -71,6 +81,7 @@ pub const WARES: &[Ware] = &[
         common: 8,
         rare: 0,
         goods: Goods::Gear("shell_helmet"),
+        season: None,
     },
     Ware {
         id: "spiral_charm",
@@ -80,6 +91,7 @@ pub const WARES: &[Ware] = &[
         common: 6,
         rare: 1,
         goods: Goods::Gear("spiral_charm"),
+        season: None,
     },
     Ware {
         id: "old_map",
@@ -89,7 +101,12 @@ pub const WARES: &[Ware] = &[
         common: 5,
         rare: 1,
         goods: Goods::Map,
+        season: None,
     },
+    season_ware("tulip_seed", "Tulip seed", "🌷", Kind::Tulip, Season::Spring),
+    season_ware("watermelon_seed", "Watermelon seed", "🍉", Kind::Watermelon, Season::Summer),
+    season_ware("grape_seed", "Grape seed", "🍇", Kind::Grapes, Season::Autumn),
+    season_ware("fir_seed", "Little fir seed", "🌲", Kind::Fir, Season::Winter),
 ];
 
 pub(super) fn ware_by_id(id: &str) -> Option<&'static Ware> {
@@ -145,18 +162,24 @@ impl Save {
         }
     }
 
-    pub(super) fn shop_view(&self, today: NaiveDate, here: bool) -> ShopView {
+    pub(super) fn shop_view(&self, today: NaiveDate, here: bool, season: Season) -> ShopView {
         let day = today.format("%Y-%m-%d").to_string();
         ShopView {
             here,
             back_in: days_to_next_visit(today),
-            wares: WARES.iter().map(|ware| WareView { ware, gone: self.gone(ware, &day) }).collect(),
+            // The season's own seed first.
+            wares: WARES
+                .iter()
+                .filter(|w| w.season == Some(season))
+                .chain(WARES.iter().filter(|w| w.season.is_none()))
+                .map(|ware| WareView { ware, gone: self.gone(ware, &day) })
+                .collect(),
         }
     }
 
     /// Trades extra treasures for a ware.
-    pub(super) fn buy(&mut self, id: &str, today: NaiveDate) -> Result<Bought, String> {
-        let ware = ware_by_id(id).ok_or("Shelby doesn't sell that")?;
+    pub(super) fn buy(&mut self, id: &str, today: NaiveDate, season: Season) -> Result<Bought, String> {
+        let ware = ware_by_id(id).filter(|w| w.season.is_none_or(|s| s == season)).ok_or("Shelby doesn't have that right now")?;
         let day = today.format("%Y-%m-%d").to_string();
         self.shop_day(&day);
         if let Some(why) = self.gone(ware, &day) {
@@ -239,11 +262,11 @@ mod tests {
         let mut save = Save::default();
         save.finds.insert("acorn".into(), 3);
         let today = day(2026, 12, 10);
-        assert!(save.buy("pumpkin_seed", today).is_err(), "2 extras aren't enough");
+        assert!(save.buy("pumpkin_seed", today, Season::Winter).is_err(), "2 extras aren't enough");
         assert_eq!(save.finds["acorn"], 3, "nothing taken on a failed trade");
 
         save.finds.insert("pebble".into(), 3);
-        assert!(matches!(save.buy("pumpkin_seed", today), Ok(Bought::Seed(Kind::Pumpkin))));
+        assert!(matches!(save.buy("pumpkin_seed", today, Season::Winter), Ok(Bought::Seed(Kind::Pumpkin))));
         assert_eq!((save.finds["acorn"], save.finds["pebble"]), (1, 1), "the first of each is kept");
     }
 
@@ -251,9 +274,9 @@ mod tests {
     fn seeds_sell_out_until_the_next_visit() {
         let mut save = rich();
         let today = day(2026, 12, 10);
-        assert!(save.buy("moonflower_seed", today).is_ok());
-        assert!(save.buy("moonflower_seed", today).is_err());
-        assert!(save.buy("moonflower_seed", today + chrono::Days::new(3)).is_ok(), "a new visit, new stock");
+        assert!(save.buy("moonflower_seed", today, Season::Winter).is_ok());
+        assert!(save.buy("moonflower_seed", today, Season::Winter).is_err());
+        assert!(save.buy("moonflower_seed", today + chrono::Days::new(3), Season::Winter).is_ok(), "a new visit, new stock");
     }
 
     #[test]
@@ -261,9 +284,9 @@ mod tests {
         let mut save = rich();
         let today = day(2026, 12, 10);
         save.hat = None;
-        assert!(matches!(save.buy("shell_helmet", today), Ok(Bought::Gear(_))));
+        assert!(matches!(save.buy("shell_helmet", today, Season::Winter), Ok(Bought::Gear(_))));
         assert_eq!(save.hat.as_deref(), Some("shell_helmet"), "goes straight into an empty slot");
-        assert!(save.buy("shell_helmet", today + chrono::Days::new(3)).is_err());
+        assert!(save.buy("shell_helmet", today + chrono::Days::new(3), Season::Winter).is_err());
 
         let mut rng = rand::rng();
         let mut owned = BTreeMap::new();
@@ -279,13 +302,24 @@ mod tests {
         let mut save = rich();
         let mut opened = Vec::new();
         for k in 0..6 {
-            match save.buy("old_map", day(2026, 12, 1) + chrono::Days::new(k * 3)) {
+            match save.buy("old_map", day(2026, 12, 1) + chrono::Days::new(k * 3), Season::Winter) {
                 Ok(Bought::Place(p)) => opened.push(p),
                 _ => break,
             }
         }
         assert_eq!(opened.len(), 4, "the four treasure places, then nothing left to show");
         assert!(save.special_places().len() >= 4);
+    }
+
+    #[test]
+    fn season_seeds_come_only_in_their_season() {
+        let mut save = rich();
+        let today = day(2026, 12, 10);
+        assert!(save.buy("tulip_seed", today, Season::Winter).is_err());
+        assert!(matches!(save.buy("fir_seed", today, Season::Winter), Ok(Bought::Seed(Kind::Fir))));
+        let view = save.shop_view(today, true, Season::Winter);
+        assert_eq!(view.wares[0].ware.id, "fir_seed", "the season's seed comes first");
+        assert!(view.wares.iter().all(|w| w.ware.season.is_none_or(|s| s == Season::Winter)));
     }
 
     #[test]

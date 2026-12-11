@@ -54,3 +54,32 @@
   stroke: #c86b1f;
   stroke-width: 1.2;
 }
+
+/* Season-only plants. */
+.gi-tulip {
+  fill: #f28aa8;
+  stroke: #3b2f4a;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+.gi-melon-rind {
+  fill: #5fae5a;
+  stroke: #3b2f4a;
+  stroke-width: 1.6;
+}
+.gi-melon {
+  fill: #f26b6b;
+}
+.gi-pip {
+  fill: #2f2a2a;
+}
+.gi-grape {
+  fill: #8e6cc9;
+  stroke: #3b2f4a;
+  stroke-width: 1.2;
+}
+.gi-cone {
+  fill: #a8743f;
+  stroke: #3b2f4a;
+  stroke-width: 1.5;
+}

@@ -149,6 +149,9 @@ pub(super) fn pick_seed(rng: &mut impl Rng, rare: bool, season: Option<Season>) 
         };
         if rng.random_bool(moon) { Kind::Moonflower } else { Kind::Pumpkin }
     } else {
+        if let Some(season) = season.filter(|_| rng.random_bool(SEASON_SEED_CHANCE)) {
+            return Loot::Seed { seed: Kind::of_season(season) };
+        }
         // (blueberry, mint, sunflower) out of 100; the rest are pumpkins.
         let (blue, mint, sun) = match season {
             Some(Season::Spring) => (45, 40, 15),
