@@ -13,7 +13,7 @@ Start a focus session and Mochi sets off exploring. It comes home with treasures
 
 ## Gear and power
 
-Mochi carries a weapon, a charm and a hat. Each piece gets stronger as Mochi finds it again or you polish it with extra treasures.
+Mochi carries a weapon, a charm and a hat. Each piece gets stronger as Mochi finds it again or you polish it with extra treasures. At home, now and then, it plays with the weapon and hat it has on, each in its own way.
 
 ![Mochi in its five hats](hats.png)
 

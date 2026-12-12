@@ -7,6 +7,7 @@
 Mochi waddles along the taskbar, hops onto your windows and climbs the screen edges.
 - **Play with it:** drag it anywhere; toss it and it gets dizzy; rub it with the cursor to pet it.
 - **Its days:** it naps late at night, waves when you come back, and its face shows how it feels.
+- **Little moments:** now and then it reads a book (more so in the evening), watches a ladybug crawl by, or plays with the weapon or hat it has on: blowing bubbles, folding its paper hat into a plane, ducking into Shelby's shell. Swap its gear in the journal and its moments change too.
 - **Getting it back:** if it ever ends up somewhere you can't reach, choose **Bring Mochi back** from the taskbar icon's menu.
 
 It's light, too: at rest, with the garden out and "Hi Mochi" listening, it uses about 7% of one CPU core. It slows down while it naps, and the wake word only wakes its model when there's sound.

@@ -502,6 +502,12 @@ impl Adventure {
         self.changed(app);
     }
 
+    /// The equipped weapon and hat, for Mochi's gear moments at home.
+    pub fn worn(&self) -> (Option<String>, Option<String>) {
+        let s = self.lock();
+        (s.weapon.clone(), s.hat.clone())
+    }
+
     pub fn pack_room(&self) -> bool {
         self.lock().pack.len() < PACK_LIMIT
     }

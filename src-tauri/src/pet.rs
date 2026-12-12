@@ -255,6 +255,14 @@ pub enum Anim {
     HoldWord,
     /// Tucking that word card away: it's saved.
     TuckWord,
+    /// Sitting with a little book, turning a page.
+    Read,
+    /// A ladybug crawls up; Mochi watches, pokes it, and it flies off.
+    Bug,
+    /// Playing with the equipped weapon (each has its own moment, see Pet.tsx).
+    GearPlay,
+    /// Playing with the equipped hat (each has its own moment, see Pet.tsx).
+    HatPlay,
 }
 
 impl Anim {
@@ -268,6 +276,25 @@ impl Anim {
             Outfit::Sunny => &[(Anim::Butterfly, 5200)],
         }
     }
+}
+
+/// Mochi's own little moments, now and then: what it might do at this hour,
+/// with how keen it is on each and how long it lasts (ms). Reading is likelier
+/// in the evening, bugs are out by day on the ground, and gear needs wearing.
+fn life_moments(hour: u32, on_floor: bool, weapon: bool, hat: bool) -> Vec<(Anim, f64, u64)> {
+    let evening = (18..23).contains(&hour);
+    let day = (7..18).contains(&hour);
+    let mut out = vec![(Anim::Read, if evening { 3.0 } else { 1.0 }, 9000)];
+    if day && on_floor {
+        out.push((Anim::Bug, 1.5, 7000));
+    }
+    if weapon {
+        out.push((Anim::GearPlay, 1.2, 5000));
+    }
+    if hat {
+        out.push((Anim::HatPlay, 1.0, 5000));
+    }
+    out
 }
 
 /// How Mochi feels, shown on its face.
@@ -1477,6 +1504,13 @@ impl Pet {
                 return m;
             }
         }
+        // Mochi's own little moments: a book, a bug, its gear (not back to back).
+        let had_life = matches!(previous, Anim::Read | Anim::Bug | Anim::GearPlay | Anim::HatPlay);
+        if !(self.expanded || self.bar || self.calm) && !had_life && rng.random_bool(0.08) {
+            if let Some(m) = self.life_moment() {
+                return m;
+            }
+        }
         // Now and then, hop up onto a window within reach.
         if !(self.expanded || self.bar || self.calm) && rng.random_bool((0.12 * energy).clamp(0.0, 1.0)) {
             if let Some(jump) = self.jump_up() {
@@ -1858,6 +1892,21 @@ impl Pet {
     }
 
     /// One of the current weather's moments, if there's weather to react to.
+    fn life_moment(&self) -> Option<Mode> {
+        use chrono::Timelike;
+        let (weapon, hat) = self.app.state::<crate::adventure::Adventure>().worn();
+        let moments = life_moments(chrono::Local::now().hour(), self.surface == Surface::Floor, weapon.is_some(), hat.is_some());
+        let total: f64 = moments.iter().map(|m| m.1).sum();
+        let mut roll = rand::rng().random_range(0.0..total);
+        for (anim, keen, ms) in moments {
+            if roll < keen {
+                return Some(Mode::Grounded { anim, until: Instant::now() + Duration::from_millis(ms) });
+            }
+            roll -= keen;
+        }
+        None
+    }
+
     fn weather_moment(&self) -> Option<Mode> {
         let moments = Anim::weather_moments(self.weather?);
         let (anim, ms) = moments[rand::rng().random_range(0..moments.len())];
@@ -2124,6 +2173,20 @@ mod tests {
 
     fn rub(p: &mut Petting, xs: &[f64], start: Instant) -> bool {
         xs.iter().enumerate().any(|(i, &x)| p.feed(x, start + Duration::from_millis(i as u64 * 40)))
+    }
+
+    #[test]
+    fn life_moments_suit_the_hour_and_the_gear() {
+        let has = |m: &[(Anim, f64, u64)], a: Anim| m.iter().any(|x| x.0 == a);
+        let noon = life_moments(12, true, true, true);
+        assert!(has(&noon, Anim::Bug) && has(&noon, Anim::GearPlay) && has(&noon, Anim::HatPlay));
+        // No bugs at night or up on a window; no gear moments without gear.
+        let night = life_moments(21, true, false, false);
+        assert!(!has(&night, Anim::Bug) && !has(&night, Anim::GearPlay) && !has(&night, Anim::HatPlay));
+        assert!(!has(&life_moments(12, false, false, false), Anim::Bug));
+        // Reading is likelier in the evening.
+        let read = |m: &[(Anim, f64, u64)]| m.iter().find(|x| x.0 == Anim::Read).unwrap().1;
+        assert!(read(&night) > read(&noon));
     }
 
     #[test]

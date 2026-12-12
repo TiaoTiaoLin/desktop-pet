@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import HeldItem, { type Kind } from "./HeldItem";
 import { WeaponArt } from "./Weapon";
 import { HatArt } from "./Hat";
+import { Book, GearPlay, HatExtras, Ladybug } from "./Moments";
 
 export type Anim =
   | "idle"
@@ -48,7 +49,12 @@ export type Anim =
   | "hold_word"
   | "tuck_word"
   // Adventure mode: walking a trip on the spot while the place goes by.
-  | "trek";
+  | "trek"
+  // Mochi's own little moments (Moments.tsx).
+  | "read"
+  | "bug"
+  | "gear_play"
+  | "hat_play";
 
 /** How Mochi feels, from its mood: shown in its face and sprout. */
 export type Feel = "happy" | "content" | "lonely";
@@ -108,7 +114,10 @@ export default function Pet({
   const warm = outfit === "cold" || outfit === "snow";
   // Setting out, on the trail and coming home, Mochi wears its adventure hat.
   const trail = anim === "depart" || anim === "return" || anim === "trek";
-  const gearHat = trail ? hat : null;
+  const gearHat = trail || anim === "hat_play" ? hat : null;
+  // Playing with its gear: each weapon and hat has its own moment (Moments.css).
+  const playing = anim === "gear_play" ? weapon : anim === "hat_play" ? hat : null;
+  const gearClass = anim === "gear_play" && weapon ? ` w-${weapon}` : anim === "hat_play" && hat ? ` h-${hat}` : "";
   const eyesShut = ["sleep", "yawn", "dizzy", "shake", "melt"].includes(anim);
   // The art is mirrored when facing right, so flip the horizontal gaze to match.
   const style = {
@@ -118,7 +127,7 @@ export default function Pet({
   } as CSSProperties;
   return (
     <div
-      className={`pet anim-${anim} feel-${feel}${tired ? " tired" : ""}${listening ? " listening" : ""}${heard ? " heard" : ""}`}
+      className={`pet anim-${anim} feel-${feel}${gearClass}${tired ? " tired" : ""}${listening ? " listening" : ""}${heard ? " heard" : ""}`}
       style={style}
     >
       <svg viewBox="0 0 120 100" className="pet-svg" aria-hidden>
@@ -191,15 +200,17 @@ export default function Pet({
                 <WeaponArt id={weapon} />
               </g>
             )}
+            {anim === "read" && <Book />}
             {/* Stubby arms */}
             <ellipse className="skin arm arm-l" cx="15" cy="64" rx="7" ry="11" />
             <ellipse className="skin arm arm-r" cx="105" cy="64" rx="7" ry="11" />
             <g className="eyes">
-              <Eyes anim={anim} />
+              <Eyes anim={momentFace(anim, playing).eyes} />
             </g>
             <ellipse className="blush" cx="32" cy="54" rx="6" ry="3" />
             <ellipse className="blush" cx="78" cy="54" rx="6" ry="3" />
-            <Mouth anim={anim} feel={feel} />
+            <Mouth anim={momentFace(anim, playing).mouth} feel={feel} />
+            {anim === "gear_play" && weapon && <GearPlay id={weapon} />}
             {anim === "catch_snow" && <ellipse className="tongue" cx="55" cy="61" rx="2.6" ry="2.2" />}
             {anim === "carry" && (
               <HeldItem kind={held ?? "strawberry"} seed={held !== null && held !== "strawberry"} x={10} y={50} scale={0.9} />
@@ -241,7 +252,9 @@ export default function Pet({
                 <HatArt id={gearHat} />
               </g>
             )}
+            {anim === "hat_play" && hat && <HatExtras id={hat} />}
           </g>
+          {anim === "bug" && <Ladybug />}
           {anim === "cook" && (
             <g className="cooking">
               <g className="steam">
@@ -470,8 +483,39 @@ function spiral(x: number, y: number) {
   return `M${x} ${y} m 0 -1 a 1 1 0 1 1 -1 1.5 a 2.5 2.5 0 1 1 3.5 -2.5 a 4.5 4.5 0 1 1 -6 4.5`;
 }
 
+/** The face for a moment: which eyes and mouth to borrow from other anims. */
+function momentFace(anim: Anim, item: string | null): { eyes: Anim; mouth: Anim } {
+  const wide = item === "miners_helmet" || item === "shell_helmet";
+  const blowing = item === "bubble_wand" || item === "dandelion_staff";
+  switch (anim) {
+    case "bug":
+      return { eyes: "peek", mouth: "peek" };
+    case "gear_play":
+      // A wish is made with eyes shut; bubbles and wishes are blown.
+      return { eyes: item === "dandelion_staff" ? "sleep" : "happy", mouth: blowing ? "catch_snow" : "happy" };
+    case "hat_play":
+      return { eyes: wide ? "fall" : "happy", mouth: wide ? "peek" : "happy" };
+    default:
+      return { eyes: anim, mouth: anim };
+  }
+}
+
 function Eyes({ anim }: { anim: Anim }) {
   switch (anim) {
+    case "read":
+      // Drowsy as ever, looking down at the page.
+      return (
+        <g transform="translate(-1 3)">
+          <g className="eyes-drowsy">
+            <path className="ink lid" d="M36 45 A 5 5 0 0 0 46 45 Z" />
+            <path className="ink lid" d="M64 45 A 5 5 0 0 0 74 45 Z" />
+            <g className="line">
+              <path d="M34 45 L 48 45" />
+              <path d="M62 45 L 76 45" />
+            </g>
+          </g>
+        </g>
+      );
     case "sleep":
     case "melt":
       return (
