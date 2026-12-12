@@ -414,17 +414,18 @@ function LearningSection({ settings, save }: { settings: Settings; save: (change
         <p className="hint">Reading words aloud needs the Voice part (Settings → Storage).</p>
       )}
 
-      <h2>Check my writing</h2>
+      <h2>Help with selected text</h2>
       <label className={settings.check_shortcut ? "choice wide on" : "choice wide"}>
         <input type="checkbox" checked={settings.check_shortcut} onChange={(e) => save({ check_shortcut: e.target.checked })} />
-        <span className="choice-label">Ctrl+Alt+M checks the English I've selected</span>
+        <span className="choice-label">Ctrl+Alt+M helps with the text I've selected</span>
       </label>
       {settings.check_shortcut && !shortcutOk && (
-        <p className="hint warning">Another app is using Ctrl+Alt+M, so it won't reach Mochi. "Check copied text" in Mochi's ⋯ menu still works.</p>
+        <p className="hint warning">Another app is using Ctrl+Alt+M, so it won't reach Mochi. "Help with copied text" in Mochi's ⋯ menu still works.</p>
       )}
       <p className="hint">
-        Select something you wrote in any app and press the shortcut (with nothing selected, a short message box is checked whole).
-        Mochi reads only that text, only when you press it, never password boxes, and checks it with its own AI on this computer.
+        Select text in any app and press the shortcut. One word shows its dictionary card; English you're writing is checked;
+        English you're reading is translated into Chinese, and Chinese into English. The bubble can switch between checking and
+        translating. Mochi reads only that text, only when you press it, never password boxes, and uses its own AI on this computer.
       </p>
 
       {status && !status.ready && (

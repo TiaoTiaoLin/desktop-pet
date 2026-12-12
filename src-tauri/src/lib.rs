@@ -514,6 +514,12 @@ fn notice_action(app: AppHandle, action: String) -> Result<(), String> {
             app.state::<Arc<Db>>().word_remove(word)?;
             let _ = app.emit("words-changed", ());
         }
+        ["help", "translate"] => check::switch(&app, check::Help::Translate),
+        ["help", "check"] => check::switch(&app, check::Help::Check),
+        ["word-save", word] => {
+            app.state::<Arc<Db>>().word_save(word, "selection")?;
+            let _ = app.emit("words-changed", ());
+        }
         ["update", "install"] => app.state::<update::Updates>().install(&app),
         _ => {}
     }

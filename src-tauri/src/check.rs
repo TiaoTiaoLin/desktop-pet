@@ -1,30 +1,46 @@
-//! "Check this": select some English you wrote in any app and press
-//! Ctrl+Alt+M (or copy it and pick "Check copied text" from the hover bar).
-//! Mochi reads just that text, at that moment, and the local AI marks real
-//! mistakes and offers one natural way to say it.
+//! "Help with this": select some text in any app and press Ctrl+Alt+M (or
+//! copy it and pick "Help with copied text" from the hover bar). Mochi reads
+//! just that text, at that moment, and helps the way it most likely fits:
+//!
+//! - one English word: a dictionary card (no AI);
+//! - English you're writing (in a box you can type in): the local AI marks
+//!   real mistakes and offers one natural way to say it;
+//! - English you're reading (a page, an email): translated into Chinese;
+//! - Chinese: translated into English.
+//!
+//! The bubble can always switch between checking and translating.
 //!
 //! The selection is read through UI Automation, the interface screen readers
 //! use: your clipboard is left alone, and password fields are never read.
 //! Nothing watches your typing; the shortcut is the only trigger.
 
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Serialize;
+use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::llm::Message;
 use crate::notice::Notice;
 use crate::settings::SettingsStore;
 use crate::words::polish::{self, Mistake};
 
 pub const SHORTCUT_LABEL: &str = "Ctrl+Alt+M";
 
-/// What the bubble shows for a check.
+/// What the bubble shows: a check of your writing, or a translation.
 #[derive(Clone, Debug, Serialize)]
-pub struct CheckView {
+pub struct HelpView {
+    /// "check" or "translate".
+    pub kind: &'static str,
+    /// The text Mochi read.
     pub text: String,
     pub mistakes: Vec<Mistake>,
     pub corrected: String,
     pub rewrite: String,
+    pub translation: String,
+    /// The English to read aloud (the rewrite, or the English side of a translation).
+    pub english: String,
 }
 
 /// Where the text comes from.
@@ -34,7 +50,14 @@ pub enum From {
     Clipboard,
 }
 
-/// Why there's nothing to check.
+/// What Mochi does with the text.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Help {
+    Check,
+    Translate,
+}
+
+/// Why there's nothing to help with.
 #[derive(Debug, PartialEq)]
 pub enum ReadError {
     Password,
@@ -47,11 +70,11 @@ impl ReadError {
     fn message(&self, from: From) -> String {
         match (self, from) {
             (ReadError::Password, _) => "That's a password box, so I didn't read it.".into(),
-            (ReadError::TooLong, _) => "That's a lot! Select a sentence or two and I'll check those.".into(),
-            (ReadError::Nothing, From::Clipboard) => "There's no text on your clipboard. Copy what you wrote, then ask me again.".into(),
+            (ReadError::TooLong, _) => "That's a lot! Select a paragraph or less and I'll help with that.".into(),
+            (ReadError::Nothing, From::Clipboard) => "There's no text on your clipboard. Copy some, then ask me again.".into(),
             (ReadError::Nothing | ReadError::Failed, From::Selection) => format!(
-                "I couldn't see any selected text. Select what you wrote and press {SHORTCUT_LABEL}. \
-                 Some apps (like WeChat) don't share it with me: copy it instead and pick “Check copied text” from my menu."
+                "I couldn't see any selected text. Select some and press {SHORTCUT_LABEL}. \
+                 Some apps (like WeChat) don't share it with me: copy it instead and pick “Help with copied text” from my menu."
             ),
             (ReadError::Failed, From::Clipboard) => "I couldn't read your clipboard just now.".into(),
         }
@@ -66,10 +89,10 @@ fn clean(text: &str) -> String {
 /// The most a whole box (nothing selected) may hold to be checked whole.
 const WHOLE_MAX_CHARS: usize = 300;
 
-/// Picks the text to check from what's selected, or from the whole box when
-/// nothing is selected and it's one short line (a chat box). Some apps
-/// report an empty selection even when text is highlighted, so a longer or
-/// multi-line box is never checked whole: that would check the wrong text.
+/// Picks the text from what's selected, or from the whole box when nothing
+/// is selected and it's one short line (a chat box). Some apps report an
+/// empty selection even when text is highlighted, so a longer or multi-line
+/// box is never taken whole: that would help with the wrong text.
 pub fn choose(selected: &str, whole: Option<&str>) -> Result<String, ReadError> {
     let selected = clean(selected);
     let whole = whole.map(clean);
@@ -83,42 +106,174 @@ pub fn choose(selected: &str, whole: Option<&str>) -> Result<String, ReadError> 
     }
 }
 
-/// A check is under way: another press waits for it.
-static CHECKING: AtomicBool = AtomicBool::new(false);
+/// Mostly Chinese (or Japanese/Korean) text.
+fn mostly_cjk(text: &str) -> bool {
+    let cjk = text.chars().filter(|&c| crate::screen::is_cjk(c)).count();
+    let latin = text.chars().filter(|c| c.is_ascii_alphabetic()).count();
+    cjk > 0 && cjk * 2 >= latin
+}
 
-/// Reads the text and checks it, telling you in Mochi's bubble.
+/// One English word, punctuation trimmed ("deadline," → deadline).
+pub fn single_word(text: &str) -> Option<&str> {
+    let w = text.trim().trim_matches(|c: char| !c.is_ascii_alphabetic());
+    let ok = w.len() >= 2 && w.len() <= 40 && w.chars().all(|c| c.is_ascii_alphabetic() || c == '-' || c == '\'');
+    ok.then_some(w)
+}
+
+/// What to do: your writing is checked, what you're reading is translated.
+pub fn decide(text: &str, editable: bool) -> Help {
+    if !mostly_cjk(text) && editable { Help::Check } else { Help::Translate }
+}
+
+/// A help is under way: another press waits for it.
+static BUSY: AtomicBool = AtomicBool::new(false);
+/// The text helped with last, for "Translate instead" / "Check instead".
+static LAST: Mutex<Option<String>> = Mutex::new(None);
+
+/// Reads the text and helps with it, telling you in Mochi's bubble.
 pub fn start(app: &AppHandle, from: From) {
-    if CHECKING.swap(true, Ordering::SeqCst) {
+    if BUSY.swap(true, Ordering::SeqCst) {
         return;
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         run(&app, from).await;
-        CHECKING.store(false, Ordering::SeqCst);
+        BUSY.store(false, Ordering::SeqCst);
+    });
+}
+
+/// Does the other kind of help with the last text (a button in the bubble).
+pub fn switch(app: &AppHandle, help: Help) {
+    let Some(text) = LAST.lock().unwrap_or_else(|e| e.into_inner()).clone() else { return };
+    if BUSY.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        respond(&app, text, help).await;
+        BUSY.store(false, Ordering::SeqCst);
     });
 }
 
 async fn run(app: &AppHandle, from: From) {
     let read = tauri::async_runtime::spawn_blocking(move || match from {
         From::Selection => platform::selection(),
-        From::Clipboard => platform::clipboard(),
+        // Copied text is most often your own (from an app that hides its selection).
+        From::Clipboard => platform::clipboard().map(|t| (t, true)),
     })
     .await
     .unwrap_or(Err(ReadError::Failed));
-    let text = match read {
+    let (text, editable) = match read {
         Ok(t) => t,
         Err(e) => return say(app, Notice::new("check", "📝", e.message(from)).button("dismiss", "OK")),
     };
-    say(app, Notice::new("check", "📝", "Reading what you wrote…").button("dismiss", "OK"));
-    match polish::check_any(app, &text).await {
-        Ok(f) => {
-            let line = if f.mistakes.is_empty() { "Looks right to me!" } else { "Here's what I'd fix:" };
-            let view = CheckView { text, mistakes: f.mistakes, corrected: f.corrected, rewrite: f.rewrite };
-            // With a hop, like other notices: the check is ready.
-            crate::notice::show(app, Notice::new("check", "📝", line).check(view).button("dismiss", "Thanks!"));
-        }
-        Err(e) => say(app, Notice::new("check", "📝", e).button("dismiss", "OK")),
+    *LAST.lock().unwrap_or_else(|e| e.into_inner()) = Some(text.clone());
+    if let Some(card) = single_word(&text).and_then(|w| word_card(app, w)) {
+        return crate::notice::show(app, card);
     }
+    respond(app, text.clone(), decide(&text, editable)).await;
+}
+
+/// Checks or translates, and shows the result.
+async fn respond(app: &AppHandle, text: String, help: Help) {
+    match help {
+        Help::Check => {
+            say(app, Notice::new("check", "📝", "Reading what you wrote…").button("dismiss", "OK"));
+            match polish::check_any(app, &text).await {
+                Ok(f) => {
+                    let line = if f.mistakes.is_empty() { "Looks right to me!" } else { "Here's what I'd fix:" };
+                    let english = f.rewrite.clone();
+                    let view = HelpView { kind: "check", text, mistakes: f.mistakes, corrected: f.corrected, rewrite: f.rewrite, translation: String::new(), english };
+                    // With a hop, like other notices: it's ready.
+                    crate::notice::show(
+                        app,
+                        Notice::new("check", "📝", line).help(view).button("dismiss", "Thanks!").button("help:translate", "Translate instead"),
+                    );
+                }
+                Err(e) => say(app, Notice::new("check", "📝", e).button("dismiss", "OK")),
+            }
+        }
+        Help::Translate => {
+            say(app, Notice::new("check", "🌐", "Translating…").button("dismiss", "OK"));
+            let to_english = mostly_cjk(&text);
+            match translate(app, &text, to_english).await {
+                Ok(translation) => {
+                    let english = if to_english { translation.clone() } else { text.clone() };
+                    let line = if to_english { "In English:" } else { "In Chinese:" };
+                    let view = HelpView { kind: "translate", text, mistakes: Vec::new(), corrected: String::new(), rewrite: String::new(), translation, english };
+                    let mut n = Notice::new("check", "🌐", line).help(view).button("dismiss", "Thanks!");
+                    if !to_english {
+                        n = n.button("help:check", "Check instead");
+                    }
+                    crate::notice::show(app, n);
+                }
+                Err(e) => say(app, Notice::new("check", "🌐", e).button("dismiss", "OK")),
+            }
+        }
+    }
+}
+
+/// A dictionary card for one word, or None if the dictionary doesn't know it.
+fn word_card(app: &AppHandle, word: &str) -> Option<Notice> {
+    let entry = app.state::<crate::words::Words>().with_dict(app, |c| crate::words::dict::lookup(c, word)).flatten()?;
+    let mut text = entry.word.clone();
+    if !entry.phonetic.is_empty() {
+        text.push_str(&format!("  /{}/", entry.phonetic));
+    }
+    if let Some(base) = &entry.base {
+        text.push_str(&format!("\n(a form of “{base}”)"));
+    }
+    for line in entry.zh.iter().take(3) {
+        text.push('\n');
+        text.push_str(line);
+    }
+    if entry.zh.is_empty() {
+        for line in entry.en.iter().take(2) {
+            text.push('\n');
+            text.push_str(line);
+        }
+    }
+    let saved_as = entry.base.clone().unwrap_or_else(|| entry.word.clone());
+    let saved = app.state::<std::sync::Arc<crate::db::Db>>().word_get(&saved_as).is_some();
+    let mut n = Notice::new("check", "📖", text);
+    if !saved {
+        n = n.button(format!("word-save:{saved_as}"), "Save to My words");
+    }
+    Some(n.button(format!("learn:{saved_as}"), "More").button("dismiss", "OK"))
+}
+
+/// The longest text translated: a paragraph.
+const TRANSLATE_MAX_CHARS: usize = 600;
+
+/// Translates with Mochi's own AI: English into Chinese, or into English.
+async fn translate(app: &AppHandle, text: &str, to_english: bool) -> Result<String, String> {
+    let text = polish::without_links(text);
+    if text.is_empty() {
+        return Err("That's only a link, so there's nothing to translate.".into());
+    }
+    if text.chars().count() > TRANSLATE_MAX_CHARS {
+        return Err("That's a lot! Select a paragraph or less and I'll translate it.".into());
+    }
+    if !crate::llm::chat_ready(app) {
+        return Err("Translating needs Mochi's AI (the Chat part).".into());
+    }
+    let target = if to_english { "natural English, the way people in Canada say it" } else { "natural Simplified Chinese (简体中文)" };
+    let ask = format!(
+        "Translate this text into {target}. Keep its meaning and tone, keep names, numbers and links as they are, \
+         and don't add anything.\n\nText: {text}"
+    );
+    let schema = json!({ "type": "object", "properties": { "translation": { "type": "string" } }, "required": ["translation"] });
+    let system = "You are a careful translator. Reply with JSON only.";
+    let llm = &app.state::<crate::brain::Brain>().llm;
+    let reply = llm
+        .complete_json_with(app, &[Message::new("system", system), Message::new("user", ask)], schema, 0.1, 1200)
+        .await
+        .map_err(|_| "Mochi's AI couldn't translate it just now. Try again in a moment.".to_string())?;
+    let out = reply["translation"].as_str().unwrap_or_default().trim().to_string();
+    if out.is_empty() {
+        return Err("Mochi's AI couldn't translate it just now. Try again in a moment.".into());
+    }
+    Ok(out)
 }
 
 fn say(app: &AppHandle, n: Notice) {
@@ -216,11 +371,13 @@ mod platform {
         REGISTERED.load(Ordering::SeqCst)
     }
 
-    /// The selected text in whatever has keyboard focus, via UI Automation.
-    pub fn selection() -> Result<String, ReadError> {
+    /// The selected text in whatever has keyboard focus, and whether it's in
+    /// a box you can type in (your own writing) rather than a page you read.
+    pub fn selection() -> Result<(String, bool), ReadError> {
         use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
         use windows::Win32::UI::Accessibility::{
-            CUIAutomation, IUIAutomation, IUIAutomationTextPattern, IUIAutomationValuePattern, UIA_TextPatternId, UIA_ValuePatternId,
+            CUIAutomation, IUIAutomation, IUIAutomationTextPattern, IUIAutomationValuePattern, UIA_EditControlTypeId, UIA_TextPatternId,
+            UIA_ValuePatternId,
         };
 
         unsafe {
@@ -230,6 +387,11 @@ mod platform {
             if el.CurrentIsPassword().map(|b| b.as_bool()).unwrap_or(true) {
                 return Err(ReadError::Password);
             }
+            let value = el.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId).ok();
+            let editable = match &value {
+                Some(v) => !v.CurrentIsReadOnly().map(|b| b.as_bool()).unwrap_or(true),
+                None => el.CurrentControlType().is_ok_and(|t| t == UIA_EditControlTypeId),
+            };
             if let Ok(tp) = el.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId) {
                 let mut selected = String::new();
                 if let Ok(ranges) = tp.GetSelection() {
@@ -247,11 +409,11 @@ mod platform {
                 } else {
                     None
                 };
-                return choose(&selected, whole.as_deref());
+                return choose(&selected, whole.as_deref()).map(|t| (t, editable));
             }
-            if let Ok(vp) = el.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId) {
+            if let Some(vp) = value {
                 let value = vp.CurrentValue().map(|b| b.to_string()).ok();
-                return choose("", value.as_deref());
+                return choose("", value.as_deref()).map(|t| (t, editable));
             }
             Err(ReadError::Nothing)
         }
@@ -334,7 +496,7 @@ mod platform {
     pub fn hotkey_ok() -> bool {
         false
     }
-    pub fn selection() -> Result<String, ReadError> {
+    pub fn selection() -> Result<(String, bool), ReadError> {
         Err(ReadError::Failed)
     }
     pub fn clipboard() -> Result<String, ReadError> {
@@ -345,6 +507,16 @@ mod platform {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn checks_writing_and_translates_reading() {
+        assert_eq!(decide("I has a car.", true), Help::Check);
+        assert_eq!(decide("The lease ends on May 1.", false), Help::Translate);
+        assert_eq!(decide("我想租一个房间", true), Help::Translate);
+        assert_eq!(single_word(" deadline, "), Some("deadline"));
+        assert_eq!(single_word("meet the deadline"), None);
+        assert_eq!(single_word("2024"), None);
+    }
 
     #[test]
     fn uses_the_selection_or_a_short_field() {

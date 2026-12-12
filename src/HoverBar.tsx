@@ -67,7 +67,7 @@ const HoverBar = forwardRef<HTMLDivElement, Props>(function HoverBar(
       { action: "ball", icon: <Icon name="ball" />, label: "Play ball" },
       { action: "strawberry", icon: <Icon name="strawberry" />, label: "Give a strawberry" },
     ],
-    [{ action: "check", icon: <Icon name="pencil" />, label: "Check copied text" }],
+    [{ action: "check", icon: <Icon name="pencil" />, label: "Help with copied text" }],
     [
       { action: "memories", icon: <Icon name="notebook" />, label: "What Mochi remembers" },
       { action: "settings", icon: <Icon name="cog" />, label: "Settings" },

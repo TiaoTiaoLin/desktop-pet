@@ -23,14 +23,14 @@ pub struct Notice {
     /// "quiz": the buttons are answers, laid out as a grid with none picked out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub style: Option<&'static str>,
-    /// A writing check ("Check this"): the fixes and a natural version.
+    /// "Help with this": a check of your writing, or a translation.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub check: Option<crate::check::CheckView>,
+    pub help: Option<crate::check::HelpView>,
 }
 
 impl Notice {
     pub fn new(id: impl Into<String>, icon: &str, text: impl Into<String>) -> Self {
-        Notice { id: id.into(), icon: icon.into(), text: text.into(), buttons: Vec::new(), style: None, check: None }
+        Notice { id: id.into(), icon: icon.into(), text: text.into(), buttons: Vec::new(), style: None, help: None }
     }
 
     pub fn style(mut self, style: &'static str) -> Self {
@@ -38,8 +38,8 @@ impl Notice {
         self
     }
 
-    pub fn check(mut self, view: crate::check::CheckView) -> Self {
-        self.check = Some(view);
+    pub fn help(mut self, view: crate::check::HelpView) -> Self {
+        self.help = Some(view);
         self
     }
 
