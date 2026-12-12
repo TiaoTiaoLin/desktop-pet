@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import HeldItem, { type Kind } from "./HeldItem";
 import { WeaponArt } from "./Weapon";
 import { HatArt } from "./Hat";
-import { Book, GearPlay, HatExtras, Ladybug } from "./Moments";
+import { Book, CharmPlay, GearPlay, HatExtras, Ladybug } from "./Moments";
 
 export type Anim =
   | "idle"
@@ -54,6 +54,7 @@ export type Anim =
   | "read"
   | "bug"
   | "gear_play"
+  | "charm_play"
   | "hat_play";
 
 /** How Mochi feels, from its mood: shown in its face and sprout. */
@@ -76,6 +77,8 @@ type Props = {
   weapon: string | null;
   /** The equipped hat, worn on the trail in place of a weather hat. */
   hat: string | null;
+  /** The weapon, charm or hat Mochi plays with in a gear moment. */
+  item?: string | null;
   /** What Mochi has in its hands from the garden. */
   held: Kind | null;
   /** Every treasure found: Mochi wears its explorer's badge. */
@@ -104,6 +107,7 @@ export default function Pet({
   outfit,
   weapon,
   hat,
+  item = null,
   held,
   badge,
   listening = false,
@@ -114,10 +118,10 @@ export default function Pet({
   const warm = outfit === "cold" || outfit === "snow";
   // Setting out, on the trail and coming home, Mochi wears its adventure hat.
   const trail = anim === "depart" || anim === "return" || anim === "trek";
-  const gearHat = trail || anim === "hat_play" ? hat : null;
-  // Playing with its gear: each weapon and hat has its own moment (Moments.css).
-  const playing = anim === "gear_play" ? weapon : anim === "hat_play" ? hat : null;
-  const gearClass = anim === "gear_play" && weapon ? ` w-${weapon}` : anim === "hat_play" && hat ? ` h-${hat}` : "";
+  // Playing with its gear: each weapon, charm and hat has its own moment (Moments.css).
+  const playing = anim === "gear_play" || anim === "charm_play" || anim === "hat_play" ? item : null;
+  const gearHat = trail ? hat : anim === "hat_play" ? playing : null;
+  const gearClass = !playing ? "" : anim === "gear_play" ? ` w-${playing}` : anim === "hat_play" ? ` h-${playing}` : ` c-${playing}`;
   const eyesShut = ["sleep", "yawn", "dizzy", "shake", "melt"].includes(anim);
   // The art is mirrored when facing right, so flip the horizontal gaze to match.
   const style = {
@@ -210,7 +214,8 @@ export default function Pet({
             <ellipse className="blush" cx="32" cy="54" rx="6" ry="3" />
             <ellipse className="blush" cx="78" cy="54" rx="6" ry="3" />
             <Mouth anim={momentFace(anim, playing).mouth} feel={feel} />
-            {anim === "gear_play" && weapon && <GearPlay id={weapon} />}
+            {anim === "gear_play" && playing && <GearPlay id={playing} />}
+            {anim === "charm_play" && playing && <CharmPlay id={playing} />}
             {anim === "catch_snow" && <ellipse className="tongue" cx="55" cy="61" rx="2.6" ry="2.2" />}
             {anim === "carry" && (
               <HeldItem kind={held ?? "strawberry"} seed={held !== null && held !== "strawberry"} x={10} y={50} scale={0.9} />
@@ -252,7 +257,7 @@ export default function Pet({
                 <HatArt id={gearHat} />
               </g>
             )}
-            {anim === "hat_play" && hat && <HatExtras id={hat} />}
+            {anim === "hat_play" && playing && <HatExtras id={playing} />}
           </g>
           {anim === "bug" && <Ladybug />}
           {anim === "cook" && (
@@ -495,6 +500,11 @@ function momentFace(anim: Anim, item: string | null): { eyes: Anim; mouth: Anim 
       return { eyes: item === "dandelion_staff" ? "sleep" : "happy", mouth: blowing ? "catch_snow" : "happy" };
     case "hat_play":
       return { eyes: wide ? "fall" : "happy", mouth: wide ? "peek" : "happy" };
+    case "charm_play":
+      // Dizzy from the spiral; studying the compass or the map; a berry to the mouth.
+      if (item === "spiral_charm") return { eyes: "dizzy", mouth: "dizzy" };
+      if (item === "compass" || item === "explorers_satchel") return { eyes: "peek", mouth: "peek" };
+      return { eyes: "happy", mouth: item === "berry_basket" ? "catch_snow" : "happy" };
     default:
       return { eyes: anim, mouth: anim };
   }

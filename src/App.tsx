@@ -12,7 +12,8 @@ import type { WakeState } from "./SettingsView";
 import { lowFpsAnimations } from "./lowFps";
 import "./App.css";
 
-type PetState = { anim: Anim; facing: number; feel: Feel; tired: boolean; held: Kind | null };
+/** `item`: the weapon, charm or hat in a gear moment (usually what's equipped). */
+type PetState = { anim: Anim; facing: number; feel: Feel; tired: boolean; held: Kind | null; item?: string | null };
 
 /** Rest the cursor this long on Mochi to show the bar; it hides this long after you leave. */
 const BAR_SHOW_MS = 400;
@@ -215,7 +216,7 @@ export default function App() {
         onDoubleClick={() => openChat()}
         onContextMenu={() => (pinned ? closeBar() : setPinned(true))}
       >
-        <Pet anim={state.anim} facing={state.facing} feel={state.feel} tired={state.tired} gaze={gaze} outfit={outfit} weapon={weapon} hat={hat} held={state.held} word={word} badge={badge} listening={!!wake?.on && wake.listening} heard={heard} />
+        <Pet anim={state.anim} facing={state.facing} feel={state.feel} tired={state.tired} gaze={gaze} outfit={outfit} weapon={weapon} hat={hat} item={state.item ?? null} held={state.held} word={word} badge={badge} listening={!!wake?.on && wake.listening} heard={heard} />
         {focus && <FocusTimer session={focus} />}
       </div>
     </div>

@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import { WeaponArt } from "./Weapon";
 import { HatArt } from "./Hat";
+import { CharmArt } from "./Charm";
 import "./Moments.css";
 
 /**
@@ -164,6 +165,80 @@ export function HatExtras({ id }: { id: string }) {
       return (
         <g className="hat-spark">
           <path d="M92 12 l 1.4 3.4 l 3.4 1.4 l -3.4 1.4 l -1.4 3.4 l -1.4 -3.4 l -3.4 -1.4 l 3.4 -1.4 Z" />
+        </g>
+      );
+    default:
+      return null;
+  }
+}
+
+/**
+ * The equipped charm in Mochi's paw: an arm from its shoulder holds it, and
+ * the two move together (see Moments.css; the stubby arm hides meanwhile).
+ */
+export function CharmPlay({ id }: { id: string }) {
+  return (
+    <g className="charm-play">
+      <g className="cp-move">
+        {/* The paw behind, so the charm shows whole in front of it. */}
+        <Reach from={[17, 60]} to={[19, 75]} />
+        <g transform="translate(19 73) scale(1.35)">
+          {/* Kept upright as the arm lifts it. */}
+          <g className="cp-upright">
+            <g className="cp-art">
+              <CharmArt id={id} />
+            </g>
+          </g>
+        </g>
+      </g>
+      <CharmExtras id={id} />
+    </g>
+  );
+}
+
+/** A four-pointed sparkle centred on (x, y). */
+function sparkle(x: number, y: number, r = 3.4) {
+  const k = r * 0.4;
+  return `M${x} ${y - r} L ${x + k} ${y - k} L ${x + r} ${y} L ${x + k} ${y + k} L ${x} ${y + r} L ${x - k} ${y + k} L ${x - r} ${y} L ${x - k} ${y - k} Z`;
+}
+
+/** What each charm's moment adds: ring lines, a berry, sparkles, a map. */
+function CharmExtras({ id }: { id: string }) {
+  switch (id) {
+    case "tiny_bell":
+      return (
+        <g className="ring">
+          <path d="M22 34 l -4 -2.5 M 20.5 40 l -5 0 M 22 46 l -4 2.5" />
+        </g>
+      );
+    case "berry_basket":
+      return (
+        <g className="sneak-berry">
+          <circle cx="16" cy="64" r="2.8" />
+          <path d="M15 61.4 L 17.5 60" />
+        </g>
+      );
+    case "star_pin":
+      return (
+        <g className="twinkle">
+          <path d={sparkle(6, 54)} />
+          <path d={sparkle(31, 52, 2.6)} />
+          <path d={sparkle(5, 72, 2.4)} />
+        </g>
+      );
+    case "explorers_satchel":
+      return (
+        <g className="map">
+          <rect x="2" y="32" width="28" height="18" rx="2" />
+          <path className="map-route" d="M6 46 Q 11 38 16 42 T 26 36" />
+          <path className="map-x" d="M24 34 l 4 4 M 28 34 l -4 4" />
+        </g>
+      );
+    case "lucky_clover":
+      return (
+        <g className="twinkle clover-joy">
+          <path d={sparkle(18, 34, 2.8)} />
+          <path d={sparkle(46, 30, 2.2)} />
         </g>
       );
     default:

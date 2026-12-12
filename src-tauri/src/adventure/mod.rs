@@ -502,10 +502,16 @@ impl Adventure {
         self.changed(app);
     }
 
-    /// The equipped weapon and hat, for Mochi's gear moments at home.
-    pub fn worn(&self) -> (Option<String>, Option<String>) {
+    /// What Mochi plays with in a gear moment at home for this slot: usually
+    /// what it has on, sometimes something else it owns (see pick_moment_gear).
+    pub fn moment_gear(&self, slot: Slot) -> Option<&'static str> {
         let s = self.lock();
-        (s.weapon.clone(), s.hat.clone())
+        let equipped = match slot {
+            Slot::Weapon => &s.weapon,
+            Slot::Charm => &s.charm,
+            Slot::Hat => &s.hat,
+        };
+        pick_moment_gear(slot, equipped.as_deref(), &s.owned, &mut rand::rng())
     }
 
     pub fn pack_room(&self) -> bool {
@@ -999,9 +1005,37 @@ pub fn spawn(app: AppHandle) {
     });
 }
 
+/// Three times in four the equipped piece, else anything else owned in that
+/// slot (so a big collection shows its variety). Never something not yet found.
+fn pick_moment_gear(slot: Slot, equipped: Option<&str>, owned: &std::collections::BTreeMap<String, u32>, rng: &mut impl Rng) -> Option<&'static str> {
+    let mine: Vec<&'static str> = ITEMS.iter().filter(|i| i.slot == slot && owned.contains_key(i.id)).map(|i| i.id).collect();
+    let worn = equipped.and_then(|e| mine.iter().copied().find(|&id| id == e));
+    match worn {
+        Some(w) if mine.len() == 1 || rng.random_bool(0.75) => Some(w),
+        _ if mine.is_empty() => None,
+        _ => Some(mine[rng.random_range(0..mine.len())]),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gear_moments_mostly_use_what_is_equipped() {
+        let owned: BTreeMap<String, u32> = ["twig_sword", "bubble_wand", "toy_hammer", "paper_hat"].iter().map(|id| (id.to_string(), 0)).collect();
+        let mut rng = rand::rng();
+        let picks: Vec<_> = (0..2000).map(|_| pick_moment_gear(Slot::Weapon, Some("bubble_wand"), &owned, &mut rng).unwrap()).collect();
+        let worn = picks.iter().filter(|&&p| p == "bubble_wand").count();
+        // 75% plus its share of the other quarter: about 83%.
+        assert!((1500..1800).contains(&worn), "{worn}");
+        // Only gear Mochi owns, in the right slot.
+        assert!(picks.iter().all(|p| ["twig_sword", "bubble_wand", "toy_hammer"].contains(p)));
+        assert!(picks.contains(&"toy_hammer"));
+        // Nothing owned in a slot: no moment for it. Nothing equipped: something owned.
+        assert_eq!(pick_moment_gear(Slot::Charm, None, &owned, &mut rng), None);
+        assert_eq!(pick_moment_gear(Slot::Hat, None, &owned, &mut rng), Some("paper_hat"));
+    }
     use std::collections::BTreeMap;
     use rand::SeedableRng;
     use rand::rngs::StdRng;

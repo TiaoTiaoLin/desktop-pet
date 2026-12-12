@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { WeaponIcon } from "./Weapon";
 import { HatIcon } from "./Hat";
+import { CharmIcon } from "./Charm";
 import MochiPortrait from "./MochiPortrait";
 import { Icon, type IconName } from "./Icons";
 import { CritterArt } from "./Critters";
@@ -1238,6 +1239,7 @@ function seedIcon(view: View, kind: Kind) {
 function ItemIcon({ item, size }: { item: Item; size: number }) {
   if (item.slot === "weapon") return <WeaponIcon id={item.id} size={size} />;
   if (item.slot === "hat") return <HatIcon id={item.id} size={size * 0.75} />;
+  if (item.slot === "charm") return <CharmIcon id={item.id} size={size} />;
   return (
     <span className="emoji-icon" style={{ fontSize: size * 0.8 }}>
       {item.icon}

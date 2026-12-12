@@ -497,3 +497,264 @@
   0%, 18%, 74%, 100% { transform: rotate(0); }
   28%, 64% { transform: rotate(155deg); }
 }
+
+/* ---------- Playing with the charm ---------- */
+/* An arm from the shoulder holds the charm; the two turn about the shoulder. */
+.anim-charm_play .arm-l {
+  visibility: hidden;
+}
+.cp-move {
+  transform-box: view-box;
+  transform-origin: 17px 59px;
+}
+/* How high each charm is held (the arm turns this far up about the shoulder),
+   while the charm itself turns back the other way to stay upright. */
+.anim-charm_play {
+  --lift: 30deg;
+}
+.c-tiny_bell { --lift: 55deg; }
+.c-berry_basket,
+.c-star_pin { --lift: 10deg; }
+.c-paper_lantern { --lift: 80deg; }
+.c-explorers_satchel { --lift: 0deg; }
+.anim-charm_play .cp-move {
+  animation: lift 5s ease-in-out both;
+}
+.cp-upright {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: unlift 5s ease-in-out both;
+}
+.cp-art {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.charm-play .ring,
+.charm-play .sneak-berry,
+.charm-play .twinkle,
+.charm-play .map {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes lift {
+  0%, 100% { transform: rotate(0); }
+  12%, 86% { transform: rotate(var(--lift)); }
+}
+@keyframes unlift {
+  0%, 100% { transform: rotate(0); }
+  12%, 86% { transform: rotate(calc(var(--lift) * -1)); }
+}
+
+/* Lucky clover: a twirl to count the four leaves, then a happy wiggle. */
+.c-lucky_clover .clover-leaves {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: clover-count 5s steps(1, end) both;
+}
+.c-lucky_clover .body-group {
+  animation: joy-wiggle 5s ease-in-out both;
+}
+.c-lucky_clover .clover-joy {
+  animation: pop-in 5s ease-out both;
+}
+@keyframes clover-count {
+  0%, 22% { transform: rotate(0); }
+  32% { transform: rotate(90deg); }
+  44% { transform: rotate(180deg); }
+  56% { transform: rotate(270deg); }
+  68%, 100% { transform: rotate(360deg); }
+}
+@keyframes joy-wiggle {
+  0%, 70%, 100% { transform: rotate(0); }
+  75%, 85% { transform: rotate(-4deg); }
+  80%, 90% { transform: rotate(4deg); }
+}
+
+/* Tiny bell: rung by its ear, and listened to. */
+.c-tiny_bell .cp-art {
+  transform-origin: 50% 0;
+  animation: bell-ring 5s ease-in-out both;
+}
+.c-tiny_bell .body-group {
+  animation: listen-tilt 5s ease-in-out both;
+}
+.ring path {
+  fill: none;
+  stroke: #3b2f4a;
+  stroke-width: 1.3;
+  stroke-linecap: round;
+}
+.c-tiny_bell .ring {
+  animation: ring 5s ease-out both;
+}
+@keyframes bell-ring {
+  0%, 18%, 40%, 52%, 72%, 100% { transform: rotate(0); }
+  21%, 27%, 33%, 55%, 61% { transform: rotate(-24deg); }
+  24%, 30%, 36%, 58%, 64% { transform: rotate(24deg); }
+}
+@keyframes listen-tilt {
+  0%, 36%, 90%, 100% { transform: rotate(0); }
+  44%, 80% { transform: rotate(5deg); }
+}
+@keyframes ring {
+  0%, 18% { opacity: 0; }
+  22%, 36% { opacity: 1; }
+  42%, 52% { opacity: 0; }
+  56%, 64% { opacity: 0.8; }
+  70%, 100% { opacity: 0; }
+}
+
+/* Berry basket: a peek inside, and a berry sneaked to its mouth. */
+.c-berry_basket .body-group {
+  animation: basket-munch 5s ease-in-out both;
+}
+.sneak-berry circle {
+  fill: #e8524a;
+  stroke: #3b2f4a;
+  stroke-width: 1.2;
+}
+.sneak-berry path {
+  stroke: #4e8a45;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+}
+.c-berry_basket .sneak-berry {
+  animation: sneak 5s ease-in-out both;
+}
+@keyframes sneak {
+  0%, 38% { opacity: 0; transform: translate(0, 0); }
+  42% { opacity: 1; transform: translate(0, -2px); }
+  58% { opacity: 1; transform: translate(38px, -6px) scale(0.8); }
+  62%, 100% { opacity: 0; transform: translate(38px, -6px) scale(0.5); }
+}
+@keyframes basket-munch {
+  0%, 60%, 84%, 100% { transform: scale(1, 1); }
+  64%, 72%, 80% { transform: scale(1.03, 0.97); }
+  68%, 76% { transform: scale(0.99, 1.02); }
+}
+
+/* Compass: the needle spins and settles, and Mochi leans the way it points. */
+.c-compass .compass-needle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: needle 5s ease-out both;
+}
+.c-compass .body-group {
+  animation: follow-needle 5s ease-in-out both;
+}
+@keyframes needle {
+  0%, 14% { transform: rotate(0); }
+  40% { transform: rotate(560deg); }
+  50% { transform: rotate(480deg); }
+  56%, 100% { transform: rotate(500deg); }
+}
+@keyframes follow-needle {
+  0%, 58%, 100% { transform: translateX(0) rotate(0); }
+  68%, 88% { transform: translateX(-5px) rotate(-5deg); }
+}
+
+/* Paper lantern: held high, swaying and glowing. */
+.c-paper_lantern .cp-art {
+  transform-origin: 50% 0;
+  animation: lantern-sway 2.5s ease-in-out 2 both;
+}
+.c-paper_lantern .lantern-glow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: glow 1.6s ease-in-out infinite;
+}
+@keyframes lantern-sway {
+  0%, 100% { transform: rotate(-8deg); }
+  50% { transform: rotate(8deg); }
+}
+@keyframes glow {
+  0%, 100% { opacity: 0.3; transform: scale(0.9); }
+  50% { opacity: 0.6; transform: scale(1.1); }
+}
+
+/* Star pin: polished on its belly until it twinkles. */
+.c-star_pin .cp-art {
+  animation: polish 5s ease-in-out both;
+}
+.twinkle path {
+  fill: #ffe27a;
+  stroke: #3b2f4a;
+  stroke-width: 1;
+}
+.c-star_pin .twinkle {
+  animation: pop-in 5s ease-out both;
+}
+@keyframes polish {
+  0%, 12% { transform: translate(0, 0); }
+  17%, 33%, 49% { transform: translate(3px, 2px) rotate(8deg); }
+  21%, 37%, 53% { transform: translate(0, 4px); }
+  25%, 41%, 57% { transform: translate(-3px, 2px) rotate(-8deg); }
+  29%, 45%, 60% { transform: translate(0, 0); }
+  70%, 88% { transform: scale(1.3); }
+  100% { transform: scale(1); }
+}
+
+/* Explorer's satchel: a rummage, then a little map to study. */
+.c-explorers_satchel .cp-art {
+  animation: rummage 5s ease-in-out both;
+}
+.map rect {
+  fill: #f4eedc;
+  stroke: #3b2f4a;
+  stroke-width: 1.4;
+}
+.map-route {
+  fill: none;
+  stroke: #9fb6d6;
+  stroke-width: 1.3;
+  stroke-dasharray: 2 2;
+}
+.map-x {
+  fill: none;
+  stroke: #d9534f;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+.c-explorers_satchel .map {
+  transform-box: fill-box;
+  transform-origin: right center;
+  animation: unroll 5s ease-out both;
+}
+.c-explorers_satchel .body-group {
+  animation: study 5s ease-in-out both;
+}
+@keyframes rummage {
+  0%, 10%, 42%, 100% { transform: translate(0, 0); }
+  14%, 22%, 30%, 38% { transform: translate(-1.5px, -1px) rotate(-6deg); }
+  18%, 26%, 34% { transform: translate(1.5px, 0) rotate(6deg); }
+}
+@keyframes unroll {
+  0%, 42% { opacity: 0; transform: scaleX(0.1); }
+  46% { opacity: 1; }
+  54%, 92% { opacity: 1; transform: scaleX(1); }
+  100% { opacity: 0; transform: scaleX(1); }
+}
+@keyframes study {
+  0%, 48%, 96%, 100% { transform: rotate(0); }
+  58%, 88% { transform: rotate(-4deg); }
+}
+
+/* Spiral charm: spun round and round, until Mochi is a little dizzy. */
+.c-spiral_charm .spiral-swirl {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: swirl 5s ease-in-out both;
+}
+.c-spiral_charm .body-group {
+  animation: woozy 5s ease-in-out both;
+}
+@keyframes swirl {
+  0%, 12% { transform: rotate(0); }
+  70%, 100% { transform: rotate(-1080deg); }
+}
+@keyframes woozy {
+  0%, 50%, 100% { transform: rotate(0); }
+  58%, 74%, 90% { transform: rotate(-4deg) translateX(-1px); }
+  66%, 82% { transform: rotate(4deg) translateX(1px); }
+}

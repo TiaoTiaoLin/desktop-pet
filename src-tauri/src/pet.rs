@@ -263,6 +263,8 @@ pub enum Anim {
     GearPlay,
     /// Playing with the equipped hat (each has its own moment, see Pet.tsx).
     HatPlay,
+    /// Playing with the equipped charm (each has its own moment, see Moments.tsx).
+    CharmPlay,
 }
 
 impl Anim {
@@ -280,8 +282,9 @@ impl Anim {
 
 /// Mochi's own little moments, now and then: what it might do at this hour,
 /// with how keen it is on each and how long it lasts (ms). Reading is likelier
-/// in the evening, bugs are out by day on the ground, and gear needs wearing.
-fn life_moments(hour: u32, on_floor: bool, weapon: bool, hat: bool) -> Vec<(Anim, f64, u64)> {
+/// in the evening (and so is the paper lantern), bugs are out by day on the
+/// ground, and gear needs wearing.
+fn life_moments(hour: u32, on_floor: bool, weapon: bool, charm: Option<&str>, hat: bool) -> Vec<(Anim, f64, u64)> {
     let evening = (18..23).contains(&hour);
     let day = (7..18).contains(&hour);
     let mut out = vec![(Anim::Read, if evening { 3.0 } else { 1.0 }, 9000)];
@@ -293,6 +296,10 @@ fn life_moments(hour: u32, on_floor: bool, weapon: bool, hat: bool) -> Vec<(Anim
     }
     if hat {
         out.push((Anim::HatPlay, 1.0, 5000));
+    }
+    if let Some(charm) = charm {
+        let lantern_night = charm == "paper_lantern" && (evening || !(7..18).contains(&hour));
+        out.push((Anim::CharmPlay, if lantern_night { 2.5 } else { 1.0 }, 5000));
     }
     out
 }
@@ -314,6 +321,8 @@ struct PetState {
     tired: bool,
     /// What's in Mochi's hands while carrying, eating, stashing or digging.
     held: Option<Kind>,
+    /// The weapon, charm or hat Mochi plays with in a gear moment.
+    item: Option<&'static str>,
 }
 
 /// Tracks the cursor rubbing back and forth over Mochi.
@@ -491,6 +500,8 @@ struct Pet {
     stepped_aside: bool,
     /// When fullscreen was last checked.
     fullscreen_checked: Instant,
+    /// The gear picked for the current gear moment (see life_moment).
+    moment_item: Option<&'static str>,
     task: Option<Task>,
     /// Out on an adventure.
     exploring: bool,
@@ -583,6 +594,7 @@ pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::R
         hide_fullscreen: app.state::<crate::settings::SettingsStore>().get().hide_fullscreen,
         stepped_aside: false,
         fullscreen_checked: Instant::now(),
+        moment_item: None,
         task: None,
         exploring: false,
         berries: 0,
@@ -1505,7 +1517,7 @@ impl Pet {
             }
         }
         // Mochi's own little moments: a book, a bug, its gear (not back to back).
-        let had_life = matches!(previous, Anim::Read | Anim::Bug | Anim::GearPlay | Anim::HatPlay);
+        let had_life = matches!(previous, Anim::Read | Anim::Bug | Anim::GearPlay | Anim::HatPlay | Anim::CharmPlay);
         if !(self.expanded || self.bar || self.calm) && !had_life && rng.random_bool(0.08) {
             if let Some(m) = self.life_moment() {
                 return m;
@@ -1892,14 +1904,22 @@ impl Pet {
     }
 
     /// One of the current weather's moments, if there's weather to react to.
-    fn life_moment(&self) -> Option<Mode> {
+    fn life_moment(&mut self) -> Option<Mode> {
+        use crate::adventure::Slot;
         use chrono::Timelike;
-        let (weapon, hat) = self.app.state::<crate::adventure::Adventure>().worn();
-        let moments = life_moments(chrono::Local::now().hour(), self.surface == Surface::Floor, weapon.is_some(), hat.is_some());
+        let adventure = self.app.state::<crate::adventure::Adventure>();
+        let (weapon, charm, hat) = (adventure.moment_gear(Slot::Weapon), adventure.moment_gear(Slot::Charm), adventure.moment_gear(Slot::Hat));
+        let moments = life_moments(chrono::Local::now().hour(), self.surface == Surface::Floor, weapon.is_some(), charm, hat.is_some());
         let total: f64 = moments.iter().map(|m| m.1).sum();
         let mut roll = rand::rng().random_range(0.0..total);
         for (anim, keen, ms) in moments {
             if roll < keen {
+                self.moment_item = match anim {
+                    Anim::GearPlay => weapon,
+                    Anim::CharmPlay => charm,
+                    Anim::HatPlay => hat,
+                    _ => None,
+                };
                 return Some(Mode::Grounded { anim, until: Instant::now() + Duration::from_millis(ms) });
             }
             roll -= keen;
@@ -2081,7 +2101,8 @@ impl Pet {
             })
             .unwrap_or((Feel::Content, false));
         let held = self.held.filter(|_| matches!(anim, Anim::Carry | Anim::Eat | Anim::Stash | Anim::Dig));
-        let state = PetState { anim, facing: self.facing, feel, tired, held };
+        let item = self.moment_item.filter(|_| matches!(anim, Anim::GearPlay | Anim::CharmPlay | Anim::HatPlay));
+        let state = PetState { anim, facing: self.facing, feel, tired, held, item };
         if self.last_sent.map(|s| s.anim) != Some(anim) {
             #[cfg(debug_assertions)]
             eprintln!("[pet] {anim:?} at ({:.0}, {:.0}) area {:?}", self.x, self.y, (self.area.left, self.area.top, self.area.right, self.area.bottom));
@@ -2178,12 +2199,15 @@ mod tests {
     #[test]
     fn life_moments_suit_the_hour_and_the_gear() {
         let has = |m: &[(Anim, f64, u64)], a: Anim| m.iter().any(|x| x.0 == a);
-        let noon = life_moments(12, true, true, true);
-        assert!(has(&noon, Anim::Bug) && has(&noon, Anim::GearPlay) && has(&noon, Anim::HatPlay));
+        let noon = life_moments(12, true, true, Some("compass"), true);
+        assert!(has(&noon, Anim::Bug) && has(&noon, Anim::GearPlay) && has(&noon, Anim::HatPlay) && has(&noon, Anim::CharmPlay));
         // No bugs at night or up on a window; no gear moments without gear.
-        let night = life_moments(21, true, false, false);
-        assert!(!has(&night, Anim::Bug) && !has(&night, Anim::GearPlay) && !has(&night, Anim::HatPlay));
-        assert!(!has(&life_moments(12, false, false, false), Anim::Bug));
+        let night = life_moments(21, true, false, None, false);
+        assert!(!has(&night, Anim::Bug) && !has(&night, Anim::GearPlay) && !has(&night, Anim::HatPlay) && !has(&night, Anim::CharmPlay));
+        assert!(!has(&life_moments(12, false, false, None, false), Anim::Bug));
+        // The paper lantern comes out more after dark.
+        let lantern = |h| life_moments(h, true, false, Some("paper_lantern"), false).iter().find(|x| x.0 == Anim::CharmPlay).unwrap().1;
+        assert!(lantern(21) > lantern(12));
         // Reading is likelier in the evening.
         let read = |m: &[(Anim, f64, u64)]| m.iter().find(|x| x.0 == Anim::Read).unwrap().1;
         assert!(read(&night) > read(&noon));
