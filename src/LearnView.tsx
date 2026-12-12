@@ -614,6 +614,7 @@ function EntryCard({
                 <Icon name="speaker" />
               </button>
             )}
+            <YouGlish word={e.word} />
           </div>
         </div>
         <button className={saved ? "save on" : "save"} onClick={toggle}>
@@ -794,6 +795,7 @@ function MyWords({
             </button>
             <span className="text meta">{r.zh}</span>
             <span className={`when ${due(r).replace(" ", "-")}`}>{due(r)}</span>
+            <YouGlish word={r.word} />
             <button
               title="Remove from my words"
               aria-label={`Remove ${r.word}`}
@@ -805,6 +807,20 @@ function MyWords({
         ))}
       </ul>
     </>
+  );
+}
+
+/** Real videos of Canadian speakers saying the word, in your browser. */
+function YouGlish({ word }: { word: string }) {
+  return (
+    <button
+      className="youglish"
+      title="Hear it in real videos of Canadian English speakers on YouGlish. Opens your web browser."
+      aria-label={`Hear “${word}” on YouGlish, in your web browser`}
+      onClick={() => invoke("words_youglish", { word }).catch(() => {})}
+    >
+      YouGlish ↗
+    </button>
   );
 }
 
@@ -867,7 +883,13 @@ const SCENE_GROUPS: { title: string; scenes: string[] }[] = [
   },
   {
     title: "Work & errands",
-    scenes: ["Tech interviews", "Workplace", "Store", "Customer service", "Government office"],
+    scenes: [
+      "Tech interviews",
+      "Workplace",
+      "Store",
+      "Customer service",
+      "Government office",
+    ],
   },
   { title: "Chatting", scenes: ["Friends", "Group chat", "Marketplace"] },
 ];

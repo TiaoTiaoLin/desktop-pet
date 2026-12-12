@@ -376,12 +376,15 @@
   align-items: center;
 }
 .mem ul.words .text {
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 .words .when {
   flex: none;
+  margin-left: auto;
   padding: 0 8px;
   border-radius: 999px;
   background: #eee6f7;
@@ -912,4 +915,23 @@
 }
 .learn-waiting button {
   margin-top: 12px;
+}
+
+/* A link out to YouGlish, next to the word's sound. */
+.learn button.youglish,
+.mem li button.youglish {
+  flex: none;
+  padding: 1px 8px;
+  border: 1px solid #d9cdea;
+  border-radius: 999px;
+  background: #fff;
+  color: #6b5a86;
+  font-size: 12px;
+  line-height: 18px;
+  cursor: pointer;
+}
+.learn button.youglish:hover,
+.mem li button.youglish:hover {
+  background: #f1eaf9;
+  color: #3b2f4a;
 }

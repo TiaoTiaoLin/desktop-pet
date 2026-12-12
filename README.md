@@ -71,7 +71,7 @@ A cottage stands at the end of the garden, and Mochi sometimes naps by its door.
 
 ### 📖 Helps you learn English
 A **Learn English** window (the ABC button on Mochi's bar, or the tray menu) with an offline English–Chinese dictionary built from ECDICT and Open English WordNet:
-- **Look up** any word: phonetics, Chinese meanings, English definitions with examples, synonyms and opposites, exam lists (中考 to GRE) and word forms. Hear it in Mochi's English voice.
+- **Look up** any word: phonetics, Chinese meanings, English definitions with examples, synonyms and opposites, exam lists (中考 to GRE) and word forms. Hear it in Mochi's English voice, or press **YouGlish ↗** (also in My words) to hear real Canadian speakers say it in videos, in your browser.
 - **Save words** to your word book from a lookup or a quiz, or just tell Mochi in the chat: *"save the word serendipity"*. Saved words come back for review on a spaced schedule, further apart each time you get them right. Typing a word (spelling, dictation) counts for more than picking it from four, and a word only counts as learned once you've typed it. A word you miss is saved for you and asked once more at the end of the round; missing one you've known for a while halves its interval instead of starting over.
 - **Practise your words** with quizzes made straight from the dictionary: English → 中文, 中文 → English, English definition → word, synonyms, fill in the blank, word chunks, dictation and spelling. The wrong options are real words of the same kind and level. Review the words that are due, or learn new ones from a word list (中考 to GRE), with the question types you pick.
 - **Real-life English**, apart from your words: a Speak card (sentence expansion) and a Write card (Write & Polish), each with its own short round. Pick a scene (office hours, a walk-in clinic, a tech interview, booking the dentist, a call to customer service, a Marketplace chat…) to practise just that one before you need it.
@@ -87,6 +87,7 @@ A **Learn English** window (the ABC button on Mochi's bar, or the tray menu) wit
 - 👁 Mochi reads your screen or clipboard **only when you ask**, and treats what it reads as text, never as instructions.
 - 🌐 It goes online only when **you** choose to:
   - **AI files and the dictionary:** downloads you start, each one checked against a known SHA-256 hash. Words you look up never leave your computer.
+  - **YouGlish:** only when you press its button, your browser opens the word on [YouGlish](https://youglish.com/). Only that word is sent.
   - **Weather:** opt-in. Asks [Open-Meteo](https://open-meteo.com/) about once an hour, sending only your city's rough location.
 - The AI itself never gets internet access.
 

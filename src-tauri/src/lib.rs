@@ -617,6 +617,29 @@ fn words_save(app: AppHandle, db: State<Arc<Db>>, word: String) -> Result<bool, 
     Ok(added)
 }
 
+/// The YouGlish page for a word: real videos of Canadian English speakers
+/// saying it. Only a plain English word or phrase makes a link.
+fn youglish_url(word: &str) -> Option<String> {
+    let w = word.trim();
+    let plain = !w.is_empty()
+        && w.len() <= 60
+        && w.chars().any(|c| c.is_ascii_alphabetic())
+        && w.chars().all(|c| c.is_ascii_alphabetic() || " -'".contains(c));
+    if !plain {
+        return None;
+    }
+    let path: String = w.split_whitespace().collect::<Vec<_>>().join("%20").replace('\'', "%27");
+    Some(format!("https://youglish.com/pronounce/{path}/english/ca"))
+}
+
+/// Opens the word on YouGlish in the default browser. You clicked the
+/// button for it; only the word goes to the site.
+#[tauri::command]
+fn words_youglish(word: String) -> Result<(), String> {
+    let url = youglish_url(&word).ok_or("Only English words can be looked up on YouGlish.")?;
+    std::process::Command::new("explorer").arg(&url).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn words_remove(app: AppHandle, db: State<Arc<Db>>, word: String) -> Result<(), String> {
     db.word_remove(&word)?;
@@ -1099,6 +1122,7 @@ pub fn run() {
             words_book,
             words_save,
             words_remove,
+            words_youglish,
             words_round,
             words_answer,
             words_polish,
@@ -1119,4 +1143,20 @@ pub fn run() {
             app.state::<Brain>().llm.shutdown();
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::youglish_url;
+
+    #[test]
+    fn makes_youglish_links_only_for_plain_words() {
+        assert_eq!(youglish_url(" cure ").as_deref(), Some("https://youglish.com/pronounce/cure/english/ca"));
+        assert_eq!(youglish_url("run into").as_deref(), Some("https://youglish.com/pronounce/run%20into/english/ca"));
+        assert_eq!(youglish_url("o'clock").as_deref(), Some("https://youglish.com/pronounce/o%27clock/english/ca"));
+        assert_eq!(youglish_url("well-known").as_deref(), Some("https://youglish.com/pronounce/well-known/english/ca"));
+        for bad in ["", "  ", "--", "a/b", "x?y=1", "a&b", "café", "治疗", "a\"b"] {
+            assert!(youglish_url(bad).is_none(), "{bad}");
+        }
+    }
 }
