@@ -381,6 +381,20 @@ export default function Pet({
  * The word card in Mochi's paws: it rises from under Mochi's feet (where the
  * word was on the screen) and Mochi hugs it to its belly.
  */
+/** An arm from Mochi's shoulder to a paw on the card. */
+function HugArm({ from: [sx, sy], to: [px, py] }: { from: [number, number]; to: [number, number] }) {
+  const [dx, dy] = [px - sx, py - sy];
+  const [cx, cy] = [(sx + px) / 2, (sy + py) / 2];
+  // An ellipse along the shoulder–paw line, a little longer so it tucks under the paw.
+  const angle = (Math.atan2(-dx, dy) * 180) / Math.PI;
+  return (
+    <>
+      <ellipse className="skin" cx={cx} cy={cy} rx={6.5} ry={Math.hypot(dx, dy) / 2 + 3} transform={`rotate(${angle} ${cx} ${cy})`} />
+      <ellipse className="skin" cx={px} cy={py} rx={6} ry={5.5} />
+    </>
+  );
+}
+
 function HeldWord({ word, paws = true }: { word: WordCard; paws?: boolean }) {
   const text = word.text.length > 16 ? `${word.text.slice(0, 15)}…` : word.text;
   const zh = word.zh.length > 8 ? `${word.zh.slice(0, 7)}…` : word.zh;
@@ -390,26 +404,30 @@ function HeldWord({ word, paws = true }: { word: WordCard; paws?: boolean }) {
   const x = 60 - w / 2;
   const squeeze = text.length * 6.1 > w - 14 ? { textLength: w - 14, lengthAdjust: "spacingAndGlyphs" as const } : {};
   return (
-    <g className="word-card">
-      <g className="card" transform="rotate(-4 60 72)">
-        <rect className="card-paper" x={x} y={58} width={w} height={zh ? 27 : 19} rx={4} />
-        <path className="card-ribbon" d={`M${x + w - 12} 58 V 66 L ${x + w - 9} 63.5 L ${x + w - 6} 66 V 58 Z`} />
-        <text className="card-word" x={60} y={70.5} textAnchor="middle" {...squeeze}>
-          {text}
-        </text>
-        {zh && (
-          <text className="card-zh" x={60} y={80} textAnchor="middle">
-            {zh}
+    <>
+      <g className="word-card">
+        <g className="card" transform="rotate(-4 60 72)">
+          <rect className="card-paper" x={x} y={58} width={w} height={zh ? 27 : 19} rx={4} />
+          <path className="card-ribbon" d={`M${x + w - 12} 58 V 66 L ${x + w - 9} 63.5 L ${x + w - 6} 66 V 58 Z`} />
+          <text className="card-word" x={60} y={70.5} textAnchor="middle" {...squeeze}>
+            {text}
           </text>
-        )}
+          {zh && (
+            <text className="card-zh" x={60} y={80} textAnchor="middle">
+              {zh}
+            </text>
+          )}
+        </g>
       </g>
       {paws && (
-        <g className="paws">
-          <ellipse className="skin" cx={x + 1} cy={73} rx={6} ry={5.5} />
-          <ellipse className="skin" cx={x + w - 1} cy={70} rx={6} ry={5.5} />
+        // Outside the rising card: the arms reach to its corners, whatever
+        // its width, and the card rises into the paws.
+        <g className="hug">
+          <HugArm from={[16, 58]} to={[x + 1, 73]} />
+          <HugArm from={[104, 58]} to={[x + w - 1, 70]} />
         </g>
       )}
-    </g>
+    </>
   );
 }
 

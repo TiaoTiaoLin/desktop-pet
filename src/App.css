@@ -1571,12 +1571,10 @@ body,
 .anim-hold_word .shadow {
   opacity: 0;
 }
-/* Holding the word: arms in to the card, a little happy bounce. */
-.anim-hold_word .arm-l {
-  transform: rotate(-42deg);
-}
-.anim-hold_word .arm-r {
-  transform: rotate(42deg);
+/* Holding the word: the arms are drawn reaching to the card's corners
+   (HugArm in Pet.tsx), so the usual arms hide. A little happy bounce. */
+.anim-hold_word .arm {
+  visibility: hidden;
 }
 .anim-hold_word .body-group {
   animation: hug-bounce 1.6s ease-in-out infinite;
