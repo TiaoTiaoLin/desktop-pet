@@ -20,11 +20,19 @@ pub struct Notice {
     pub icon: String,
     pub text: String,
     pub buttons: Vec<Button>,
+    /// "quiz": the buttons are answers, laid out as a grid with none picked out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub style: Option<&'static str>,
 }
 
 impl Notice {
     pub fn new(id: impl Into<String>, icon: &str, text: impl Into<String>) -> Self {
-        Notice { id: id.into(), icon: icon.into(), text: text.into(), buttons: Vec::new() }
+        Notice { id: id.into(), icon: icon.into(), text: text.into(), buttons: Vec::new(), style: None }
+    }
+
+    pub fn style(mut self, style: &'static str) -> Self {
+        self.style = Some(style);
+        self
     }
 
     pub fn button(mut self, action: impl Into<String>, label: &str) -> Self {

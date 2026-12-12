@@ -1,0 +1,52 @@
+# Write & Polish scenarios: kind (email = semi-formal email, text = casual text message), scene, task, words to use (comma-separated).
+email	Renting	Email your landlord: the bathroom fan stopped working three days ago. Ask when someone can come and fix it.	Would it be possible to, as soon as
+email	Renting	Email your property manager: the people upstairs are loud after midnight most nights. Ask for help politely.	even though, I'd appreciate it if
+email	Renting	Email your landlord: you'd like to renew your lease for another year, and ask if the rent will go up.	renew, I was wondering if
+email	Office hours	Email your professor: you were sick this week and need two more days for your essay.	extension, since
+email	Office hours	Email your TA: you think one question on your quiz was marked wrong.	marked, I was wondering if
+email	Office hours	Email a professor: ask for a reference letter for a co-op job.	reference letter, I'd appreciate it if
+email	Workplace	Email your manager: you woke up with a fever and can't come in today.	call in sick, just so you know
+email	Workplace	Email your manager: your bus is stuck in traffic and you'll be about twenty minutes late.	running late, as soon as
+email	Workplace	Email a coworker: you need to move tomorrow's meeting to Thursday.	reschedule, Would it be possible to
+email	Workplace	Email your manager: ask for next Friday off for a family event.	day off, as long as
+email	Customer service	Email customer support: your package was supposed to arrive last Friday, but it still hasn't come.	delayed, I'd appreciate it if
+email	Customer service	Email your phone company: you want to cancel your plan at the end of the month.	cancel, since
+email	Customer service	Email your gym: you were charged again after you cancelled your membership.	even though, refund
+email	Store	Email an online store: the shoes you ordered are too small, and you'd like to exchange them.	exchange, turns out
+email	Government office	Email ServiceOntario: you want to book an appointment to renew your driver's licence, and ask what to bring.	appointment, in case
+email	Bank	Email your bank: there's a charge on your credit card that you don't recognize.	charge, Could you let me know if
+email	Walk-in clinic	Email your doctor's office: you need to cancel tomorrow's appointment and book a new one.	cancel, Would it be possible to
+email	Group project	Email your group: you'll finish your part of the slides by Wednesday night.	deadline, as long as
+text	Friends	Text a friend: ask if they want to grab bubble tea after class.	grab, unless
+text	Friends	Text a friend: you're running ten minutes late for dinner.	running late, turns out
+text	Friends	Text a friend: you can't come tonight because you have too much homework.	rain check, though
+text	Friends	Text your roommate: ask them to take the recycling out tonight.	would you mind, since
+text	Friends	Text a friend: thank them for helping you move last weekend.	appreciate, though
+text	Group chat	Message your group chat: suggest meeting in the library on Sunday to finish the project.	how about, as long as
+text	Group chat	Message your group chat: you can't make it to tonight's meeting.	can't make it, just so you know
+text	Group chat	Message your group chat: you finished your part and put it in the shared folder.	shared folder, in case
+text	Marketplace	Message a seller on Facebook Marketplace: ask if the desk is still available and if they'd take forty dollars.	still available, Would it be possible to
+text	Marketplace	Message a seller on Facebook Marketplace: ask if you can pick up the bike this evening.	pick up, as soon as
+text	Marketplace	Message a buyer on Facebook Marketplace: tell them where to meet to get your old textbook.	meet up, in case
+text	Winter weather	Text a friend: the roads are icy, so you'd like to change your plans to something indoors.	instead, since
+text	Transit	Text a friend: your train is delayed and you'll miss the start of the movie.	delayed, that's why
+text	Workplace	Text a coworker: ask if they can swap shifts with you on Saturday.	swap shifts, I'd appreciate it if
+text	Coffee shop	Text a friend: you're at the coffee shop, and ask what they want you to order.	grab, while
+text	Store	Text your sister: the store wouldn't take your return without a receipt.	receipt, turns out
+email	Tech interviews	Email the interviewer after your onsite: thank them for their time and mention one thing you enjoyed talking about.	appreciate, looking forward to
+email	Tech interviews	Email a recruiter: confirm you have an open work permit, say you can start in two weeks, and share your salary expectations.	work permit, start date
+email	Tech interviews	Email a recruiter who reached out to you: say you're interested in the backend role and ask for a short call this week.	backend, I was wondering if
+text	Phone calls & appointments	Text your dentist's office: you need to move your cleaning from Monday to later in the week.	reschedule, Would it be possible to
+email	Phone calls & appointments	Email a restaurant: book a table for six on Friday night and mention that one guest has a nut allergy.	reservation, just so you know
+text	Phone calls & appointments	Text your neighbour: thank them for taking in your package while you were at work.	package, while
+email	Bank	Email your bank: you lost your debit card yesterday and want to cancel it and get a new one.	lost, as soon as
+text	Bank	Text your roommate: you sent them an e-transfer for your half of the internet bill.	e-transfer, just so you know
+email	Walk-in clinic	Email your professor: you went to a walk-in clinic yesterday and have a sick note for the quiz you missed.	sick note, since
+text	Walk-in clinic	Text a friend: the wait at the walk-in clinic is two hours, so you'll miss lunch.	wait, turns out
+email	Transit	Email the transit company: your pass didn't scan this morning and you were charged twice.	charged, Could you let me know if
+text	Transit	Text your manager: there's a detour on your bus route and you'll be about fifteen minutes late.	detour, as soon as
+email	Government office	Email ServiceOntario: you moved last month and need to update the address on your driver's licence.	update, I'd appreciate it if
+text	Government office	Text a friend: ask how long it took them to get their SIN and whether you need to book ahead.	appointment, I was wondering if
+text	Grocery checkout	Text your roommate: you're at the grocery store and want to know if you need anything for dinner.	grab, in case
+text	Grocery checkout	Text a friend: the self-checkout charged you twice for the same item and you're waiting for help.	charged, turns out
+email	Grocery checkout	Email the grocery store: you were charged full price for an item that was on sale.	on sale, even though

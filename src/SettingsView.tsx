@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Outfit } from "./Pet";
 import { Speaker, type VoiceStatus } from "./voice";
-import MochiPortrait from "./MochiPortrait";
+import MochiPortrait, { type Pose } from "./MochiPortrait";
 import { lowFpsAnimations } from "./lowFps";
 import "./Memories.css";
 import "./Settings.css";
@@ -22,6 +22,12 @@ export type Settings = {
   cottage: boolean;
   wake_word: boolean;
   wake_sensitivity: number;
+  quiz_pops: "off" | "sometimes" | "often";
+  word_level: string;
+  /** The English voice for reading words, or -1 for Mochi's own. */
+  word_voice: number;
+  /** Which meanings Learn English shows. */
+  meanings: "both" | "zh" | "en";
 };
 export type WakeState = {
   on: boolean;
@@ -70,12 +76,23 @@ const SAMPLE = {
   en: "Hi there! Don't forget to drink some water and take a little break.",
 };
 
-type Section = "voice" | "wake" | "weather" | "adventures" | "startup" | "storage";
+type Section = "voice" | "wake" | "weather" | "adventures" | "learning" | "startup" | "storage";
+/** What Mochi is doing in each section's header. */
+const POSES: Record<Section, { pose?: Pose; away?: boolean }> = {
+  voice: { pose: "voice" },
+  wake: { pose: "wake" },
+  weather: { pose: "weather" },
+  adventures: { away: true },
+  learning: { pose: "study" },
+  startup: { pose: "sleepy" },
+  storage: { pose: "box" },
+};
 const SECTIONS: { id: Section; icon: ReactNode; label: string; title: string; blurb: string }[] = [
   { id: "voice", icon: <Icon name="speaker" />, label: "Voice", title: "Language & voice", blurb: "How Mochi listens, talks and sounds." },
   { id: "wake", icon: <EarsIcon perked />, label: "Hi Mochi", title: "Hi Mochi", blurb: "Wake Mochi just by saying hello." },
   { id: "weather", icon: <Icon name="cloud" />, label: "Weather", title: "Weather", blurb: "Mochi dresses for the day outside." },
   { id: "adventures", icon: <Icon name="map" />, label: "Trips", title: "Adventures", blurb: "How Mochi's trips and cottage look on your desktop." },
+  { id: "learning", icon: <Icon name="letters" />, label: "Learning", title: "Learning", blurb: "English words, with Mochi's pop quizzes." },
   { id: "startup", icon: <Icon name="power" />, label: "Startup", title: "Starting up", blurb: "When Mochi wakes up with your PC." },
   { id: "storage", icon: <Icon name="box" />, label: "Storage", title: "Storage", blurb: "What Mochi keeps, and backing it up." },
 ];
@@ -175,7 +192,7 @@ export default function SettingsView() {
       </nav>
       <main className="mem settings" key={section}>
         <header className="pane-head">
-          <MochiPortrait size={50} talking={playing} />
+          <MochiPortrait size={50} talking={playing} {...POSES[section]} />
           <div>
             <h1>{current.title}</h1>
             <span className="meta">{current.blurb}</span>
@@ -273,11 +290,122 @@ export default function SettingsView() {
           </>
         )}
 
+        {section === "learning" && <LearningSection settings={settings} save={save} />}
+
         {section === "startup" && <StartupSection />}
 
         {section === "storage" && <StorageSection />}
       </main>
     </div>
+  );
+}
+
+type WordsStatus = { ready: boolean; levels: [string, string][] };
+
+/** Learning English: how often Mochi asks a word, and from which list. */
+function LearningSection({ settings, save }: { settings: Settings; save: (change: Partial<Settings>) => void }) {
+  const [status, setStatus] = useState<WordsStatus | null>(null);
+  const [canSpeak, setCanSpeak] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const speaker = useRef<Speaker | null>(null);
+  speaker.current ??= new Speaker(setPlaying);
+  useEffect(() => {
+    invoke<WordsStatus>("words_status").then(setStatus);
+    invoke<VoiceStatus>("voice_status").then((v) => setCanSpeak(v.speak));
+    return () => speaker.current?.stop();
+  }, []);
+  /** Plays a sample word the way Learn English will read it. */
+  const sample = (s: Settings) =>
+    speaker.current
+      ?.say("serendipity", { ...s, language: "en", pitch: 1, speed: 1, voice_en: s.word_voice >= 0 ? s.word_voice : s.voice_en })
+      .catch(() => {});
+  const pickVoice = (id: number) => {
+    save({ word_voice: id });
+    sample({ ...settings, word_voice: id });
+  };
+  const pops: { value: Settings["quiz_pops"]; label: string; hint: string }[] = [
+    { value: "off", label: "Off", hint: "Only when you practise" },
+    { value: "sometimes", label: "Now and then", hint: "About every hour and a half" },
+    { value: "often", label: "Often", hint: "About every half hour" },
+  ];
+  return (
+    <>
+      <h2>Pop quizzes</h2>
+      <div className="choices">
+        {pops.map((p) => (
+          <label key={p.value} className={settings.quiz_pops === p.value ? "choice on" : "choice"}>
+            <input type="radio" name="quiz_pops" checked={settings.quiz_pops === p.value} onChange={() => save({ quiz_pops: p.value })} />
+            <span className="choice-label">{p.label}</span>
+            <span className="meta">{p.hint}</span>
+          </label>
+        ))}
+      </div>
+      <p className="hint">
+        Mochi pops up with one word to answer, starting with the saved words that are due for review. Never during a focus
+        session, and never while you're typing or away. "Not now" is always fine.
+      </p>
+
+      <h2>New words from</h2>
+      <select className="level-select" value={settings.word_level} onChange={(e) => save({ word_level: e.target.value })}>
+        <option value="">Everyday words</option>
+        {status?.levels.map(([tag, name]) => (
+          <option key={tag} value={tag}>
+            {name}
+          </option>
+        ))}
+      </select>
+      <p className="hint">When nothing is due, quizzes pick a new word from this list.</p>
+
+      <h2>Meanings</h2>
+      <div className="choices">
+        {(
+          [
+            { value: "both", label: "中文 + English", hint: "Chinese meanings, then English definitions" },
+            { value: "zh", label: "中文", hint: "Chinese meanings, with English examples" },
+            { value: "en", label: "English", hint: "English definitions only" },
+          ] as const
+        ).map((m) => (
+          <label key={m.value} className={settings.meanings === m.value ? "choice on" : "choice"}>
+            <input type="radio" name="meanings" checked={settings.meanings === m.value} onChange={() => save({ meanings: m.value })} />
+            <span className="choice-label">{m.label}</span>
+            <span className="meta">{m.hint}</span>
+          </label>
+        ))}
+      </div>
+      <p className="hint">How a word you look up in Learn English is explained. Words with no English definition always show their Chinese meaning.</p>
+
+      <h2>Voice for words</h2>
+      {canSpeak ? (
+        <>
+          <div className="voice-row">
+            <select value={settings.word_voice} onChange={(e) => pickVoice(Number(e.target.value))}>
+              <option value={-1}>Mochi's English voice</option>
+              {EN_VOICES.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.name}
+                </option>
+              ))}
+            </select>
+            <button className="play" onClick={() => (playing ? speaker.current?.stop() : sample(settings))}>
+              {playing ? "Stop" : "Play"}
+            </button>
+          </div>
+          <p className="hint">Words are read at a natural pitch and speed, whatever Mochi's own voice is set to.</p>
+        </>
+      ) : (
+        <p className="hint">Reading words aloud needs the Voice part (Settings → Storage).</p>
+      )}
+
+      {status && !status.ready && (
+        <p className="hint">
+          Quizzes need the dictionary.{" "}
+          <button className="link-btn" onClick={() => invoke("open_learn", { word: null })}>
+            Open Learn English
+          </button>{" "}
+          to download it.
+        </p>
+      )}
+    </>
   );
 }
 
@@ -417,14 +545,28 @@ function StartupSection() {
   );
 }
 
-type Part = "chat" | "voice";
+type Part = "chat" | "voice" | "dict";
 type PartInfo = { part: Part; installed: boolean; bytes: number; download_bytes: number; keep_reason: string | null };
 type StorageStatus = { parts: PartInfo[]; data_bytes: number; folder: string };
 
 const PARTS: Record<Part, { name: string; what: string }> = {
   chat: { name: "Chat", what: "chatting and looking at the screen" },
   voice: { name: "Voice", what: "talking out loud and Mochi's voice" },
+  dict: { name: "Dictionary", what: "looking up words and quizzes (your saved words stay)" },
 };
+
+type AiKind = "sentence" | "chunk" | "drill";
+type AiItem = { kind: AiKind; id: number; label: string; text: string; zh: string; created_at: number };
+type AiWritten = { sentences: number; chunks: number; drills: number; items: AiItem[] };
+const AI_GROUPS: { kind: AiKind; title: string }[] = [
+  { kind: "sentence", title: "Sentences for spelling and dictation" },
+  { kind: "chunk", title: "Word chunks" },
+  { kind: "drill", title: "Speaking drills" },
+];
+
+function plural(n: number, one: string, many = `${one}s`) {
+  return `${n} ${n === 1 ? one : many}`;
+}
 
 function formatBytes(n: number) {
   if (n >= 1e9) return `${(n / 1e9).toFixed(1)} GB`;
@@ -435,13 +577,16 @@ function formatBytes(n: number) {
 /** How much room Mochi takes, removing an AI part, and backing Mochi up. */
 function StorageSection() {
   const [status, setStatus] = useState<StorageStatus | null>(null);
-  const [confirm, setConfirm] = useState<Part | "restore" | null>(null);
+  const [confirm, setConfirm] = useState<Part | "restore" | "ai" | null>(null);
+  const [ai, setAi] = useState<AiWritten | null>(null);
+  const [showAi, setShowAi] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     invoke<StorageStatus>("storage_status").then(setStatus);
+    invoke<AiWritten>("words_ai_list").then(setAi);
     // After a download finishes in the setup window.
     const off = listen<{ kind: string }>("setup-progress", (e) => {
       if (e.payload.kind === "finished") invoke<StorageStatus>("storage_status").then(setStatus);
@@ -469,9 +614,25 @@ function StorageSection() {
     const next = await act<StorageStatus>("storage_remove", { part });
     if (next) {
       setStatus(next);
-      setNote(`${PARTS[part].name.slice(3)} removed. You can download it again anytime.`);
+      setNote(`${PARTS[part].name} removed. You can download it again anytime.`);
     }
   }
+
+  async function removeAi(item: AiItem) {
+    const next = await act<AiWritten>("words_ai_remove", { kind: item.kind, id: item.id });
+    if (next) setAi(next);
+  }
+
+  async function clearAi() {
+    const next = await act<AiWritten>("words_ai_clear");
+    if (next) {
+      setAi(next);
+      setShowAi(false);
+      setNote("AI-written practice cleared. Mochi writes new ones when they're needed.");
+    }
+  }
+
+  const aiTotal = ai ? ai.sentences + ai.chunks + ai.drills : 0;
 
   async function backup() {
     const path = await act<string | null>("storage_backup");
@@ -493,7 +654,7 @@ function StorageSection() {
             </div>
             {confirm === p.part ? (
               <span className="storage-confirm">
-                Remove {formatBytes(p.bytes)}?{" "}
+                <span className="ask">Remove {formatBytes(p.bytes)}?</span>
                 <button className="danger" disabled={busy} onClick={() => remove(p.part)}>
                   Remove
                 </button>
@@ -506,7 +667,12 @@ function StorageSection() {
                 </button>
               )
             ) : (
-              <button onClick={() => invoke("open_setup")}>Download…</button>
+              <button
+                title={`Not on this computer. Opens ${p.part === "dict" ? "Learn English" : "Set up Mochi"} to download it.`}
+                onClick={() => (p.part === "dict" ? invoke("open_learn", { word: null }) : invoke("open_setup"))}
+              >
+                Get it
+              </button>
             )}
           </li>
         ))}
@@ -516,6 +682,66 @@ function StorageSection() {
             <span className="meta">{formatBytes(status.data_bytes)} · chats, memories, reminders, journal, gear and garden</span>
           </div>
         </li>
+        {ai && (
+          <li>
+            <div className="storage-text">
+              <span className="choice-label">AI-written practice</span>
+              <span className="meta">
+                {aiTotal === 0
+                  ? "None yet. Mochi's AI writes practice when the hand-written sets run short."
+                  : [plural(ai.sentences, "sentence"), plural(ai.chunks, "word chunk"), plural(ai.drills, "speaking drill")].join(" · ")}
+              </span>
+            </div>
+            {confirm === "ai" ? (
+              <span className="storage-confirm">
+                <span className="ask">Clear all {aiTotal}? Your words and progress stay.</span>
+                <button className="danger" disabled={busy} onClick={clearAi}>
+                  Clear
+                </button>
+                <button onClick={() => setConfirm(null)}>Cancel</button>
+              </span>
+            ) : (
+              aiTotal > 0 && (
+                <span className="storage-buttons">
+                  <button onClick={() => setShowAi(!showAi)} aria-expanded={showAi}>
+                    {showAi ? "Hide" : "See them"}
+                  </button>
+                  <button disabled={busy} onClick={() => setConfirm("ai")}>
+                    Clear
+                  </button>
+                </span>
+              )
+            )}
+            {showAi && aiTotal > 0 && confirm !== "ai" && (
+              <div className="ai-list">
+                {AI_GROUPS.map((g) => {
+                  const items = ai.items.filter((i) => i.kind === g.kind);
+                  if (items.length === 0) return null;
+                  return (
+                    <div key={g.kind} className="ai-group">
+                      <h4>{g.title}</h4>
+                      {items.map((i) => (
+                        <div key={`${i.kind}-${i.id}`} className="ai-item">
+                          <div className="ai-item-text">
+                            <span>{i.text}</span>
+                            <span className="meta">
+                              {i.label}
+                              {i.label && i.zh ? ` · ${i.zh}` : i.zh}
+                            </span>
+                          </div>
+                          <button className="ai-remove" title="Remove this one" aria-label={`Remove: ${i.text}`} disabled={busy} onClick={() => removeAi(i)}>
+                            ×
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })}
+                {ai.items.length < aiTotal && <p className="meta">Showing the newest {ai.items.length}.</p>}
+              </div>
+            )}
+          </li>
+        )}
       </ul>
 
       <div className="storage-actions">

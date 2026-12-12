@@ -10,7 +10,8 @@
     "garden",
     "setup",
     "journal",
-    "trail"
+    "trail",
+    "learn"
   ],
   "permissions": [
     "core:default",

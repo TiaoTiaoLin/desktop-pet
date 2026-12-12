@@ -1,0 +1,915 @@
+/* Learn English: a header with Mochi, three tabs, and a scrolling body. */
+.learn {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  font:
+    14px/1.5 system-ui,
+    "Microsoft YaHei UI",
+    sans-serif;
+  color: #2d2438;
+  background: #faf7fd;
+}
+.learn button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.learn button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.learn-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 22px 8px;
+}
+.learn-title h1 {
+  margin: 0;
+  font-size: 20px;
+}
+.learn-head .meta {
+  color: #8a7f99;
+  font-size: 12px;
+}
+.learn-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 0 22px 10px;
+  border-bottom: 1px solid #e4dcef;
+}
+.learn-tabs button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border: 1.5px solid transparent;
+  border-radius: 999px;
+  background: none;
+}
+.learn-tabs button:hover {
+  background: #f1eaf9;
+}
+.learn-tabs button.on {
+  border-color: #3b2f4a;
+  background: #fff;
+  font-weight: 600;
+}
+.learn-tabs .badge {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #e0607e;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+.learn-body.mem {
+  flex: 1;
+  min-height: 0;
+  padding-top: 14px;
+}
+
+/* Shared buttons. */
+.learn .primary,
+.learn-body .row button,
+.learn-empty button,
+.learn-waiting button,
+.practice-card button,
+.words-head button {
+  padding: 6px 14px;
+  border: 1.5px solid #3b2f4a;
+  border-radius: 10px;
+  background: #fff;
+}
+.learn button.primary {
+  background: #3b2f4a;
+  color: #fff;
+}
+.learn .word-link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: #6b4fa0;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: #cdbde6;
+  text-underline-offset: 3px;
+}
+.learn .row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.learn select {
+  padding: 6px 8px;
+  border: 1px solid #cbbfdd;
+  border-radius: 8px;
+  font: inherit;
+  background: #fff;
+}
+
+/* Download and empty states. */
+.learn-empty {
+  padding: 8px 2px;
+}
+.learn-empty h2 {
+  margin-top: 4px;
+}
+.learn-empty.done {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  padding-top: 24px;
+}
+.learn-empty.done h2 {
+  font-size: 18px;
+  text-transform: none;
+  letter-spacing: 0;
+  color: #2d2438;
+}
+.learn .setup-progress {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0;
+}
+.learn .bar-track {
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: #eee6f7;
+  overflow: hidden;
+}
+.learn .bar-fill {
+  height: 100%;
+  background: #8f74b8;
+  transition: width 0.3s;
+}
+
+/* Look up. */
+.search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 4px 12px;
+  border: 1.5px solid #3b2f4a;
+  border-radius: 12px;
+  background: #fff;
+}
+.search .icon {
+  font-size: 18px;
+}
+.mem .search input {
+  border: none;
+  outline: none;
+  font-size: 16px;
+  padding: 6px 4px;
+}
+.mem .search .suggestions {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  padding: 4px;
+  border: 1.5px solid #3b2f4a;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 4px 0 rgba(59, 47, 74, 0.15);
+}
+.mem .search .suggestions li {
+  margin: 0;
+  padding: 5px 8px;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.mem .search .suggestions li.on,
+.mem .search .suggestions li:hover {
+  background: #f1eaf9;
+}
+.suggestions .meta {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.chips.small {
+  margin-top: 4px;
+  gap: 4px;
+}
+.chip {
+  padding: 2px 10px;
+  border: 1px solid #d6cae6;
+  border-radius: 999px;
+  background: #fff;
+}
+.chips.small .chip {
+  padding: 0 8px;
+  font-size: 12px;
+}
+.chip:hover {
+  border-color: #8f74b8;
+}
+
+.entry {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 1.5px solid #e4dcef;
+  border-radius: 14px;
+  background: #fff;
+}
+.entry-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.mem .entry-word {
+  margin: 0;
+  font-size: 26px;
+  text-transform: none;
+  letter-spacing: 0;
+  color: #2d2438;
+}
+.entry-sound {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: #6b5a86;
+}
+.icon-btn {
+  padding: 2px 4px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  font-size: 17px;
+}
+.icon-btn:hover {
+  background: #f1eaf9;
+}
+.save {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  padding: 5px 12px;
+  border: 1.5px solid #3b2f4a;
+  border-radius: 999px;
+  background: #fff;
+}
+.save.on {
+  background: #ffe3ea;
+}
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+.tag {
+  padding: 0 8px;
+  border-radius: 999px;
+  background: #eee6f7;
+  color: #5b4a78;
+  font-size: 11px;
+  line-height: 20px;
+}
+.tag.stars {
+  background: #fff1c7;
+  color: #a77a00;
+  letter-spacing: 1px;
+}
+.entry .base {
+  margin: 10px 0 0;
+}
+.mem .entry ul.zh,
+.mem .entry ul.en {
+  margin: 10px 0 0;
+}
+.mem .entry ul.zh li,
+.mem .entry ul.en li {
+  display: block;
+  margin: 0;
+  padding: 1px 0;
+  border: none;
+  background: none;
+}
+.entry .senses {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px dashed #e4dcef;
+}
+.entry .senses.first {
+  padding-top: 0;
+  border-top: none;
+}
+.sense h3 {
+  margin: 10px 0 2px;
+  font-size: 12px;
+  font-style: italic;
+  font-weight: 600;
+  color: #8f74b8;
+}
+.sense .gloss {
+  margin: 4px 0 0;
+}
+.sense .example,
+.chunk .example {
+  margin: 1px 0 0 12px;
+  color: #6b5a86;
+  font-style: italic;
+}
+.sense .example::before,
+.chunk .example::before {
+  content: "“";
+}
+.sense .example::after,
+.chunk .example::after {
+  content: "”";
+}
+.entry .chunks {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px dashed #e4dcef;
+}
+.entry .chunks h3 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-style: italic;
+  font-weight: 600;
+  color: #8f74b8;
+}
+.chunk p {
+  margin: 4px 0 0;
+}
+.chunk strong {
+  font-weight: 600;
+  color: #4a3a66;
+}
+.entry > .chips.small {
+  margin-top: 12px;
+}
+.entry .forms {
+  margin: 10px 0 0;
+}
+
+/* My words. */
+.words-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.mem ul.words li {
+  align-items: center;
+}
+.mem ul.words .text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.words .when {
+  flex: none;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: #eee6f7;
+  color: #5b4a78;
+  font-size: 11px;
+  line-height: 20px;
+}
+.words .when.to-review {
+  background: #ffe3ea;
+  color: #a3304e;
+}
+.words .when.learned {
+  background: #ddf3e4;
+  color: #2f7d4f;
+}
+
+/* Practice. */
+.practice-card {
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 1.5px solid #e4dcef;
+  border-radius: 14px;
+  background: #fff;
+}
+.practice-card h2 {
+  margin-top: 0;
+}
+.practice-card .meta {
+  display: block;
+  margin-bottom: 10px;
+}
+.quiz-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.quiz-progress .quit {
+  padding: 2px 10px;
+  border: 1px solid #d6cae6;
+  border-radius: 8px;
+  background: #fff;
+}
+.quiz .prompt {
+  margin: 18px 0 6px;
+  font-size: 17px;
+  font-weight: 600;
+}
+.quiz .detail {
+  margin: 0 0 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid #e4dcef;
+  font-size: 15px;
+}
+.quiz .options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 12px;
+}
+.quiz .options button {
+  min-height: 46px;
+  padding: 8px 10px;
+  border: 1.5px solid #3b2f4a;
+  border-radius: 12px;
+  background: #fff;
+  font-size: 15px;
+}
+.quiz .options button:not(:disabled):hover {
+  background: #f1eaf9;
+}
+.quiz .options button:disabled {
+  opacity: 1;
+}
+.quiz .options button.right {
+  border-color: #2f7d4f;
+  background: #ddf3e4;
+}
+.quiz .options button.wrong {
+  border-color: #b3261e;
+  background: #ffe3ea;
+}
+.quiz .options button.dim {
+  opacity: 0.45;
+}
+.verdict {
+  margin-top: 14px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #fff;
+  border: 1.5px solid #e4dcef;
+}
+.verdict p {
+  margin: 0 0 4px;
+}
+.verdict.right > .verdict-line {
+  color: #2f7d4f;
+  font-weight: 600;
+}
+.verdict.wrong > .verdict-line {
+  color: #a3304e;
+  font-weight: 600;
+}
+.verdict .sentence {
+  font-style: italic;
+  color: #5b4a78;
+}
+.verdict .play-row {
+  margin-top: 4px;
+}
+.verdict .play-row button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.verdict .row {
+  margin-top: 8px;
+}
+.verdict .row .primary {
+  margin-left: auto;
+}
+/* Waiting for the first bytes: a soft stripe slides along. */
+.learn .bar-track.waiting {
+  background: linear-gradient(90deg, #eee6f7 0%, #d9cbec 50%, #eee6f7 100%) 0
+    0 / 200% 100%;
+  animation: learn-waiting 1.4s linear infinite;
+}
+@keyframes learn-waiting {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* Picking kinds of question, grouped by skill. */
+.skill + .skill {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed #e4dcef;
+}
+.skill h3 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #8f74b8;
+}
+.chips.kinds {
+  margin: 6px 0 4px;
+}
+.practice-card .skill .meta {
+  margin-bottom: 0;
+  font-size: 12px;
+}
+.practice-card > .hint {
+  margin: 12px 0 0;
+}
+/* On and off differ by colour only: a change of weight would change the
+   width and reflow the row. */
+.chips.kinds .chip {
+  border-color: #d6cae6;
+  color: #8a7f99;
+}
+.chips.kinds .chip.on {
+  border-color: #3b2f4a;
+  background: #efe7fa;
+  color: #2d2438;
+}
+.chip:disabled {
+  opacity: 0.45;
+}
+.loading-line {
+  margin: 0 0 12px;
+}
+
+/* Spelling and listening. */
+.quiz .tag.scene {
+  display: inline-block;
+  margin-top: 14px;
+  background: #fff1c7;
+  color: #8a6400;
+}
+.typed .prompt {
+  margin-top: 8px;
+}
+.typed .play-row {
+  margin: 10px 0 4px;
+}
+.typed .play-row button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.typed .answer-row {
+  flex-wrap: nowrap;
+  margin-top: 10px;
+}
+.mem .typed input.answer {
+  flex: 1;
+  padding: 9px 12px;
+  border: 1.5px solid #3b2f4a;
+  border-radius: 12px;
+  font-size: 16px;
+  background: #fff;
+}
+.typed-result {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #fff;
+  border: 1.5px solid #e4dcef;
+}
+.typed-result p {
+  margin: 0 0 4px;
+}
+.typed-result .good {
+  color: #2f7d4f;
+  font-weight: 600;
+}
+.typed-result .bad {
+  color: #a3304e;
+  font-weight: 600;
+}
+.typed-result .bad b {
+  color: #2f7d4f;
+}
+.typed-result .marked {
+  font-size: 15px;
+  line-height: 1.7;
+}
+.typed-result .marked .ok {
+  color: #2f7d4f;
+}
+.typed-result .marked .missed {
+  padding: 0 2px;
+  border-radius: 4px;
+  background: #ffe3ea;
+  color: #a3304e;
+  font-weight: 600;
+}
+.typed-result .marked .extra {
+  color: #a3304e;
+  text-decoration: line-through;
+}
+.typed-result .sentence {
+  font-style: italic;
+  color: #5b4a78;
+}
+
+/* Sentence expansion. */
+.expand .prompt {
+  margin-top: 8px;
+}
+.expand-steps {
+  margin-top: 10px;
+}
+.expand-step {
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  border: 1.5px solid #e4dcef;
+  border-radius: 12px;
+  background: #fff;
+}
+.expand-step.current {
+  border-color: #b9a3d9;
+}
+.expand-step p {
+  margin: 0 0 4px;
+}
+.expand-step .cue {
+  font-weight: 700;
+  color: #6b4fa0;
+}
+.expand-step .cue.first {
+  font-weight: 600;
+  font-size: 12px;
+  color: #8f74b8;
+}
+.expand-step .sentence {
+  font-size: 16px;
+  color: #2d2438;
+}
+.expand-step:not(.current) .sentence {
+  font-size: 14px;
+  color: #6b5a86;
+}
+.expand-step .marked {
+  font-size: 14px;
+  line-height: 1.6;
+}
+.expand-step .marked .ok {
+  color: #2f7d4f;
+}
+.expand-step .marked .missed {
+  padding: 0 2px;
+  border-radius: 4px;
+  background: #ffe3ea;
+  color: #a3304e;
+}
+.expand .play-row {
+  margin: 6px 0 2px;
+}
+.expand .play-row button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.expand .play-row button.on {
+  border-color: #a3304e;
+  color: #a3304e;
+}
+.expand .next-step {
+  margin-top: 2px;
+}
+.expand-rate {
+  margin-top: 4px;
+}
+.expand-rate p {
+  margin: 0 0 6px;
+}
+
+/* Write & Polish. */
+.polish .prompt {
+  margin-top: 8px;
+}
+.polish .use-words {
+  margin: 6px 0 8px;
+}
+.polish .chip.used {
+  border-color: #2f7d4f;
+  color: #2f7d4f;
+}
+.polish .chip.unused {
+  border-style: dashed;
+  color: #8a7f99;
+}
+.mem .polish textarea.answer {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 9px 12px;
+  border: 1.5px solid #3b2f4a;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.45;
+  resize: vertical;
+  background: #fff;
+}
+.polish > .row {
+  align-items: center;
+  margin-top: 8px;
+}
+.polish-result .marked .missed {
+  padding: 0 2px;
+  border-radius: 4px;
+  background: #ffe3ea;
+  color: #a3304e;
+}
+.polish-result .fixes p {
+  margin: 0 0 3px;
+  font-size: 14px;
+}
+.polish-result .fixes s {
+  color: #a3304e;
+}
+.polish-result .fixes b {
+  color: #2f7d4f;
+}
+.polish-result .rewrite-label {
+  margin-top: 10px;
+}
+.polish-result .sentence {
+  font-size: 15px;
+}
+.polish-result .play-row {
+  margin-top: 4px;
+}
+.polish-result .play-row button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* Practice: your words, then real-life English. */
+.words-actions {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.words-actions .meta {
+  margin: 0;
+}
+.kinds-summary {
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #4a3a66;
+}
+.kinds-summary .meta {
+  display: inline;
+}
+.kinds-summary .word-link {
+  margin-left: 2px;
+  font-size: 13px;
+}
+.kinds-edit {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed #e4dcef;
+}
+.real {
+  margin-top: 18px;
+}
+.real-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.real-head h2 {
+  margin: 0;
+}
+.real-head select {
+  max-width: 55%;
+}
+.real-intro {
+  margin: 4px 0 10px;
+}
+.real-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.real-card {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px;
+  border: 1.5px solid #e4dcef;
+  border-radius: 14px;
+  background: #fff;
+}
+.real-card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #8f74b8;
+}
+.real-card-head h3 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.real-card .real-title {
+  margin: 6px 0 2px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #2d2438;
+}
+.real-card > .meta {
+  flex: 1;
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.real-card .real-count {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #6b4fa0;
+}
+.real-card .real-count.off {
+  color: #8a7f99;
+  font-weight: 500;
+}
+
+/* A missed word, asked again; and the note that it's saved. */
+.quiz .tag.again {
+  display: inline-block;
+  margin-top: 14px;
+  background: #ffe3ea;
+  color: #a3304e;
+}
+.verdict .saved-note {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* Back from a word looked up mid-round. */
+.learn .back-to-practice {
+  margin: 0 0 10px;
+  padding: 4px 12px;
+  border: 1.5px solid #3b2f4a;
+  border-radius: 999px;
+  background: #fff;
+  color: #3b2f4a;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.learn .back-to-practice:hover {
+  background: #f1eaf9;
+}
+
+/* Waiting for a round to get ready. */
+.learn-waiting {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 36px 24px;
+  text-align: center;
+}
+.learn-waiting .waiting-note {
+  margin: 8px 0 2px;
+  font-size: 17px;
+  font-weight: 600;
+  color: #3b2f4a;
+}
+.learn-waiting .meta {
+  margin: 0;
+  max-width: 340px;
+}
+.learn-waiting button {
+  margin-top: 12px;
+}

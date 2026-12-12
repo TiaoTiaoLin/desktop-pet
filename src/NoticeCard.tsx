@@ -5,19 +5,33 @@ export type Notice = {
   icon: string;
   text: string;
   buttons: { action: string; label: string }[];
+  /** "quiz": the "quiz:<n>" buttons are answers, shown as a grid. */
+  style?: "quiz";
 };
 
 /** Something Mochi tells you on its own, such as a due reminder. */
 export default function NoticeCard({ notice, onAction }: { notice: Notice; onAction: (action: string) => void }) {
+  const quiz = notice.style === "quiz";
+  const answers = quiz ? notice.buttons.filter((b) => b.action.startsWith("quiz:")) : [];
+  const buttons = quiz ? notice.buttons.filter((b) => !b.action.startsWith("quiz:")) : notice.buttons;
   return (
-    <div className="notice" role="alert">
+    <div className={quiz ? "notice quiz" : "notice"} role="alert">
       <div className="notice-text">
         <span className="notice-icon">{notice.icon}</span>
         {notice.text}
       </div>
+      {answers.length > 0 && (
+        <div className="notice-answers">
+          {answers.map((b) => (
+            <button key={b.action} onClick={() => onAction(b.action)}>
+              {b.label}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="notice-buttons">
-        {notice.buttons.map((b, i) => (
-          <button key={b.action} className={i === 0 ? "primary" : ""} onClick={() => onAction(b.action)}>
+        {buttons.map((b, i) => (
+          <button key={b.action} className={i === 0 && answers.length === 0 ? "primary" : ""} onClick={() => onAction(b.action)}>
             {b.label}
           </button>
         ))}

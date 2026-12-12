@@ -23,6 +23,7 @@ mod toy;
 mod voice;
 mod wake;
 mod weather;
+mod words;
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -393,10 +394,16 @@ fn voice_status(app: AppHandle) -> voice::VoiceStatus {
 }
 
 /// Listens until you pause, then returns what you said ("" if nothing).
+/// `language` overrides the chat language (English for speaking practice).
 #[tauri::command]
-async fn voice_listen(app: AppHandle, id: u64, on_event: Channel<voice::ListenEvent>) -> Result<String, String> {
+async fn voice_listen(
+    app: AppHandle,
+    id: u64,
+    language: Option<settings::Language>,
+    on_event: Channel<voice::ListenEvent>,
+) -> Result<String, String> {
     let _ = app.state::<PetHandle>().tx.send(Cmd::Attention);
-    let language = app.state::<SettingsStore>().get().language;
+    let language = language.unwrap_or_else(|| app.state::<SettingsStore>().get().language);
     tauri::async_runtime::spawn_blocking(move || app.state::<Voice>().listen(&app, id, language, &on_event))
         .await
         .map_err(|e| e.to_string())?
@@ -462,6 +469,12 @@ fn notice_action(app: AppHandle, action: String) -> Result<(), String> {
         ["journal", tab] => show_journal_tab(&app, tab),
         ["nudge", "ok"] => app.state::<Focus>().nudge_answer(true),
         ["nudge", "later"] => app.state::<Focus>().nudge_answer(false),
+        ["quiz", i] => app.state::<words::Words>().answer_pop(&app, i.parse().unwrap_or(usize::MAX)),
+        ["quiz-save", word] => {
+            app.state::<Arc<Db>>().word_save(word, "quiz")?;
+            let _ = app.emit("words-changed", ());
+        }
+        ["learn", word] => show_learn_window(&app, Some(word)),
         _ => {}
     }
     Ok(())
@@ -516,6 +529,201 @@ fn show_memories_window(app: &AppHandle) {
     show_window(app, "memories", "What Mochi remembers", (440.0, 560.0));
 }
 
+// ---- learning English ----
+
+#[derive(Serialize)]
+struct WordsStatus {
+    ready: bool,
+    /// A download (of any part) is running.
+    busy: bool,
+    download_bytes: u64,
+    /// The local AI can write practice sentences (the Chat part is installed).
+    writer: bool,
+    /// Mochi can read aloud (the Voice part is installed).
+    voice: bool,
+    saved: usize,
+    due: usize,
+    /// The word lists to practise from: (tag, name).
+    levels: Vec<(&'static str, &'static str)>,
+}
+
+#[tauri::command]
+fn words_status(app: AppHandle, db: State<Arc<Db>>) -> WordsStatus {
+    WordsStatus {
+        ready: words::dict_ready(&app),
+        busy: app.state::<setup::Setup>().status(&app).busy,
+        download_bytes: setup::part_size(setup::Part::Dict),
+        writer: llm::chat_ready(&app),
+        voice: voice::voice_ready(&app),
+        saved: db.words().len(),
+        due: db.words_due(usize::MAX >> 1).len(),
+        levels: words::dict::levels().to_vec(),
+    }
+}
+
+#[derive(Serialize)]
+struct WordView {
+    entry: words::dict::Entry,
+    saved: Option<words::book::Saved>,
+    /// Word chunks Mochi knows for it ("meet a deadline").
+    chunks: Vec<words::chunks::ChunkView>,
+}
+
+#[tauri::command]
+fn words_lookup(app: AppHandle, db: State<Arc<Db>>, words: State<words::Words>, word: String) -> Option<WordView> {
+    let (entry, forms) = words.with_dict(&app, |c| Some((words::dict::lookup(c, &word)?, words::quiz::forms(c, &word))))??;
+    let saved = db.word_get(&entry.word);
+    let chunks = forms.map(|f| words::chunks::views(&db, &f)).unwrap_or_default();
+    Some(WordView { entry, saved, chunks })
+}
+
+#[tauri::command]
+fn words_suggest(app: AppHandle, words: State<words::Words>, prefix: String) -> Vec<words::dict::Suggestion> {
+    words.with_dict(&app, |c| words::dict::suggest(c, &prefix, 8)).unwrap_or_default()
+}
+
+#[derive(Serialize)]
+struct BookRow {
+    #[serde(flatten)]
+    saved: words::book::Saved,
+    zh: String,
+}
+
+/// Your saved words, newest first, with a short meaning each.
+#[tauri::command]
+fn words_book(app: AppHandle, db: State<Arc<Db>>, words: State<words::Words>) -> Vec<BookRow> {
+    let saved = db.words();
+    words
+        .with_dict(&app, |c| {
+            saved
+                .iter()
+                .map(|s| {
+                    let zh = words::dict::suggest(c, &s.word, 1)
+                        .into_iter()
+                        .find(|x| x.word.eq_ignore_ascii_case(&s.word))
+                        .map(|x| x.zh)
+                        .unwrap_or_default();
+                    BookRow { saved: s.clone(), zh }
+                })
+                .collect()
+        })
+        .unwrap_or_else(|| saved.iter().map(|s| BookRow { saved: s.clone(), zh: String::new() }).collect())
+}
+
+#[tauri::command]
+fn words_save(app: AppHandle, db: State<Arc<Db>>, word: String) -> Result<bool, String> {
+    let added = db.word_save(&word, "lookup")?;
+    let _ = app.emit("words-changed", ());
+    Ok(added)
+}
+
+#[tauri::command]
+fn words_remove(app: AppHandle, db: State<Arc<Db>>, word: String) -> Result<(), String> {
+    db.word_remove(&word)?;
+    let _ = app.emit("words-changed", ());
+    Ok(())
+}
+
+/// A practice round of the chosen kinds (all pick-one kinds if none):
+/// due saved words first, then words from `level` if given.
+#[tauri::command]
+async fn words_round(app: AppHandle, level: Option<String>, count: usize, kinds: Option<Vec<words::quiz::Kind>>) -> Vec<words::quiz::Question> {
+    let kinds = kinds.unwrap_or_default();
+    app.state::<words::Words>().practice_round(&app, level.as_deref(), count.clamp(1, 30), &kinds).await
+}
+
+/// How much real-life practice (speaking drills, writing tasks) there is per scene.
+#[tauri::command]
+fn words_real_status(db: State<Arc<Db>>) -> words::RealStatus {
+    words::real_status(&db)
+}
+
+/// You did a speaking drill (`key` its full sentence) or a writing task (`key`
+/// the task), well or not: ones that didn't go well come back sooner.
+#[tauri::command]
+fn words_real_done(db: State<Arc<Db>>, skill: words::Skill, key: String, ok: bool) {
+    words::real_done(&db, skill, &key, ok);
+}
+
+/// What Mochi's AI wrote for practice and kept (Settings → Storage).
+#[tauri::command]
+fn words_ai_list(db: State<Arc<Db>>) -> words::ai_written::AiWritten {
+    words::ai_written::list(&db)
+}
+
+/// Removes one AI-written item; returns what's left.
+#[tauri::command]
+fn words_ai_remove(db: State<Arc<Db>>, kind: words::ai_written::AiKind, id: i64) -> Result<words::ai_written::AiWritten, String> {
+    words::ai_written::remove(&db, kind, id)?;
+    Ok(words::ai_written::list(&db))
+}
+
+/// Removes everything Mochi's AI wrote for practice.
+#[tauri::command]
+fn words_ai_clear(db: State<Arc<Db>>) -> Result<words::ai_written::AiWritten, String> {
+    words::ai_written::clear(&db)?;
+    Ok(words::ai_written::list(&db))
+}
+
+/// A round of speaking drills or writing tasks, in one scene or any.
+#[tauri::command]
+async fn words_real_round(app: AppHandle, skill: words::Skill, scene: Option<String>, count: usize) -> Vec<words::quiz::Question> {
+    let scene = scene.filter(|s| !s.is_empty());
+    app.state::<words::Words>().real_round(&app, skill, scene.as_deref(), count.clamp(1, 10)).await
+}
+
+/// Records an answer: moves a saved word's next review (typed answers count
+/// for more than picked ones), and saves a word you missed.
+#[tauri::command]
+fn words_answer(
+    app: AppHandle,
+    db: State<Arc<Db>>,
+    word: String,
+    right: bool,
+    kind: Option<words::quiz::Kind>,
+) -> Result<Option<words::book::Saved>, String> {
+    // Typed answers count for more than picked ones; a missed word is saved.
+    let how = kind.map(words::book::Answer::of).unwrap_or(words::book::Answer::Recognise);
+    let (saved, _) = db.word_answered(&word, right, how, "practice")?;
+    let _ = app.emit("words-changed", ());
+    Ok(saved)
+}
+
+/// Write & Polish: the local AI's feedback on what you wrote for a task.
+#[tauri::command]
+async fn words_polish(app: AppHandle, task: words::polish::Task, text: String) -> Result<words::polish::Feedback, String> {
+    words::polish::feedback(&app, &task, &text).await
+}
+
+#[tauri::command]
+fn open_learn(app: AppHandle, word: Option<String>) {
+    show_learn_window(&app, word.as_deref());
+}
+
+/// Opens the English-learning window, looking up `word` if given.
+fn show_learn_window(app: &AppHandle, word: Option<&str>) {
+    if let Some(w) = app.get_webview_window("learn") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        if let Some(word) = word {
+            let _ = app.emit_to("learn", "learn-word", word);
+        }
+        return;
+    }
+    let app = app.clone();
+    let query = word.map(|w| format!("&word={}", w.replace(|c: char| !c.is_ascii_alphabetic() && c != '-', "%20"))).unwrap_or_default();
+    let url = WebviewUrl::App(format!("index.html?view=learn{query}").into());
+    tauri::async_runtime::spawn(async move {
+        let _ = WebviewWindowBuilder::new(&app, "learn", url)
+            .title("Learn English with Mochi")
+            .inner_size(480.0, 640.0)
+            .center()
+            .min_inner_size(380.0, 460.0)
+            .build();
+    });
+}
+
 fn show_journal_window(app: &AppHandle) {
     show_window(app, "journal", "Mochi's adventure journal", (440.0, 580.0));
 }
@@ -535,6 +743,7 @@ fn show_journal_tab(app: &AppHandle, tab: &str) {
         let _ = WebviewWindowBuilder::new(&app, "journal", url)
             .title("Mochi's adventure journal")
             .inner_size(440.0, 580.0)
+            .center()
             .min_inner_size(360.0, 400.0)
             .build();
     });
@@ -645,6 +854,7 @@ fn show_window(app: &AppHandle, label: &'static str, title: &'static str, size: 
         let _ = WebviewWindowBuilder::new(&app, label, url)
             .title(title)
             .inner_size(size.0, size.1)
+            .center()
             .min_inner_size(360.0, 400.0)
             .build();
     });
@@ -661,6 +871,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let focus_stop = item("focus_stop", "Stop focus timer")?;
     let memories = item("memories", "What Mochi remembers…")?;
     let journal = item("journal", "Adventure journal…")?;
+    let learn = item("learn", "Learn English…")?;
     let settings = item("settings", "Settings…")?;
     let setup = item("setup", "Download AI files…")?;
     let reset = item("reset", "Reset position")?;
@@ -672,7 +883,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let sep3 = PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(
         app,
-        &[&talk, &journal, &memories, &settings, &setup, &sep1, &focus, &focus_stop, &sep2, &reset, &forget, &clear_garden, &sep3, &quit],
+        &[&talk, &journal, &learn, &memories, &settings, &setup, &sep1, &focus, &focus_stop, &sep2, &reset, &forget, &clear_garden, &sep3, &quit],
     )?;
 
     let mut tray = TrayIconBuilder::with_id("pet-tray")
@@ -684,6 +895,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             }
             "memories" => show_memories_window(app),
             "journal" => show_journal_window(app),
+            "learn" => show_learn_window(app, None),
             "settings" => show_settings_window(app),
             "setup" => show_setup_window(app),
             "focus" => app.state::<Focus>().start(app, 25),
@@ -720,6 +932,7 @@ pub fn run() {
             app.manage(Voice::default());
             app.manage(wake::Wake::default());
             app.manage(setup::Setup::default());
+            app.manage(words::Words::default());
             let hits = pet::HitRegions::default();
             app.manage(hits.clone());
             let saved = db.get_state("mood");
@@ -774,6 +987,7 @@ pub fn run() {
             build_tray(app.handle())?;
 
             focus::spawn(app.handle().clone(), mood.clone());
+            words::spawn(app.handle().clone());
             spawn_reminder_clock(app.handle().clone());
             greeting::spawn(app.handle().clone());
             season::spawn(app.handle().clone());
@@ -878,7 +1092,23 @@ pub fn run() {
             storage_open_folder,
             storage_backup,
             storage_restore,
-            weather_find_place
+            weather_find_place,
+            words_status,
+            words_lookup,
+            words_suggest,
+            words_book,
+            words_save,
+            words_remove,
+            words_round,
+            words_answer,
+            words_polish,
+            words_real_status,
+            words_real_round,
+            words_real_done,
+            words_ai_list,
+            words_ai_remove,
+            words_ai_clear,
+            open_learn
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

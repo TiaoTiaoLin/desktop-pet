@@ -1,0 +1,71 @@
+# Hand-written word chunks (collocations) for everyday life in Canada and university life.
+# word	chunk	gap	type	wrong	scene	sentence	chunk Chinese	sentence Chinese
+# gap: the word of the chunk that is blanked (never the word itself); type: verb, preposition or adjective;
+# wrong: three or more words that are clearly wrong in that blank (base forms), chosen by hand: the wrong options.
+# A test checks every line.
+deadline	meet a deadline	meet	verb	do,take,have	Assignment	I stayed up late to meet the deadline for my history paper.	按时完成，赶上截止日期	我熬夜赶在截止日期前完成了历史论文。
+deadline	extend a deadline	extend	verb	make,take,give	Assignment	Our instructor extended the deadline because of the ice storm.	延长截止日期	因为冰暴，老师延长了截止日期。
+decision	make a decision	make	verb	do,give,put	Co-op	I need to make a decision about the job offer by Friday.	做决定	我需要在周五前对这份工作邀请做出决定。
+note	take notes	take	verb	do,give,put	Lecture	I take notes on my laptop, but some professors ask us to use paper.	记笔记	我用笔记本电脑记笔记，但有些教授要求我们用纸。
+attention	pay attention to	pay	verb	make,take,do	Lecture	Pay attention to the examples, because they often show up on the exam.	注意	注意这些例子，因为它们经常出现在考试里。
+exam	write an exam	write	verb	make,give,get	Exam	In Canada, students usually say they write an exam on Friday.	参加考试	在加拿大，学生通常说他们周五要 write an exam（参加考试）。
+course	drop a course	drop	verb	fall,break,throw	Registration	It is too late to drop the course without a mark on your transcript.	退课	现在退课已经太晚了，成绩单上会留下记录。
+office hours	hold office hours	hold	verb	make,take,put	Office hours	The TA holds office hours every Wednesday afternoon in the library.	设答疑时间	助教每周三下午在图书馆设答疑时间。
+question	raise a question	raise	verb	rise,make,do	Seminar	She raised an interesting question about the reading.	提出问题	她就阅读材料提出了一个有趣的问题。
+research	do research	do	verb	make,take,have	Library	I am doing research on housing costs for my term paper.	做研究	我正在为学期论文做关于住房成本的研究。
+progress	make progress	make	verb	do,take,get	Group project	We made good progress on the group project this week.	取得进展	我们这周在小组项目上取得了不错的进展。
+mistake	make a mistake	make	verb	do,take,give	Exam	I made a silly mistake on the first question of the quiz.	犯错误	我在小测第一题犯了一个低级错误。
+effort	make an effort	make	verb	do,take,get	Campus life	I made an effort to talk to someone new in every class.	努力，尽力	我努力在每节课上和一个新同学聊天。
+advantage	take advantage of	take	verb	make,get,have	Library	Take advantage of the free tutoring at the writing centre.	利用	好好利用写作中心的免费辅导。
+part	take part in	in	preposition	on,at,of	Campus life	Many students take part in clubs and sports during their first year.	参加	很多学生在一年级时参加社团和运动。
+interested	interested in	in	preposition	on,at,for	Co-op	I am interested in a co-op placement in Vancouver next summer.	对……感兴趣	我对明年夏天在温哥华的带薪实习感兴趣。
+responsible	responsible for	for	preposition	of,with,about	Group project	Who is responsible for booking the study room this week?	对……负责	这周谁负责预订自习室？
+depend	depend on	on	preposition	of,in,at	Transit	Whether I get to class on time depends on the bus.	取决于	我能不能准时上课取决于公交车。
+apply	apply for	for	preposition	on,at,with	Student loan	You can apply for a student loan online before the term starts.	申请	你可以在学期开始前在网上申请学生贷款。
+familiar	familiar with	with	preposition	about,of,in	Campus life	I am still not familiar with the bus routes in this city.	熟悉	我还不熟悉这个城市的公交路线。
+prepare	prepare for	for	preposition	to,about,with	Exam	We met at the library to prepare for the final exam.	为……做准备	我们在图书馆碰头准备期末考试。
+complain	complain about	about	preposition	for,on,with	Neighbours	The neighbours complained about the noise from our party.	抱怨，投诉	邻居投诉了我们聚会的噪音。
+line	wait in line	in	preposition	at,by,to	Coffee shop	We waited in line for ten minutes at Tim Hortons this morning.	排队	今天早上我们在 Tim Hortons 排了十分钟的队。
+transit	take transit	take	verb	make,do,give	Transit	Most students take transit because parking on campus is expensive.	坐公共交通	大多数学生坐公共交通，因为学校停车很贵。
+bus	catch the bus	catch	verb	do,put,give	Transit	I ran to catch the bus, but it left without me.	赶公交车	我跑去赶公交车，但它没等我就开走了。
+bill	split the bill	split	verb	break,open,throw	Renting	We split the internet bill between the three of us.	平摊账单	我们三个人平摊网费。
+lease	sign a lease	sign	verb	write,make,do	Renting	We signed a one-year lease in September.	签租约	我们九月签了一年的租约。
+rent	pay rent	pay	verb	give,make,do	Renting	I pay rent by e-transfer at the start of each month.	付房租	我每个月初用电子转账付房租。
+snow	heavy snow	heavy	adjective	strong,big,hard	Winter	Heavy snow is expected tonight, so the city may close schools.	大雪	预计今晚有大雪，所以市里可能会停课。
+traffic	heavy traffic	heavy	adjective	strong,big,crowded	Transit	There is always heavy traffic on the highway during rush hour.	交通拥堵	高峰时段高速公路上总是很堵。
+appointment	make an appointment	make	verb	do,take,give	Clinic	Call the clinic to make an appointment with a family doctor.	预约	给诊所打电话预约家庭医生。
+prescription	fill a prescription	fill	verb	make,do,open	Pharmacy	The pharmacist can fill your prescription in about twenty minutes.	按处方配药	药剂师大约二十分钟就能按处方给你配好药。
+medicine	take medicine	take	verb	eat,drink,make	Clinic	Take the medicine twice a day with food.	吃药	这药每天吃两次，随餐服用。
+cold	catch a cold	catch	verb	take,make,do	Clinic	I caught a cold after walking home in the rain.	感冒	我冒雨走回家后感冒了。
+shift	work a shift	work	verb	make,give,play	Part-time job	I worked a double shift at the restaurant on Saturday.	上班，值班	我周六在餐厅上了两个班。
+living	make a living	make	verb	do,take,get	Part-time job	It is hard to make a living on a part-time wage.	谋生	靠兼职工资很难维持生计。
+money	save money	save	verb	keep,store,hold	Grocery store	I save money by cooking at home and bringing my lunch.	省钱	我靠在家做饭、自己带午饭来省钱。
+budget	stick to a budget	stick	verb	stay,put,go	Student loan	Students who stick to a budget worry less about money.	坚持预算，按预算花钱	按预算花钱的学生对钱的焦虑更少。
+grade	get a good grade	get	verb	take,make,do	Exam	You need to get a good grade on the final to pass the course.	取得好成绩	你期末要考好才能通过这门课。
+goal	reach a goal	reach	verb	arrive,get,touch	Campus life	I reached my goal of reading one book a month.	实现目标	我实现了每月读一本书的目标。
+friend	make friends	make	verb	do,take,build	Campus life	Joining a club is the easiest way to make friends.	交朋友	加入社团是交朋友最容易的方式。
+break	take a break	take	verb	do,make,give	Library	Take a short break every hour when you study.	休息一下	学习时每小时休息一会儿。
+presentation	give a presentation	give	verb	take,put,get	Group project	Each group will give a presentation in the last week of class.	做演讲，做展示	每个小组将在最后一周课上做展示。
+feedback	give feedback	give	verb	make,do,take	Seminar	Please give feedback on each other's drafts before Friday.	给出反馈	请在周五前互相给初稿提反馈意见。
+argument	support an argument	support	verb	help,assist,hold	Seminar	Use evidence from the reading to support your argument.	支持论点	用阅读材料中的证据来支持你的论点。
+point	make a point	make	verb	do,say,take	Seminar	She made a good point about rent prices in Vancouver.	提出观点	她就温哥华的房租问题提出了一个好观点。
+essay	hand in an essay	in	preposition	on,up,out	Assignment	Please hand in your essay at the start of class.	交作文，交论文	请在上课开始时交论文。
+form	fill out a form	out	preposition	on,off,up	Government services	You have to fill out a form to get a provincial health card.	填表	你得填一张表才能拿到省医疗卡。
+noise	make noise	make	verb	do,give,play	Residence	Please do not make noise in the hallway after eleven.	制造噪音	十一点以后请不要在走廊里制造噪音。
+laundry	do laundry	do	verb	make,take,give	Residence	I do my laundry on Sunday nights when the machines are free.	洗衣服	我周日晚上洗衣服，那时洗衣机都空着。
+dish	do the dishes	do	verb	make,take,give	Residence	My roommate always does the dishes right after dinner.	洗碗	我室友总是吃完饭马上洗碗。
+discount	get a discount	get	verb	make,do,catch	Shopping	You can get a student discount if you show your card.	打折，享受折扣	出示学生卡就可以享受学生折扣。
+refund	ask for a refund	for	preposition	to,of,on	Shopping	I asked for a refund because the jacket had a hole in it.	要求退款	我要求退款，因为那件夹克上有个洞。
+sale	on sale	on	preposition	in,at,by	Shopping	Winter boots are usually on sale right after New Year.	打折出售	冬靴通常在新年过后就打折。
+cheer	cheer for	for	preposition	to,with,about	Hockey	The whole bar cheered for the home team in overtime.	为……加油	整个酒吧都在加时赛中为主队加油。
+graduate	graduate from	from	preposition	in,at,of	Campus life	She graduated from university last spring and moved to Calgary.	从……毕业	她去年春天大学毕业，搬去了卡尔加里。
+degree	earn a degree	earn	verb	win,make,catch	Campus life	He earned a degree in engineering while working part-time.	获得学位	他一边兼职一边拿到了工程学位。
+experience	gain experience	gain	verb	win,make,take	Co-op	A co-op term is a great way to gain experience in your field.	积累经验	带薪实习学期是在本专业积累经验的好方法。
+email	reply to an email	to	preposition	for,at,on	Office hours	The professor usually replies to emails within two days.	回复邮件	教授通常在两天内回复邮件。
+conclusion	draw a conclusion	draw	verb	pull,take,throw	Lab	We could not draw a conclusion from such a small sample.	得出结论	我们没法从这么小的样本中得出结论。
+experiment	conduct an experiment	conduct	verb	hold,take,give	Lab	We conducted an experiment to measure how fast the ice melted.	做实验	我们做了一个实验来测量冰融化的速度。
+data	collect data	collect	verb	pick,catch,meet	Lab	We collected data from three different sites along the river.	收集数据	我们从河边三个不同的地点收集了数据。
+hypothesis	test a hypothesis	test	verb	try,taste,watch	Lab	The goal of this lab is to test a simple hypothesis about plant growth.	检验假设	这次实验的目的是检验一个关于植物生长的简单假设。
+source	cite a source	cite	verb	say,tell,call	Assignment	Every time you use someone else's idea, you need to cite the source.	注明出处	每次用到别人的观点，你都需要注明出处。
+temperature	drop below zero	below	preposition	down,off,out	Winter	The temperature dropped below zero overnight, so the roads are icy.	降到零度以下	气温一夜之间降到了零度以下，所以路面结冰了。
+volunteer	volunteer at	at	preposition	on,to,of	Campus life	I volunteer at a food bank near campus on Saturday mornings.	在……做志愿者	周六早上我在学校附近的食物银行做志愿者。

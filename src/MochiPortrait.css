@@ -81,3 +81,95 @@
   from { transform: scaleY(0.3); }
   to { transform: scaleY(1); }
 }
+
+/* ---------- Poses: a prop or two for each window section ---------- */
+.portrait .p-line,
+.portrait .p-band,
+.portrait .p-handle,
+.portrait .p-listen,
+.portrait .p-z,
+.portrait .p-note {
+  fill: none;
+  stroke: #3b2f4a;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.portrait .p-line.thin {
+  stroke-width: 1.8;
+}
+.portrait .p-band {
+  stroke-width: 4;
+}
+.portrait .p-cup,
+.portrait .p-lens,
+.portrait .p-page,
+.portrait .p-cap,
+.portrait .p-pompom,
+.portrait .p-box,
+.portrait .p-flap,
+.portrait .p-tape,
+.portrait .p-umbrella,
+.portrait .p-drop,
+.portrait .p-spark,
+.portrait .p-grin,
+.portrait .p-yawn {
+  stroke: #3b2f4a;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.portrait .p-cup { fill: #8fb8e8; }
+.portrait .p-lens { fill: rgba(255, 255, 255, 0.35); stroke-width: 2.2; }
+.portrait .p-page { fill: #fffdfb; }
+.portrait .p-page.right { fill: #e6efff; }
+.portrait .p-cap { fill: #8fb8e8; }
+.portrait .p-cap-band { fill: none; stroke: #fffdfb; stroke-width: 4; stroke-linecap: round; opacity: 0.85; }
+.portrait .p-pompom { fill: #fffdfb; }
+.portrait .p-box { fill: #f3c98b; }
+.portrait .p-flap { fill: #e8b46f; }
+.portrait .p-tape { fill: #fbe6c4; stroke-width: 1.5; }
+.portrait .p-umbrella { fill: #ffd36b; }
+.portrait .p-handle { stroke-width: 2.5; }
+.portrait .p-drop { fill: #8fb8e8; stroke-width: 1.5; }
+.portrait .p-spark { fill: #ffd36b; stroke-width: 1.8; }
+.portrait .p-grin { fill: #e0607e; }
+.portrait .p-yawn { fill: #e0607e; stroke-width: 2; }
+.portrait .p-note { stroke-width: 2.6; }
+.portrait .p-z { stroke-width: 2.4; }
+.portrait .p-listen { stroke-width: 2.6; }
+
+.portrait .p-note { animation: portrait-bob 1.6s ease-in-out infinite; }
+.portrait .p-z { animation: portrait-drift 2.6s ease-in-out infinite; }
+.portrait .p-listen { animation: portrait-pulse 1.4s ease-in-out infinite; }
+.portrait .p-wave { transform-box: fill-box; transform-origin: 80% 90%; animation: portrait-wave 1.2s ease-in-out infinite; }
+.portrait .p-rain { animation: portrait-rain 1.6s linear infinite; }
+.portrait .p-sparkles { animation: portrait-pulse 1.6s ease-in-out infinite; }
+.portrait.pose-cheer .p-body { animation: portrait-hop 1.1s ease-in-out infinite; }
+.portrait.pose-sleepy .p-body { animation-duration: 5s; }
+
+@keyframes portrait-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+@keyframes portrait-drift {
+  0% { transform: translate(0, 4px); opacity: 0; }
+  30%, 70% { opacity: 1; }
+  100% { transform: translate(4px, -4px); opacity: 0; }
+}
+@keyframes portrait-pulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+@keyframes portrait-wave {
+  0%, 100% { transform: rotate(-12deg); }
+  50% { transform: rotate(14deg); }
+}
+@keyframes portrait-rain {
+  from { transform: translateY(-4px); opacity: 0.2; }
+  30% { opacity: 1; }
+  to { transform: translateY(8px); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .portrait * { animation: none !important; }
+}

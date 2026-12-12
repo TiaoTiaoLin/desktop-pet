@@ -43,6 +43,8 @@ pub enum Action {
     /// A reminder tag whose time could not be understood.
     BadRemind,
     Focus { minutes: u32 },
+    /// Save an English word to the word book.
+    SaveWord(String),
 }
 
 fn tag_to_anim(tag: &str) -> Option<Anim> {
@@ -69,6 +71,11 @@ pub fn parse_tag(inner: &str) -> Option<Action> {
             Some(when) if !text.is_empty() => Action::Remind { when, text: text.to_string() },
             _ => Action::BadRemind,
         });
+    }
+    if let Some(rest) = lower.strip_prefix("save word") {
+        let word = rest.trim_start_matches([' ', '|', ':']).trim().trim_matches(['"', '\'', '“', '”']);
+        let ok = !word.is_empty() && word.len() <= 48 && word.chars().all(|c| c.is_ascii_alphabetic() || matches!(c, ' ' | '-' | '\''));
+        return ok.then(|| Action::SaveWord(word.to_string()));
     }
     if let Some(rest) = lower.strip_prefix("focus") {
         let digits: String = rest.chars().filter(|c| c.is_ascii_digit()).collect();
@@ -217,6 +224,15 @@ mod tests {
         let (text, acts) = strip_all("[hop] Hi there!");
         assert_eq!(text, " Hi there!");
         assert_eq!(acts, vec![Action::Anim(Anim::Happy)]);
+    }
+
+    #[test]
+    fn saves_a_word() {
+        let (text, acts) = strip_all("[save word | Serendipity] Saved it!");
+        assert_eq!(text, " Saved it!");
+        assert_eq!(acts, vec![Action::SaveWord("serendipity".into())]);
+        assert_eq!(parse_tag("save word: give up"), Some(Action::SaveWord("give up".into())));
+        assert_eq!(parse_tag("save word | 苹果"), None);
     }
 
     #[test]

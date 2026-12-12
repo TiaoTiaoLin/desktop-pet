@@ -1081,6 +1081,25 @@ body,
   background: #3b2f4a;
   color: #fff;
 }
+.notice-answers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  margin-top: 8px;
+}
+.notice-answers button {
+  padding: 4px 8px;
+  border: 1.5px solid #3b2f4a;
+  border-radius: 10px;
+  background: #fff;
+  color: #3b2f4a;
+  font: 12px/1.3 system-ui, "Microsoft YaHei UI", sans-serif;
+  white-space: normal;
+  cursor: pointer;
+}
+.notice-answers button:hover {
+  background: #f3ecfb;
+}
 .notice-buttons .notice-reply {
   margin-left: auto;
   border: none;

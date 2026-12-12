@@ -42,6 +42,10 @@ export type IconName =
   | "plant"
   | "cloud"
   | "box"
+  | "letters"
+  | "pencil"
+  | "search"
+  | "bookmark"
   | "left"
   | "right";
 
@@ -255,6 +259,28 @@ const SHAPES: Record<IconName, ReactNode> = {
   ),
   left: <path className="line" d="M14.5 6 8.5 12l6 6" />,
   right: <path className="line" d="m9.5 6 6 6-6 6" />,
+  letters: (
+    <>
+      <rect className="f-peach" x="3" y="5" width="18" height="14" rx="3" />
+      <path className="line" d="m6.6 15.6 2.7-7.2 2.7 7.2M7.6 13.2h3.4" />
+      <circle className="line" cx="15.6" cy="13.9" r="1.7" />
+      <path className="line" d="M17.3 11.9v3.7" />
+    </>
+  ),
+  pencil: (
+    <>
+      <path className="f-yellow" d="M6 15.2 15.6 5.6a2 2 0 0 1 2.8 0l0 0a2 2 0 0 1 0 2.8L8.8 18z" />
+      <path className="f-peach" d="m6 15.2-1.4 4.2 4.2-1.4z" />
+      <path className="line thin" d="m13.8 7.4 2.8 2.8" />
+    </>
+  ),
+  search: (
+    <>
+      <circle className="f-blue" cx="10.5" cy="10.5" r="5.6" />
+      <path className="line" d="m14.8 14.8 4.6 4.6" />
+    </>
+  ),
+  bookmark: <path className="f-pink" d="M7 4h10v16l-5-3.6L7 20z" />,
   box: (
     <>
       <path className="f-peach" d="m4 8 8-4 8 4v9l-8 4-8-4z" />

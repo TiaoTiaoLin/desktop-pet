@@ -19,11 +19,14 @@ export function newId() {
   return Date.now() * 1000 + counter;
 }
 
-/** Listens until you pause; resolves with what you said ("" if nothing). */
-export function listenOnce(id: number, onEvent: (e: ListenEvent) => void): Promise<string> {
+/**
+ * Listens until you pause; resolves with what you said ("" if nothing).
+ * `language` overrides the chat language ("en" for speaking practice).
+ */
+export function listenOnce(id: number, onEvent: (e: ListenEvent) => void, language?: "en" | "zh"): Promise<string> {
   const events = new Channel<ListenEvent>();
   events.onmessage = onEvent;
-  return invoke<string>("voice_listen", { id, onEvent: events });
+  return invoke<string>("voice_listen", { id, language: language ?? null, onEvent: events });
 }
 
 /** Ends listen `id` early: `cancel` throws the recording away. */

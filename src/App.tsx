@@ -145,6 +145,8 @@ export default function App() {
         return invoke("focus_stop");
       case "memories":
         return invoke("open_memories");
+      case "learn":
+        return invoke("open_learn", { word: null });
       case "journal":
         return invoke("open_journal");
       case "settings":

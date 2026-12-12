@@ -1,8 +1,9 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 
-// One bundle, eight windows: the pet itself, its toy, its garden, "What Mochi
-// remembers", the adventure journal, the trail scenery, settings and first-run setup. Each view is loaded on its own so the pet's transparent styles
+// One bundle, nine windows: the pet itself, its toy, its garden, "What Mochi
+// remembers", the adventure journal, the trail scenery, learning English,
+// settings and first-run setup. Each view is loaded on its own so the pet's transparent styles
 // never reach the other windows.
 const view = new URLSearchParams(window.location.search).get("view");
 const load =
@@ -20,7 +21,9 @@ const load =
               ? import("./JournalView")
               : view === "trail"
                 ? import("./TrailView")
-                : import("./App");
+                : view === "learn"
+                  ? import("./LearnView")
+                  : import("./App");
 
 load.then(({ default: Root }) => {
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(

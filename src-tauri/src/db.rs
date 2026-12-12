@@ -106,6 +106,11 @@ impl Db {
              );",
         )
         .map_err(err)?;
+        crate::words::book::create_table(&conn).map_err(err)?;
+        crate::words::sentences::create_table(&conn).map_err(err)?;
+        crate::words::chunks::create_table(&conn).map_err(err)?;
+        crate::words::expansions::create_table(&conn).map_err(err)?;
+        crate::words::polish::create_table(&conn).map_err(err)?;
         Ok(Db(Mutex::new(conn)))
     }
 
@@ -119,7 +124,7 @@ impl Db {
         Ok(())
     }
 
-    fn conn(&self) -> std::sync::MutexGuard<'_, Connection> {
+    pub(crate) fn conn(&self) -> std::sync::MutexGuard<'_, Connection> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -324,4 +329,15 @@ mod tests {
         db.set_state("mood", "b").unwrap();
         assert_eq!(db.get_state("mood").as_deref(), Some("b"));
     }
+}
+
+/// Adds a column to a table made before it existed (does nothing if it's there).
+pub(crate) fn add_column(conn: &Connection, table: &str, column: &str, decl: &str) -> rusqlite::Result<()> {
+    let has: bool = conn
+        .query_row(&format!("SELECT 1 FROM pragma_table_info('{table}') WHERE name = ?1"), [column], |_| Ok(()))
+        .is_ok();
+    if !has {
+        conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {decl}"))?;
+    }
+    Ok(())
 }

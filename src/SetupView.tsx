@@ -5,12 +5,14 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./Memories.css";
 import "./Settings.css";
 
-type Part = "chat" | "voice";
+type Part = "chat" | "voice" | "dict";
 type Status = {
   chat_ready: boolean;
   voice_ready: boolean;
   chat_bytes: number;
   voice_bytes: number;
+  dict_ready: boolean;
+  dict_bytes: number;
   busy: boolean;
   folder: string;
 };
@@ -25,7 +27,7 @@ const gb = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` :
 /** First-run setup: download the AI files, and choose to start with Windows. */
 export default function SetupView() {
   const [status, setStatus] = useState<Status | null>(null);
-  const [want, setWant] = useState<Record<Part, boolean>>({ chat: true, voice: true });
+  const [want, setWant] = useState<Record<Part, boolean>>({ chat: true, voice: true, dict: false });
   const [progress, setProgress] = useState<Progress | null>(null);
 
   const refresh = () => invoke<Status>("setup_status").then(setStatus);
@@ -44,7 +46,7 @@ export default function SetupView() {
   if (!status) return <main className="mem settings">Loading…</main>;
 
   const busy = status.busy || progress?.kind === "downloading" || progress?.kind === "preparing";
-  const missing = (["chat", "voice"] as Part[]).filter((p) => !status[`${p}_ready`]);
+  const missing = (["chat", "voice", "dict"] as Part[]).filter((p) => !status[`${p}_ready`]);
   const chosen = missing.filter((p) => want[p]);
   const bytes = chosen.reduce((sum, p) => sum + status[`${p}_bytes`], 0);
 
@@ -55,6 +57,11 @@ export default function SetupView() {
       hint: "The AI model and the program that runs it. Needs an NVIDIA graphics card.",
     },
     { part: "voice", label: "Listening and speaking", hint: "Speech recognition and Mochi's voice. Runs on any PC." },
+    {
+      part: "dict",
+      label: "English dictionary",
+      hint: "For Learn English: looking up words, your word book and quizzes. Optional.",
+    },
   ];
 
   return (
@@ -102,8 +109,8 @@ export default function SetupView() {
             <button onClick={() => getCurrentWindow().close()}>{busy ? "Hide (keeps downloading)" : "Skip for now"}</button>
           </div>
           <p className="hint">
-            Files come from github.com (llama.cpp and sherpa-onnx releases) and huggingface.co (the Qwen model), and each
-            is checked against a known checksum. Nothing about you is sent. They're saved in {status.folder}.
+            Files come from github.com (llama.cpp, sherpa-onnx, ECDICT and Open English WordNet) and huggingface.co (the
+            Qwen model), and each is checked against a known checksum. Nothing about you is sent. They're saved in {status.folder}.
           </p>
         </>
       )}
@@ -129,7 +136,7 @@ function ProgressLine({ progress }: { progress: Progress }) {
       );
     }
     case "finished":
-      return <p className="setup-done">✓ Done! Mochi can chat and talk now.</p>;
+      return <p className="setup-done">✓ Done! Everything you picked is installed.</p>;
     case "cancelled":
       return <p className="hint">Paused. Press Resume to carry on where it stopped.</p>;
     case "failed":

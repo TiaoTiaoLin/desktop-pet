@@ -42,6 +42,27 @@ pub struct Settings {
     pub wake_word: bool,
     /// How easily the wake word is heard: 1 (strict) to 5 (eager).
     pub wake_sensitivity: u8,
+    /// How often Mochi asks you a word on its own (once the dictionary is installed).
+    pub quiz_pops: crate::words::QuizPops,
+    /// The word list Mochi's quizzes draw new words from: an ECDICT exam tag
+    /// like "cet4", or "" for everyday words.
+    pub word_level: String,
+    /// The English voice that reads words in Learn English, or -1 for Mochi's own English voice.
+    pub word_voice: i32,
+    /// Which meanings a looked-up word shows: Chinese, English or both.
+    pub meanings: Meanings,
+}
+
+/// How Learn English shows a word's meanings.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Meanings {
+    #[default]
+    Both,
+    /// Chinese meanings, plus the English examples and synonyms.
+    Zh,
+    /// English definitions only, for learning in English.
+    En,
 }
 
 /// A city, as found by the weather service's place search.
@@ -55,7 +76,7 @@ pub struct Place {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { language: Language::Auto, voice_zh: 3, voice_en: 0, pitch: 1.3, speed: 1.0, weather: false, place: None, adventure_mode: false, cottage: true, wake_word: false, wake_sensitivity: crate::wake::DEFAULT_SENSITIVITY }
+        Self { language: Language::Auto, voice_zh: 3, voice_en: 0, pitch: 1.3, speed: 1.0, weather: false, place: None, adventure_mode: false, cottage: true, wake_word: false, wake_sensitivity: crate::wake::DEFAULT_SENSITIVITY, quiz_pops: Default::default(), word_level: String::new(), word_voice: -1, meanings: Meanings::Both }
     }
 }
 
@@ -75,6 +96,12 @@ impl Settings {
         self.pitch = if self.pitch.is_finite() { self.pitch.clamp(1.0, 1.6) } else { 1.3 };
         self.speed = if self.speed.is_finite() { self.speed.clamp(0.7, 1.4) } else { 1.0 };
         self.wake_sensitivity = self.wake_sensitivity.clamp(1, 5);
+        if self.word_voice != -1 && !EN_VOICES.contains(&self.word_voice) {
+            self.word_voice = -1;
+        }
+        if !crate::words::dict::levels().iter().any(|(tag, _)| *tag == self.word_level) {
+            self.word_level.clear();
+        }
         self
     }
 

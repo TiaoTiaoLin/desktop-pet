@@ -1,6 +1,6 @@
 # Third-party software and models
 
-Mochi's own code is under the [MIT License](LICENSE). The installer does not include any AI models. When you choose to download them, Mochi fetches each file from its original publisher, checks it against a known SHA-256 hash, and keeps it in `%APPDATA%\com.desktoppet.app`. Each one stays under its own license:
+Mochi's own code is under the [MIT License](LICENSE). The installer does not include any AI models or the dictionary. When you choose to download them, Mochi fetches each file from its original publisher, checks it against a known SHA-256 hash, and keeps it in `%APPDATA%\com.desktoppet.app`. Each one stays under its own license:
 
 | Part | What | Source | License |
 |---|---|---|---|
@@ -11,8 +11,12 @@ Mochi's own code is under the [MIT License](LICENSE). The installer does not inc
 | Voice | SenseVoice Small (speech recognition) | [FunAudioLLM/SenseVoice](https://github.com/FunAudioLLM/SenseVoice) | FunASR model license, see its repository |
 | Voice | Kokoro multi-lang v1.1 (Mochi's voice) | [hexgrad/Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) | Apache-2.0 |
 | Hi Mochi | Zipformer keyword spotter, zh-en | [k2-fsa/sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | Apache-2.0 |
+| Dictionary | ECDICT English–Chinese dictionary | [skywind3000/ECDICT](https://github.com/skywind3000/ECDICT) | MIT |
+| Dictionary | Open English WordNet, 2026 edition | [globalwordnet/english-wordnet](https://github.com/globalwordnet/english-wordnet) ([en-word.net](https://en-word.net/)) | CC BY 4.0 |
 
 The voice and wake-word models are the ONNX conversions published by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/releases).
+
+After downloading the dictionary, Mochi converts ECDICT and Open English WordNet into one local database (`dict\dictionary.sqlite`) for lookups and quizzes, keeping a subset of their fields and changing nothing else. Open English WordNet is based on Princeton WordNet 3.0, whose license asks that this notice be kept: *WordNet 3.0 Copyright 2006 by Princeton University. All rights reserved.* See the [WordNet license](https://wordnet.princeton.edu/license-and-commercial-use).
 
 ## Built into Mochi
 

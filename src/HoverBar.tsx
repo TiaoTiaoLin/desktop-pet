@@ -10,6 +10,7 @@ export type BarAction =
   | "focus-stop"
   | "memories"
   | "journal"
+  | "learn"
   | "ball"
   | "strawberry"
   | "forget"
@@ -53,6 +54,7 @@ const HoverBar = forwardRef<HTMLDivElement, Props>(function HoverBar(
       ? { action: "focus-stop", icon: <Icon name="stop" />, label: "Stop focus timer" }
       : { action: "focus", icon: <Icon name="tomato" />, label: "Focus 25 min" },
     { action: "journal", icon: <Icon name="map" />, label: "Adventure journal" },
+    { action: "learn", icon: <Icon name="letters" />, label: "Learn English" },
   ];
   const wake: Item[] =
     wakePaused === null

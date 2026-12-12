@@ -1,0 +1,153 @@
+# Hand-written practice sentences: everyday life in Canada and university life.
+# word	scene	sentence	Chinese
+# The word (or one of its forms) must appear in the sentence; a test checks every line.
+assignment	Assignment	The assignment is due on Friday at midnight, so please submit it online.	作业周五午夜截止，所以请在网上提交。
+submit	Assignment	Make sure you submit your essay before the deadline to avoid a late penalty.	一定要在截止日期前提交论文，以免被扣迟交分。
+deadline	Assignment	Our professor agreed to extend the deadline because of the snowstorm.	因为暴风雪，教授同意延长截止日期。
+extension	Assignment	If you are sick, you can ask your instructor for an extension.	如果你生病了，可以向老师申请延期。
+draft	Assignment	I sent a rough draft to the writing centre for feedback.	我把初稿发给了写作中心，请他们给些反馈。
+feedback	Assignment	The TA gave us detailed feedback on our lab reports.	助教对我们的实验报告给了详细的反馈。
+cite	Assignment	You have to cite every source you use in the paper.	论文里用到的每个来源都必须注明出处。
+plagiarism	Assignment	Copying a classmate's work counts as plagiarism, even if you change a few words.	抄袭同学的作业就算剽窃，即使你改了几个词也一样。
+reference	Assignment	Please list your references in APA style at the end of the essay.	请在论文末尾按APA格式列出参考文献。
+outline	Assignment	Start with a short outline before you write the whole report.	在写整篇报告之前，先写一个简短的大纲。
+lecture	Lecture	The first lecture of the term starts at nine in the big hall.	这学期的第一堂课九点在大礼堂开始。
+attend	Lecture	Students who attend every tutorial usually do better on the final.	每次辅导课都参加的学生，期末考试通常考得更好。
+syllabus	Lecture	All the important dates are listed in the course syllabus.	所有重要日期都列在课程大纲里。
+prerequisite	Registration	You need to finish the introductory course first, because it is a prerequisite.	你得先修完入门课，因为它是先修课程。
+enrol	Registration	I could not enrol in the course because it was already full.	我没能注册这门课，因为它已经满了。
+waitlist	Registration	I am on the waitlist for the statistics class, so I hope someone drops it.	我在统计课的候补名单上，所以希望有人退课。
+tuition	Student loan	Tuition for international students is much higher than for domestic students.	国际学生的学费比本国学生高得多。
+loan	Student loan	Many students apply for a government loan to help pay for school.	很多学生申请政府贷款来支付学费。
+scholarship	Student loan	She received a scholarship that covers half of her tuition.	她获得了一笔奖学金，可以支付一半的学费。
+budget	Student loan	Living on a student budget means cooking at home most nights.	靠学生的预算生活意味着大多数晚上都要在家做饭。
+professor	Office hours	You can talk to the professor during her office hours on Tuesday afternoon.	你可以在周二下午教授的答疑时间去找她谈。
+appointment	Office hours	If office hours do not work for you, send an email to book an appointment.	如果答疑时间不合适，就发邮件预约。
+clarify	Office hours	I went to office hours to clarify a question about the midterm.	我去答疑时间问清楚了一个关于期中考试的问题。
+confused	Office hours	Don't be shy if you are confused; most instructors are happy to help.	如果你感到困惑，别不好意思，大多数老师都很乐意帮忙。
+midterm	Exam	The midterm covers the first five chapters of the textbook.	期中考试涵盖课本的前五章。
+review	Exam	Let's meet at the library on Sunday to review for the exam.	我们周日在图书馆见面复习考试吧。
+anxious	Exam	A lot of students feel anxious during exam season, so the campus offers free counselling.	很多学生在考试季会感到焦虑，所以学校提供免费心理咨询。
+accommodation	Exam	Students with a disability can request exam accommodations through the accessibility office.	有残障的学生可以通过无障碍服务办公室申请考试便利安排。
+grade	Exam	My final grade went up after I did well on the last exam.	最后一次考试考好之后，我的总成绩提高了。
+average	Exam	The class average on the quiz was around seventy percent.	这次小测的全班平均分大约是百分之七十。
+experiment	Lab	We had to repeat the experiment because the results did not make sense.	因为结果说不通，我们不得不重做实验。
+data	Lab	Record all your data in the lab notebook before you leave.	离开前把所有数据记在实验记录本上。
+analyze	Lab	This week we will analyze the samples we collected from the river.	这周我们将分析从河里采集的样本。
+hypothesis	Lab	Our hypothesis was that the plants would grow faster under blue light.	我们的假设是植物在蓝光下会长得更快。
+procedure	Lab	Read the safety procedure carefully before you touch any equipment.	在碰任何设备之前，请仔细阅读安全操作规程。
+equipment	Lab	Please return the equipment to the shelf when you are done.	用完后请把设备放回架子上。
+borrow	Library	You can borrow up to twenty books at a time with your student card.	凭学生卡一次最多可以借二十本书。
+renew	Library	I forgot to renew my books, so now I have a small fine.	我忘了续借，所以现在要交一点罚款。
+quiet	Library	The third floor of the library is a quiet study zone.	图书馆三楼是安静自习区。
+resource	Library	The library has many online resources that you can access from home.	图书馆有很多在家也能访问的在线资源。
+research	Library	A librarian helped me find research articles for my thesis.	一位图书馆员帮我找到了写论文用的研究文章。
+seminar	Seminar	In the seminar, everyone is expected to share an opinion about the reading.	在研讨课上，每个人都要对阅读材料发表看法。
+participate	Seminar	Ten percent of the grade comes from how often you participate in discussion.	百分之十的成绩取决于你参与讨论的多少。
+argument	Seminar	She made a strong argument, but some classmates disagreed with her.	她提出了一个很有力的论点，但有些同学不同意。
+perspective	Seminar	Reading Indigenous authors gave me a new perspective on Canadian history.	阅读原住民作家的作品让我对加拿大历史有了新的视角。
+presentation	Group project	Our group presentation is next Thursday, and we still need to finish the slides.	我们的小组展示在下周四，幻灯片还没做完。
+contribute	Group project	Everyone in the group should contribute equally to the final report.	小组里每个人都应该为最终报告作出同等的贡献。
+schedule	Group project	It is hard to find a time that fits everyone's schedule.	很难找到一个适合每个人日程的时间。
+collaborate	Group project	We used a shared document so that we could collaborate online.	我们用了一个共享文档，这样就能在线协作。
+responsible	Group project	I am responsible for the introduction and the conclusion.	我负责引言和结论部分。
+roommate	Residence	My roommate is from Saskatchewan, and she taught me how to skate.	我的室友来自萨斯喀彻温，她教我滑冰。
+residence	Residence	First-year students usually live in residence on campus.	一年级学生通常住在校内宿舍。
+laundry	Residence	The laundry room is in the basement, and you pay with your student card.	洗衣房在地下室，用学生卡付费。
+noise	Residence	Please keep the noise down after eleven, because people are studying.	十一点以后请保持安静，因为大家在学习。
+co-op	Co-op	My co-op placement this summer is at a tech company in Waterloo.	我今年夏天的带薪实习在滑铁卢的一家科技公司。
+interview	Co-op	I practised my answers with the career centre before the interview.	面试前我在就业中心练习了回答。
+resume	Co-op	The career advisor helped me make my resume shorter and clearer.	职业顾问帮我把简历改得更短更清楚。
+experience	Co-op	Employers in Canada often ask for Canadian work experience.	加拿大的雇主经常要求有加拿大本地工作经验。
+apply	Co-op	I am going to apply for three positions before the end of the month.	我打算在月底前申请三个职位。
+graduate	Campus life	After I graduate, I hope to stay in Canada and find a job.	毕业后，我希望留在加拿大找工作。
+orientation	Campus life	During orientation week, we toured the campus and met other new students.	迎新周期间，我们参观了校园，认识了其他新生。
+club	Campus life	I joined the hiking club to make friends and see more of the province.	我加入了徒步俱乐部，想交朋友，也想多看看这个省。
+volunteer	Campus life	On weekends I volunteer at the food bank near campus.	周末我在学校附近的食物银行做志愿者。
+order	Coffee shop	Can I order a medium double-double and a toasted bagel, please?	我可以点一杯中杯双奶双糖咖啡和一个烤贝果吗？
+receipt	Coffee shop	Would you like your receipt in the bag or should I keep it?	你的小票要放在袋子里，还是我留着？
+tip	Coffee shop	In Canada it is common to leave a tip of about fifteen percent at a restaurant.	在加拿大，在餐厅留大约百分之十五的小费很常见。
+recommend	Coffee shop	What would you recommend for someone who does not like coffee?	对于不喜欢咖啡的人，你会推荐什么？
+line	Coffee shop	The line at the coffee shop was out the door this morning.	今天早上咖啡店排队排到了门外。
+delay	Transit	There is a delay on the subway line because of a signal problem.	由于信号问题，地铁线路出现延误。
+transfer	Transit	You can transfer to the streetcar for free within two hours.	两小时内可以免费换乘有轨电车。
+schedule	Transit	The bus schedule changes on holidays, so check the app before you leave.	节假日公交时刻表会变，所以出门前先看一下应用。
+fare	Transit	Students can get a cheaper monthly pass instead of paying the full fare.	学生可以买更便宜的月票，而不用付全价车费。
+stop	Transit	Excuse me, is this the right stop for the university?	打扰一下，这是去大学的那一站吗？
+crowded	Transit	The train is always crowded during rush hour.	高峰时段火车总是很拥挤。
+grocery	Grocery store	I do my grocery shopping on Sunday when the store has weekly deals.	我周日去买菜，因为那时超市有每周特价。
+discount	Grocery store	Students get a ten percent discount on Tuesdays at this store.	这家店周二学生打九折。
+expire	Grocery store	Check the date on the milk, because it might expire soon.	看一下牛奶上的日期，它可能快过期了。
+compare	Grocery store	I always compare prices before I buy anything expensive.	买贵的东西之前，我总会比较价格。
+checkout	Grocery store	The self-checkout was broken, so I waited for a cashier.	自助结账机坏了，所以我等收银员。
+bag	Grocery store	Bring your own bag, because plastic bags cost extra here.	自己带袋子，因为这里的塑料袋要另外收钱。
+lease	Renting	Before you sign the lease, read every page carefully.	在签租约之前，仔细读每一页。
+landlord	Renting	I asked my landlord to fix the heating before winter.	我请房东在冬天之前修好暖气。
+deposit	Renting	The landlord asked for the first and last month's rent as a deposit.	房东要求付第一个月和最后一个月的房租作为押金。
+utilities	Renting	The rent is high, but utilities like heat and water are included.	房租很高，但暖气和水等水电费是包含在内的。
+tenant	Renting	As a tenant, you have rights that protect you from unfair eviction.	作为租客，你享有保护你免受不公平驱逐的权利。
+apartment	Renting	We found a small apartment that is close to a subway station.	我们找到了一套离地铁站很近的小公寓。
+freezing	Winter	It is freezing outside, so wear your warmest coat and a toque.	外面冷得要命，所以穿上你最暖的大衣，戴上毛线帽。
+shovel	Winter	After the storm, we had to shovel the snow off the sidewalk.	暴风雪过后，我们得把人行道上的雪铲掉。
+slippery	Winter	Be careful, the steps are slippery after the freezing rain.	小心，冻雨过后台阶很滑。
+forecast	Winter	The forecast says there will be thirty centimetres of snow tonight.	天气预报说今晚会下三十厘米的雪。
+cancel	Winter	Classes were cancelled because of the snowstorm.	因为暴风雪，课都取消了。
+layer	Winter	The trick to surviving the winter is to dress in layers.	过冬的诀窍是多穿几层衣服。
+account	Bank	I opened a bank account the week I arrived in Canada.	我到加拿大的那一周就开了一个银行账户。
+withdraw	Bank	I need to withdraw some cash before we go to the market.	去市场之前我得取一些现金。
+fee	Bank	This account has no monthly fee for students.	这个账户对学生不收月费。
+credit	Bank	Paying your credit card on time helps you build a good credit history.	按时还信用卡有助于建立良好的信用记录。
+transaction	Bank	I didn't recognize a transaction on my statement, so I called the bank.	我在对账单上看到一笔不认识的交易，所以给银行打了电话。
+symptom	Clinic	The doctor at the walk-in clinic asked me about my symptoms.	免预约诊所的医生问了我的症状。
+prescription	Pharmacy	You can pick up your prescription at the pharmacy after two o'clock.	两点以后你可以去药房取处方药。
+insurance	Clinic	International students are covered by a health insurance plan through the university.	国际学生通过大学的医疗保险计划获得保障。
+appointment	Clinic	It can take weeks to get an appointment with a family doctor.	预约家庭医生可能要等好几周。
+recover	Clinic	Get some rest and drink plenty of water so you can recover quickly.	好好休息，多喝水，这样能快点康复。
+emergency	Clinic	If it is an emergency, call nine one one or go to the hospital.	如果是紧急情况，就打九一一或者去医院。
+shift	Part-time job	I work two evening shifts a week at a restaurant downtown.	我每周在市中心的一家餐厅上两个晚班。
+manager	Part-time job	My manager let me switch shifts so I could study for my exam.	我的经理让我换了班，这样我就能复习考试。
+customer	Part-time job	A customer asked me where the maple syrup was.	一位顾客问我枫糖浆在哪里。
+wage	Part-time job	The minimum wage went up this year in several provinces.	今年好几个省的最低工资都上涨了。
+neighbour	Neighbours	Our neighbour brought us cookies when we moved in.	我们搬进来的时候，邻居给我们送了饼干。
+polite	Neighbours	People here are very polite and often say sorry even when it is not their fault.	这里的人很有礼貌，即使不是自己的错也经常说对不起。
+complain	Neighbours	The neighbours might complain if the music is too loud.	如果音乐太吵，邻居可能会投诉。
+recycle	Recycling	Rinse the containers before you put them in the recycling bin.	把容器冲洗干净后再放进回收箱。
+garbage	Recycling	Garbage is collected every other week, but compost is picked up weekly.	垃圾每两周收一次，但堆肥垃圾每周都收。
+environment	Recycling	Taking transit instead of driving is better for the environment.	坐公共交通而不开车对环境更好。
+hockey	Hockey	We watched the hockey game at a sports bar with some friends.	我们和几个朋友在体育酒吧看了冰球比赛。
+cheer	Hockey	The whole crowd started to cheer when the home team scored.	主队进球时，全场观众都开始欢呼。
+tournament	Hockey	The local rink is hosting a youth tournament this weekend.	当地的冰场这个周末要举办一场青少年锦标赛。
+celebrate	Holidays	Many families celebrate Thanksgiving in October with a big dinner.	许多家庭在十月用一顿大餐来庆祝感恩节。
+fireworks	Holidays	On Canada Day there are fireworks over the river at night.	加拿大国庆日晚上河上会放烟花。
+tradition	Holidays	Going to a cottage in the summer is a tradition for many Canadians.	夏天去湖边小屋度假是很多加拿大人的传统。
+refund	Shopping	I returned the jacket because it was too small, and they gave me a full refund.	我退了那件夹克，因为太小了，他们给了我全额退款。
+exchange	Shopping	Can I exchange this for a larger size?	我可以把这个换成大一号的吗？
+tax	Shopping	The price on the tag does not include sales tax.	标签上的价格不包括销售税。
+afford	Shopping	I can't afford new winter boots right now, so I bought a used pair.	我现在买不起新的冬靴，所以买了一双二手的。
+application	Government services	You can submit your work permit application online.	你可以在网上提交工作许可申请。
+document	Government services	Bring two pieces of identification and any documents they ask for.	带上两件身份证件和他们要求的所有文件。
+renew	Government services	Remember to renew your study permit before it expires.	记得在学习许可过期之前续签。
+form	Government services	I filled out the form, but I forgot to sign it at the bottom.	我填好了表格，但忘了在底部签名。
+temperature	Weather	The temperature can change a lot from morning to afternoon in the spring.	春天从早上到下午气温会变化很大。
+humid	Weather	Summers in Toronto can be hot and humid.	多伦多的夏天可能又热又潮湿。
+outdoor	Weather	When the weather is nice, everyone wants to eat on an outdoor patio.	天气好的时候，大家都想在户外露台上吃饭。
+available	Office hours	Is the professor available to meet this week, or is she away at a conference?	教授这周有空见面吗，还是她去开会了？
+require	Assignment	The course requires a final project instead of a final exam.	这门课要求做期末项目而不是期末考试。
+improve	Exam	I want to improve my writing before I take the language test.	我想在参加语言考试之前提高写作水平。
+evidence	Seminar	Your argument is interesting, but you need more evidence to support it.	你的论点很有意思，但需要更多证据来支持。
+summary	Assignment	Write a one-page summary of the article for next class.	为下节课写一篇一页长的文章摘要。
+discuss	Seminar	We will discuss the reading in small groups first.	我们会先分小组讨论阅读材料。
+schedule	Clinic	The receptionist will schedule a follow-up visit in two weeks.	接待员会安排两周后的复诊。
+convenient	Transit	Living near the station is convenient, but the rent is higher.	住在车站附近很方便，但房租更高。
+efficient	Group project	Dividing the work by topic was more efficient than meeting every day.	按主题分工比每天开会更有效率。
+opportunity	Co-op	The co-op program gave me an opportunity to work in my field.	带薪实习项目给了我在本专业工作的机会。
+challenge	Campus life	Adjusting to a new country is a challenge, but it gets easier.	适应一个新国家是一种挑战，但会越来越容易。
+communicate	Group project	We communicate through a group chat, so everyone knows what is happening.	我们通过群聊沟通，这样每个人都知道进展。
+independent	Campus life	Living alone for the first time made me more independent.	第一次独自生活让我更加独立。
+accept	Co-op	I decided to accept the offer from the company in Vancouver.	我决定接受温哥华那家公司的录用通知。
+decline	Co-op	I had to decline the second offer because I had already signed a contract.	我不得不拒绝第二份录用通知，因为我已经签了合同。
+mention	Office hours	The professor mentioned that the final exam would be cumulative.	教授提到期末考试会涵盖整个学期的内容。
+suggest	Library	The librarian suggested that I narrow down my topic.	图书馆员建议我缩小题目范围。
+explain	Lecture	Could you explain that last example again, please?	您能再解释一下最后那个例子吗？
+patient	Clinic	The nurse was very patient and answered all of my questions.	护士很有耐心，回答了我所有的问题。
+reliable	Transit	The subway is usually reliable, but winter storms can slow it down.	地铁通常很可靠，但冬季暴风雪会让它变慢。

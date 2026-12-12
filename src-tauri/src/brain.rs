@@ -527,6 +527,15 @@ impl Brain {
                 });
             }
             Action::Focus { minutes } => app.state::<Focus>().start(app, minutes),
+            Action::SaveWord(word) => {
+                let note = match self.db.word_save(&word, "chat") {
+                    Ok(true) => format!("\n(Saved “{word}” to your word book.)"),
+                    Ok(false) => format!("\n(“{word}” is already in your word book.)"),
+                    Err(_) => return,
+                };
+                let _ = events.send(ChatEvent::Delta { text: note });
+                let _ = app.emit("words-changed", ());
+            }
         }
     }
 

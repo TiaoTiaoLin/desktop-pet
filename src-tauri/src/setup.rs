@@ -24,6 +24,8 @@ pub enum Part {
     Voice,
     /// The small "Hi Mochi" keyword model, fetched when you turn the wake word on.
     Wake,
+    /// The English dictionary for learning words: ECDICT and Open English WordNet.
+    Dict,
 }
 
 enum Unpack {
@@ -45,6 +47,24 @@ struct Download {
 }
 
 const DOWNLOADS: &[Download] = &[
+    // ECDICT, pinned to one commit (MIT, github.com/skywind3000/ECDICT).
+    Download {
+        part: Part::Dict,
+        name: crate::words::dict::ECDICT,
+        url: "https://raw.githubusercontent.com/skywind3000/ECDICT/39cfb9672c0906b63569e0453c2e6abfb9ab182a/ecdict.csv",
+        sha: "d1ecbdf9ee2b920afb6f430ca6b6bb9f559588cf0dff86e04bd255f9390843cc",
+        size: 66_009_548,
+        unpack: Unpack::Into("dict"),
+    },
+    // Open English WordNet 2026 (CC BY 4.0, en-word.net).
+    Download {
+        part: Part::Dict,
+        name: crate::words::dict::WORDNET,
+        url: "https://github.com/globalwordnet/english-wordnet/releases/download/2026-edition/english-wordnet-2026.xml.gz",
+        sha: "4be64823834af267cb311995bcd46fca7a64f1c7d5b5f21c3fd747f78b861c5c",
+        size: 11_306_835,
+        unpack: Unpack::Into("dict"),
+    },
     Download {
         part: Part::Chat,
         name: "llama-b13097-bin-win-cuda-13.5-x64.zip",
@@ -127,6 +147,8 @@ pub struct SetupStatus {
     pub voice_ready: bool,
     pub chat_bytes: u64,
     pub voice_bytes: u64,
+    pub dict_ready: bool,
+    pub dict_bytes: u64,
     pub busy: bool,
     /// Where the files go.
     pub folder: String,
@@ -159,6 +181,8 @@ impl Setup {
             voice_ready: crate::voice::voice_ready(app),
             chat_bytes: part_size(Part::Chat),
             voice_bytes: part_size(Part::Voice),
+            dict_ready: crate::words::dict_ready(app),
+            dict_bytes: part_size(Part::Dict),
             busy: self.busy.load(Ordering::SeqCst),
             folder: data_dir(app).map(|d| d.display().to_string()).unwrap_or_default(),
         }
@@ -205,8 +229,10 @@ impl Setup {
                 Part::Chat => !crate::llm::chat_ready(app),
                 Part::Voice => !crate::voice::voice_ready(app),
                 Part::Wake => crate::voice::wake_model_dir(app).is_none(),
+                Part::Dict => !crate::words::dict_ready(app),
             })
             .collect();
+        let build_dict = wanted.iter().any(|d| d.part == Part::Dict);
         let total: u64 = wanted.iter().map(|d| d.size).sum();
         let downloads = root.join("downloads");
         tokio::fs::create_dir_all(&downloads).await.map_err(|e| e.to_string())?;
@@ -230,6 +256,15 @@ impl Setup {
             before += d.size;
         }
         let _ = tokio::fs::remove_dir_all(&downloads).await;
+        if build_dict {
+            self.report(app, Progress::Preparing { file: "the dictionary (about a minute)".into(), done: total, total });
+            let dir = crate::words::dict_dir(app).ok_or("No app data folder")?;
+            app.state::<crate::words::Words>().close();
+            tauri::async_runtime::spawn_blocking(move || crate::words::dict::build(&dir))
+                .await
+                .map_err(|e| e.to_string())?
+                .map_err(|e| format!("Couldn't build the dictionary: {e}"))?;
+        }
         Ok(())
     }
 
@@ -239,6 +274,8 @@ impl Setup {
         if have >= d.size {
             return Ok(());
         }
+        // Show the file straight away: connecting can take a while.
+        self.report(app, Progress::Downloading { file: d.name.into(), done: before + have, total });
         let mut request = client.get(d.url);
         if have > 0 {
             request = request.header("Range", format!("bytes={have}-"));

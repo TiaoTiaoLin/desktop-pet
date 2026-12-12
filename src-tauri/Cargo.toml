@@ -34,6 +34,10 @@ image = { version = "0.25", default-features = false, features = ["jpeg"] }
 sherpa-onnx = "2.0.4"
 cpal = "0.18.2"
 tauri-plugin-dialog = "2"
+# English learning: building the offline dictionary from ECDICT (csv) and Open English WordNet (xml.gz).
+csv = "1"
+quick-xml = "0.37"
+flate2 = "1"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = [

@@ -325,6 +325,7 @@ html:has(.settings-app) #root {
 }
 .settings .storage li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 8px 12px;
@@ -352,25 +353,79 @@ html:has(.settings-app) #root {
   font-size: 13px;
   cursor: pointer;
 }
+/* Its own line under the part's text, so the text keeps its width. */
 .settings .storage-confirm {
-  display: inline-flex;
+  flex: 1 0 100%;
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed #e4dcef;
   font-size: 13px;
+}
+.settings .storage-confirm .ask {
+  margin-right: auto;
 }
 .settings .storage-confirm.wide {
   display: block;
   margin: 8px 0 0;
+  padding: 0;
+  border: none;
   line-height: 1.6;
 }
 .settings .storage-confirm.wide button {
   margin-right: 6px;
 }
-.settings button.danger {
+.settings button.danger,
+.settings .storage-confirm button.danger {
   border-color: #c9586e;
   background: #c9586e;
   color: #fff;
+}
+.settings .storage-buttons {
+  display: flex;
+  gap: 6px;
+}
+/* What Mochi's AI wrote: a scrolling list under its row. */
+.settings .ai-list {
+  flex: 1 0 100%;
+  max-height: 280px;
+  overflow-y: auto;
+  padding-top: 8px;
+  border-top: 1px dashed #e4dcef;
+}
+.settings .ai-group h4 {
+  margin: 6px 0 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #8f74b8;
+}
+.settings .ai-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 5px 0;
+  border-bottom: 1px solid #f1ecf7;
+  font-size: 13px;
+}
+.settings .ai-item-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.settings .storage li button.ai-remove {
+  padding: 0 8px;
+  border: none;
+  color: #8a7f99;
+  font-size: 16px;
+  line-height: 1.4;
+}
+.settings .storage li button.ai-remove:hover {
+  color: #b3261e;
 }
 .settings .storage-actions {
   display: flex;
@@ -392,4 +447,11 @@ html:has(.settings-app) #root {
   color: #6b5a3a;
   font-size: 13px;
   line-height: 1.45;
+}
+.settings .level-select {
+  padding: 5px 8px;
+  border: 1px solid #d6cae6;
+  border-radius: 8px;
+  font: inherit;
+  background: #fff;
 }

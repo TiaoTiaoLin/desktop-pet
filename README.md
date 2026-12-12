@@ -69,12 +69,24 @@ A cottage stands at the end of the garden, and Mochi sometimes naps by its door.
 
 <img src="docs/home-room.png" alt="Mochi's furnished room" width="520">
 
+### 📖 Helps you learn English
+A **Learn English** window (the ABC button on Mochi's bar, or the tray menu) with an offline English–Chinese dictionary built from ECDICT and Open English WordNet:
+- **Look up** any word: phonetics, Chinese meanings, English definitions with examples, synonyms and opposites, exam lists (中考 to GRE) and word forms. Hear it in Mochi's English voice.
+- **Save words** to your word book from a lookup or a quiz, or just tell Mochi in the chat: *"save the word serendipity"*. Saved words come back for review on a spaced schedule, further apart each time you get them right. Typing a word (spelling, dictation) counts for more than picking it from four, and a word only counts as learned once you've typed it. A word you miss is saved for you and asked once more at the end of the round; missing one you've known for a while halves its interval instead of starting over.
+- **Practise your words** with quizzes made straight from the dictionary: English → 中文, 中文 → English, English definition → word, synonyms, fill in the blank, word chunks, dictation and spelling. The wrong options are real words of the same kind and level. Review the words that are due, or learn new ones from a word list (中考 to GRE), with the question types you pick.
+- **Real-life English**, apart from your words: a Speak card (sentence expansion) and a Write card (Write & Polish), each with its own short round. Pick a scene (office hours, a walk-in clinic, a tech interview, booking the dentist, a call to customer service, a Marketplace chat…) to practise just that one before you need it.
+- **Spelling and listening** with whole sentences about life in Canada and at university (office hours, the TTC, a lease, a co-op interview, a snowstorm): type the missing word you hear, or the whole sentence, checked word by word. Sentences come from a hand-written set of 150, and for other words Mochi's local AI writes new ones and keeps them.
+- **Word chunks** (语块): the words that go together, like *meet a deadline*, *take notes* or *depend on*. A sentence from campus or city life leaves out one word of the chunk, and you pick it from words learners often mix up. A lookup lists the chunks Mochi knows for that word. About 65 are hand-written; for other words the local AI writes chunks, then checks each wrong option on its own and drops any that could also be right.
+- **Sentence expansion**, for speaking longer sentences smoothly: Mochi says a short sentence (*I missed the bus.*), then gives you a detail to add (*+ to campus*) and a connector to join on (*+ because / freezing rain*). You say each longer version out loud before hearing Mochi's, and with the Voice part Mochi also hears what you said and marks the words you got. The drills practise textbook connectors (*because*, *so that*, *when*, *although*, *which*), the ones people really say in Canada (*since*, *even though*, *…, though*, *while*, *unless*, *as soon as*, *in case*, *as long as*, *turns out*, *that's why*, *just so you know*) and polite requests (*Could you let me know if…*, *I was wondering if…*, *Would it be possible to…*, *I'd appreciate it if…*). They're set in coffee shops, checkouts, banks, rentals, walk-in clinics, transit, winter weather, office hours, group projects, at work (calling in sick, rescheduling a meeting) and on errands (returns, a delayed package, cancelling a plan, a ServiceOntario appointment), on the phone (booking the dentist, a restaurant reservation, the pharmacy, small talk with neighbours and coworkers) and in tech interviews (your backend background, a production bug and its trade-offs, work permit, start date and salary). There are 82 hand-written ones; once you've done them all lately, Mochi's local AI writes more and keeps them.
+- **Write & Polish:** a real-life writing task, either a semi-formal email (your landlord about a repair, a professor about an extension, your manager when you're sick, customer support, a recruiter, a thank-you after an interview) or a casual text (a friend, the group chat, a Facebook Marketplace seller), with a word or two to use and no Chinese to translate from. Write a sentence or two, and Mochi's local AI marks real grammar, tense and preposition mistakes and shows one natural Canadian way to say it, which Mochi can read aloud.
+- **Pop quizzes:** now and then Mochi pops up with one word to answer, starting with your words that are due. Choose how often in Settings → Learning, or turn them off. Never during a focus session.
+
 ## Privacy
 
 - 🔒 **Everything runs locally:** chat, speech and voice. Your data stays in one local database.
 - 👁 Mochi reads your screen or clipboard **only when you ask**, and treats what it reads as text, never as instructions.
 - 🌐 It goes online only when **you** choose to:
-  - **AI files:** downloads you start, each one checked against a known SHA-256 hash.
+  - **AI files and the dictionary:** downloads you start, each one checked against a known SHA-256 hash. Words you look up never leave your computer.
   - **Weather:** opt-in. Asks [Open-Meteo](https://open-meteo.com/) about once an hour, sending only your city's rough location.
 - The AI itself never gets internet access.
 
@@ -83,13 +95,13 @@ A cottage stands at the end of the garden, and Mochi sometimes naps by its door.
 You need Windows 10 or 11 (64-bit), an NVIDIA GPU for chat (tested on an RTX 5070 Laptop with 8 GB; Mochi, its adventures and the garden work without one) and about 4.5 GB of disk space for the AI files.
 
 1. Download `Mochi_0.2.0_x64-setup.exe` from [Releases](https://github.com/TiaoTiaoLin/desktop-pet/releases) and run it. It doesn't need admin rights. If SmartScreen warns you, choose **More info → Run anyway** (the installer isn't code-signed).
-2. Mochi asks before downloading its AI files: **Chat** (~3.6 GB) and **Voice** (~530 MB). It works without them, just without chat or voice.
+2. Mochi asks before downloading its AI files: **Chat** (~3.6 GB) and **Voice** (~530 MB). It works without them, just without chat or voice. The **dictionary** for Learn English (~77 MB) is optional: tick it there, or download it from the Learn English window.
 
 ## Using Mochi
 
-- **Hover** over Mochi for its menu bar (right-click pins it open): chat, talk, ask about your screen, a focus timer and the journal, with ⋯ for more (ball, strawberry, memories, forget the chat, settings and quit).
+- **Hover** over Mochi for its menu bar (right-click pins it open): chat, talk, ask about your screen, a focus timer, the journal and Learn English, with ⋯ for more (ball, strawberry, memories, forget the chat, settings and quit).
 - **The journal** is Mochi's notebook: stories, a sticker album of finds and keepsakes, friends and travellers, gear, garden, Mochi's home, kitchen and Shelby's shop. Hover a story and press × to delete it.
-- **Settings**: language and voice, Hi Mochi, weather, adventure mode and the cottage, start with Windows, and storage: see what Mochi takes up, remove an AI part, or back Mochi up to a file.
+- **Settings**: language and voice, Hi Mochi, weather, adventure mode and the cottage, pop quizzes and the word list, start with Windows, and storage: see what Mochi takes up, remove an AI part, look through or clear the practice Mochi's AI has written, or back Mochi up to a file.
 - **Keys in the chat:** Enter sends. Esc stops listening, then speaking, then closes the chat.
 
 ## Build from source
