@@ -158,11 +158,11 @@ export default function App() {
         return invoke("wake_pause", { paused: true });
       case "wake-resume":
         return invoke("wake_pause", { paused: false });
+      case "check":
+        return invoke("check_copied");
       case "ball":
       case "strawberry":
         return invoke("toy_toggle", { kind: action });
-      default:
-        return invoke("pet_command", { name: action });
     }
   }
 

@@ -1,6 +1,7 @@
 mod actions;
 mod adventure;
 mod brain;
+mod check;
 mod db;
 mod focus;
 mod garden;
@@ -108,18 +109,6 @@ fn set_panel(pet: State<PetHandle>, open: bool, focus: bool) {
 #[tauri::command]
 fn set_bar(pet: State<PetHandle>, show: bool) {
     let _ = pet.tx.send(Cmd::Bar(show));
-}
-
-/// The hover bar's buttons that the tray menu also has.
-#[tauri::command]
-fn pet_command(app: AppHandle, name: String) -> Result<(), String> {
-    match name.as_str() {
-        "reset" => send(&app, Cmd::Reset),
-        "forget" => forget_conversation(&app),
-        "quit" => app.exit(0),
-        _ => return Err(format!("unknown pet command: {name}")),
-    }
-    Ok(())
 }
 
 fn forget_conversation(app: &AppHandle) {
@@ -336,7 +325,28 @@ fn settings_set(app: AppHandle, settings: Settings) -> Result<Settings, String> 
     send(&app, Cmd::AdventureMode(saved.adventure_mode));
     send(&app, Cmd::Cottage(saved.cottage));
     app.state::<wake::Wake>().configure(&app, saved.wake_word, saved.wake_sensitivity);
+    check::apply_settings(&app);
     Ok(saved)
+}
+
+// ---- "Check this" ----
+
+/// Checks the English on the clipboard (the hover bar's "Check copied text").
+#[tauri::command]
+fn check_copied(app: AppHandle) {
+    check::start(&app, check::From::Clipboard);
+}
+
+/// Copies text from the check bubble for you to paste.
+#[tauri::command]
+fn check_copy(text: String) -> Result<(), String> {
+    check::copy(&text)
+}
+
+/// Whether Ctrl+Alt+M is working (it's off, or another app has it, if not).
+#[tauri::command]
+fn check_shortcut_ok() -> bool {
+    check::shortcut_ok()
 }
 
 // ---- "Hi Mochi" (opt-in wake word) ----
@@ -1042,6 +1052,7 @@ pub fn run() {
             weather::spawn(app.handle().clone());
             media::spawn(app.handle().clone());
             update::spawn(app.handle().clone());
+            check::spawn(app.handle());
             {
                 let s = app.state::<SettingsStore>().get();
                 app.state::<wake::Wake>().configure(app.handle(), s.wake_word, s.wake_sensitivity);
@@ -1077,7 +1088,6 @@ pub fn run() {
             set_hit_regions,
             set_panel,
             set_bar,
-            pet_command,
             warm_up,
             chat_send,
             brain_status,
@@ -1157,6 +1167,9 @@ pub fn run() {
             words_round,
             words_answer,
             words_polish,
+            check_copied,
+            check_copy,
+            check_shortcut_ok,
             words_real_status,
             words_real_round,
             words_real_done,

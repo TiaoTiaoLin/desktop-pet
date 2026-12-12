@@ -1100,6 +1100,71 @@ body,
 .notice-answers button:hover {
   background: #f3ecfb;
 }
+/* "Check this": the fixes and a natural version. */
+.check-body {
+  margin-top: 6px;
+  white-space: normal;
+  font: 12px/1.4 system-ui, "Microsoft YaHei UI", sans-serif;
+}
+.check-fixes {
+  margin: 0 0 6px;
+  padding-left: 16px;
+}
+.check-fixes li + li {
+  margin-top: 2px;
+}
+.check-fixes s {
+  color: #c0475f;
+}
+.check-fixes b {
+  color: #2f7a4f;
+}
+.check-fixes .missing,
+.check-fixes .why {
+  color: #8a7d99;
+}
+.check-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #8a7d99;
+}
+.check-rewrite {
+  margin: 1px 0 0;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: #fff;
+  border: 1px solid #eadfcd;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.check-tools {
+  display: flex;
+  gap: 5px;
+  margin-top: 6px;
+}
+.check-tools button {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border: 1.5px solid #3b2f4a;
+  border-radius: 999px;
+  background: #fff;
+  color: #3b2f4a;
+  font: 11px system-ui, sans-serif;
+  cursor: pointer;
+}
+.check-tools button:hover {
+  background: #f3ecfb;
+}
+.check-tools .icon {
+  width: 13px;
+  height: 13px;
+}
+.check-error {
+  margin: 4px 0 0;
+  color: #c0475f;
+  font-size: 11px;
+}
 .notice-buttons .notice-reply {
   margin-left: auto;
   border: none;
@@ -1197,9 +1262,6 @@ body,
 }
 .bar-btn:active {
   transform: translateY(1px);
-}
-.bar-btn.danger:hover {
-  background: #fde0e0;
 }
 /* The hovered button's name, above the bar and the music strip (below, Mochi's head would cover it). */
 .bar-caption {

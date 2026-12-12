@@ -56,6 +56,8 @@ pub struct Mistake {
 #[derive(Clone, Debug, Serialize)]
 pub struct Feedback {
     pub mistakes: Vec<Mistake>,
+    /// The text with only its mistakes fixed.
+    pub corrected: String,
     /// One natural way to write it.
     pub rewrite: String,
 }
@@ -189,6 +191,46 @@ pub async fn feedback(app: &AppHandle, t: &Task, text: &str) -> Result<Feedback,
         Form::Text => ("a casual text message", "casual and friendly, the way people in Canada really text (short, with contractions, no greeting needed)"),
     };
     let head = format!("A Chinese-speaking student living in Canada wrote {form} for this task.\nTask: {}\nStudent's text: {text}\n\n", t.task);
+    let rewrite = format!(
+        "Words to try to use: {}\n\nrewrite: one natural way a Canadian would write the same message, keeping the \
+         student's meaning and the words to use, in one or two sentences. Make it {tone}. Don't use dashes.",
+        t.words.join(", ")
+    );
+    ask(app, &head, &text, &rewrite).await
+}
+
+/// The longest text "Check this" takes: a short message or a paragraph.
+pub const CHECK_MAX_CHARS: usize = 600;
+
+/// Checks any English you wrote elsewhere ("Check this"): the same two
+/// passes as a writing task, with no task to go by.
+pub async fn check_any(app: &AppHandle, text: &str) -> Result<Feedback, String> {
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if text.split_whitespace().count() < 2 {
+        return Err("That's only a word or two. Select a sentence and I'll check it.".into());
+    }
+    if text.chars().count() > CHECK_MAX_CHARS {
+        return Err("That's a lot! Select a sentence or two and I'll check those.".into());
+    }
+    let letters = text.chars().filter(|c| c.is_alphabetic()).count();
+    if letters == 0 || text.chars().filter(|c| c.is_ascii_alphabetic()).count() * 2 < letters {
+        return Err("I can only check English writing.".into());
+    }
+    if !crate::llm::chat_ready(app) {
+        return Err("Checking writing needs Mochi's AI (the Chat part).".into());
+    }
+    let head = format!(
+        "A Chinese-speaking student living in Canada wrote this (a message, an email, a post or part of a document).\n\
+         Student's text: {text}\n\n"
+    );
+    let rewrite = "rewrite: one natural way a Canadian would write the same thing, keeping the student's meaning and about \
+                   the same length. Keep the student's tone: casual stays casual (contractions, no greeting needed), \
+                   polite or formal stays polite or formal. Don't use dashes.";
+    ask(app, &head, &text, rewrite).await
+}
+
+/// Asks the AI twice: first for the real mistakes, then for a natural rewrite.
+async fn ask(app: &AppHandle, head: &str, text: &str, rewrite_ask: &str) -> Result<Feedback, String> {
     let llm = &app.state::<crate::brain::Brain>().llm;
     let busy = |_| "Mochi's AI couldn't read it just now. Try again in a moment.".to_string();
 
@@ -198,7 +240,7 @@ pub async fn feedback(app: &AppHandle, t: &Task, text: &str) -> Result<Feedback,
          name every real error in it, or write \"none\". Look carefully for: verb tense (for example \"since\"/\"for\" with a \
          time need the present perfect: \"has been broken for three days\"), the verb form after \"to\", modals and \"would it \
          be possible to\", prepositions (in/on/at/for, and none before \"tomorrow\"/\"tonight\"), missing or wrong articles \
-         (a/an/the), plurals, and missing words. Casual texting (wanna, lol, no capitals) is fine in a text message.\n\
+         (a/an/the), plurals, and missing words. Casual texting (wanna, lol, no capitals) is fine in a casual message.\n\
          corrected: the student's text with ONLY its real errors fixed (grammar, verb tense, prepositions, articles, wrong \
          words, spelling), changing as little as possible. Keep everything else exactly as written, including the tone, slang, \
          punctuation and capital letters. If nothing is wrong, copy the text exactly.\n\
@@ -242,14 +284,11 @@ pub async fn feedback(app: &AppHandle, t: &Task, text: &str) -> Result<Feedback,
             (s("from"), s("to"), s("why"))
         })
         .collect();
-    let corrected = checked["corrected"].as_str().unwrap_or_default();
-    let mistakes = merge(&text, corrected, &notes);
+    let corrected = checked["corrected"].as_str().unwrap_or_default().trim();
+    let mistakes = merge(text, corrected, &notes);
+    let corrected = if corrected.is_empty() { text.to_string() } else { corrected.to_string() };
 
-    let rewrite = format!(
-        "{head}Words to try to use: {}\n\nrewrite: one natural way a Canadian would write the same message, keeping the \
-         student's meaning and the words to use, in one or two sentences. Make it {tone}. Don't use dashes.",
-        t.words.join(", ")
-    );
+    let rewrite = format!("{head}{rewrite_ask}");
     let schema = json!({ "type": "object", "properties": { "rewrite": { "type": "string" } }, "required": ["rewrite"] });
     let reply = llm
         .complete_json_with(app, &[Message::new("system", system), Message::new("user", rewrite)], schema, 0.3, 300)
@@ -259,7 +298,7 @@ pub async fn feedback(app: &AppHandle, t: &Task, text: &str) -> Result<Feedback,
     if rewrite.is_empty() {
         return Err("Mochi's AI couldn't read it just now. Try again in a moment.".into());
     }
-    Ok(Feedback { mistakes, rewrite })
+    Ok(Feedback { mistakes, corrected, rewrite })
 }
 
 /// Straight quotes, no dashes (Mochi reads it aloud), tidy spaces.

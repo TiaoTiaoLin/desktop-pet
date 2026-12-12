@@ -30,6 +30,8 @@ export type Settings = {
   meanings: "both" | "zh" | "en";
   /** Ask GitHub once a day whether a newer Mochi is out. */
   update_check: boolean;
+  /** "Check this": Ctrl+Alt+M checks the English you selected. */
+  check_shortcut: boolean;
 };
 type UpdateStatus = {
   current: string;
@@ -316,8 +318,15 @@ function LearningSection({ settings, save }: { settings: Settings; save: (change
   const [status, setStatus] = useState<WordsStatus | null>(null);
   const [canSpeak, setCanSpeak] = useState(false);
   const [playing, setPlaying] = useState(false);
+  /** Whether Ctrl+Alt+M is really ours (another app may have it). */
+  const [shortcutOk, setShortcutOk] = useState(true);
   const speaker = useRef<Speaker | null>(null);
   speaker.current ??= new Speaker(setPlaying);
+  useEffect(() => {
+    // The shortcut is (un)registered a moment after the setting is saved.
+    const t = setTimeout(() => invoke<boolean>("check_shortcut_ok").then(setShortcutOk).catch(() => {}), 400);
+    return () => clearTimeout(t);
+  }, [settings.check_shortcut]);
   useEffect(() => {
     invoke<WordsStatus>("words_status").then(setStatus);
     invoke<VoiceStatus>("voice_status").then((v) => setCanSpeak(v.speak));
@@ -404,6 +413,19 @@ function LearningSection({ settings, save }: { settings: Settings; save: (change
       ) : (
         <p className="hint">Reading words aloud needs the Voice part (Settings → Storage).</p>
       )}
+
+      <h2>Check my writing</h2>
+      <label className={settings.check_shortcut ? "choice wide on" : "choice wide"}>
+        <input type="checkbox" checked={settings.check_shortcut} onChange={(e) => save({ check_shortcut: e.target.checked })} />
+        <span className="choice-label">Ctrl+Alt+M checks the English I've selected</span>
+      </label>
+      {settings.check_shortcut && !shortcutOk && (
+        <p className="hint warning">Another app is using Ctrl+Alt+M, so it won't reach Mochi. "Check copied text" in Mochi's ⋯ menu still works.</p>
+      )}
+      <p className="hint">
+        Select something you wrote in any app and press the shortcut (with nothing selected, a short message box is checked whole).
+        Mochi reads only that text, only when you press it, never password boxes, and checks it with its own AI on this computer.
+      </p>
 
       {status && !status.ready && (
         <p className="hint">

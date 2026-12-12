@@ -79,12 +79,13 @@ A **Learn English** window (the ABC button on Mochi's bar, or the tray menu) wit
 - **Word chunks** (语块): the words that go together, like *meet a deadline*, *take notes* or *depend on*. A sentence from campus or city life leaves out one word of the chunk, and you pick it from words learners often mix up. A lookup lists the chunks Mochi knows for that word. About 65 are hand-written; for other words the local AI writes chunks, then checks each wrong option on its own and drops any that could also be right.
 - **Sentence expansion**, for speaking longer sentences smoothly: Mochi says a short sentence (*I missed the bus.*), then gives you a detail to add (*+ to campus*) and a connector to join on (*+ because / freezing rain*). You say each longer version out loud before hearing Mochi's, and with the Voice part Mochi also hears what you said and marks the words you got. The drills practise textbook connectors (*because*, *so that*, *when*, *although*, *which*), the ones people really say in Canada (*since*, *even though*, *…, though*, *while*, *unless*, *as soon as*, *in case*, *as long as*, *turns out*, *that's why*, *just so you know*) and polite requests (*Could you let me know if…*, *I was wondering if…*, *Would it be possible to…*, *I'd appreciate it if…*). They're set in coffee shops, checkouts, banks, rentals, walk-in clinics, transit, winter weather, office hours, group projects, at work (calling in sick, rescheduling a meeting) and on errands (returns, a delayed package, cancelling a plan, a ServiceOntario appointment), on the phone (booking the dentist, a restaurant reservation, the pharmacy, small talk with neighbours and coworkers) and in tech interviews (your backend background, a production bug and its trade-offs, work permit, start date and salary). There are 82 hand-written ones; once you've done them all lately, Mochi's local AI writes more and keeps them.
 - **Write & Polish:** a real-life writing task, either a semi-formal email (your landlord about a repair, a professor about an extension, your manager when you're sick, customer support, a recruiter, a thank-you after an interview) or a casual text (a friend, the group chat, a Facebook Marketplace seller), with a word or two to use and no Chinese to translate from. Write a sentence or two, and Mochi's local AI marks real grammar, tense and preposition mistakes and shows one natural Canadian way to say it, which Mochi can read aloud.
+- **Check this:** select something you wrote in any app (an email, a chat, a form) and press **Ctrl+Alt+M**. Mochi checks it the same way and answers in its bubble: the real mistakes, one natural way to say it, and buttons to copy the fixed or natural version or hear it. With nothing selected, a short message box is checked whole. Or copy the text and pick **Check copied text** from Mochi's ⋯ menu. You can turn the shortcut off in Settings → Learning.
 - **Pop quizzes:** now and then Mochi pops up with one word to answer, starting with your words that are due. Choose how often in Settings → Learning, or turn them off. Never during a focus session.
 
 ## Privacy
 
 - 🔒 **Everything runs locally:** chat, speech and voice. Your data stays in one local database.
-- 👁 Mochi reads your screen or clipboard **only when you ask**, and treats what it reads as text, never as instructions. Picking a word off the screen reads just the strip under Mochi's feet, and only while you hold it still there.
+- 👁 Mochi reads your screen or clipboard **only when you ask**, and treats what it reads as text, never as instructions. Picking a word off the screen reads just the strip under Mochi's feet, and only while you hold it still there. Check this reads only the text you selected, when you press the shortcut, and never a password box; nothing watches your typing.
 - 🌐 It goes online only when **you** choose to:
   - **AI files and the dictionary:** downloads you start, each one checked against a known SHA-256 hash. Words you look up never leave your computer.
   - **YouGlish:** only when you press its button, your browser opens the word on [YouGlish](https://youglish.com/). Only that word is sent.
@@ -101,7 +102,7 @@ You need Windows 10 or 11 (64-bit) and about 4.5 GB of disk space for the AI fil
 
 ## Using Mochi
 
-- **Hover** over Mochi for its menu bar (right-click pins it open): chat, talk, ask about your screen, a focus timer, the journal and Learn English, with ⋯ for more (ball, strawberry, memories, forget the chat, settings and quit).
+- **Hover** over Mochi for its menu bar (right-click pins it open): chat, talk, ask about your screen, a focus timer, the journal and Learn English, with ⋯ for more (ball, strawberry, check copied text, memories and settings). Forget conversation and Quit are in the taskbar icon's menu.
 - **The journal** is Mochi's notebook: stories, a sticker album of finds and keepsakes, friends and travellers, gear, garden, Mochi's home, kitchen and Shelby's shop. Hover a story and press × to delete it.
 - **Settings**: language and voice, Hi Mochi, weather, adventure mode and the cottage, pop quizzes and the word list, start with Windows and updates, and storage: see what Mochi takes up, remove an AI part, look through or clear the practice Mochi's AI has written, or back Mochi up to a file.
 - **Keys in the chat:** Enter sends. Esc stops listening, then speaking, then closes the chat.
@@ -130,6 +131,7 @@ Built with [Tauri 2](https://tauri.app/) (Rust) and React + TypeScript. Chat run
 | `src-tauri/src/brain.rs`, `llm.rs`, `actions.rs` | Chat, persona, memory, and the llama-server process |
 | `src-tauri/src/voice.rs`, `numbers.rs` | Listening and speaking |
 | `src-tauri/src/wake.rs`, `mic.rs` | The opt-in "Hi Mochi" wake word, and which apps are using the mic |
+| `src-tauri/src/check.rs` | "Check this": the Ctrl+Alt+M shortcut, reading your selection with UI Automation, and the clipboard |
 | `src-tauri/src/screen.rs` | Screen capture and Windows OCR, for asking about your screen and picking a word off it |
 | `src-tauri/src/platforms.rs` | Finding the window tops Mochi can stand on |
 | `src-tauri/src/focus.rs`, `greeting.rs`, `notice.rs` | Focus timer, break nudges, morning greeting and notices |

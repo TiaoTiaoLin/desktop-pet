@@ -13,11 +13,10 @@ export type BarAction =
   | "learn"
   | "ball"
   | "strawberry"
-  | "forget"
+  | "check"
   | "settings"
   | "wake-pause"
-  | "wake-resume"
-  | "quit";
+  | "wake-resume";
 
 /** What Windows' media controls say is playing. */
 export type NowPlaying = { title: string; artist: string; playing: boolean };
@@ -68,20 +67,17 @@ const HoverBar = forwardRef<HTMLDivElement, Props>(function HoverBar(
       { action: "ball", icon: <Icon name="ball" />, label: "Play ball" },
       { action: "strawberry", icon: <Icon name="strawberry" />, label: "Give a strawberry" },
     ],
+    [{ action: "check", icon: <Icon name="pencil" />, label: "Check copied text" }],
     [
       { action: "memories", icon: <Icon name="notebook" />, label: "What Mochi remembers" },
-      { action: "forget", icon: <Icon name="broom" />, label: "Forget this chat" },
-    ],
-    [
       { action: "settings", icon: <Icon name="cog" />, label: "Settings" },
-      { action: "quit", icon: <Icon name="power" />, label: "Quit Mochi" },
     ],
   ];
 
   const button = (item: Item) => (
     <button
       key={item.action}
-      className={item.action === "quit" ? "bar-btn danger" : "bar-btn"}
+      className="bar-btn"
       aria-label={item.label}
       onPointerEnter={() => setHovered(item.label)}
       onPointerLeave={() => setHovered(null)}
