@@ -494,6 +494,10 @@ fn notice_action(app: AppHandle, action: String) -> Result<(), String> {
             let _ = app.emit("words-changed", ());
         }
         ["learn", word] => show_learn_window(&app, Some(word)),
+        ["pick-undo", word] => {
+            app.state::<Arc<Db>>().word_remove(word)?;
+            let _ = app.emit("words-changed", ());
+        }
         ["update", "install"] => app.state::<update::Updates>().install(&app),
         _ => {}
     }

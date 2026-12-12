@@ -128,6 +128,13 @@ pub fn real_done(db: &Db, skill: Skill, key: &str, ok: bool) {
     }
 }
 
+/// A word Mochi picked off the screen, shown on the card in its paws.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct WordCard {
+    pub text: String,
+    pub zh: String,
+}
+
 impl Default for Words {
     fn default() -> Self {
         Words { dict: Mutex::new(None), pending: Mutex::new(None), last_pop: Mutex::new(Instant::now()), writing: Default::default() }
@@ -146,6 +153,19 @@ impl Words {
             *guard = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX).ok();
         }
         guard.as_ref().map(f)
+    }
+
+    /// The dictionary word for something read off the screen, as Mochi's
+    /// little card shows it ("Deadlines" → deadline · 最后期限), or None if
+    /// it isn't a word the dictionary knows.
+    pub fn card(&self, app: &AppHandle, token: &str) -> Option<WordCard> {
+        self.with_dict(app, |c| {
+            let entry = dict::lookup(c, token)?;
+            let word = entry.base.unwrap_or(entry.word);
+            let f = quiz::forms(c, &word)?;
+            Some(WordCard { text: f.word, zh: f.zh })
+        })
+        .flatten()
     }
 
     /// Lets go of the dictionary file, so it can be deleted or replaced.

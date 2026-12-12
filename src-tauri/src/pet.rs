@@ -20,7 +20,9 @@ use crate::platforms::{self, Platform};
 use crate::db::Db;
 use crate::garden::{self, Garden, Kind, PlantView};
 use crate::toy::{self, Bounds, Toy, ToyKind};
+use crate::notice::Notice;
 use crate::weather::Outfit;
+use crate::words::WordCard;
 
 const TICK: Duration = Duration::from_millis(16);
 /// While Mochi sits still and the cursor is far away, the loop only needs to
@@ -31,6 +33,12 @@ const WALK_SPEED: f64 = 32.0; // logical px/s: a slow, heavy waddle
 const MAX_THROW: f64 = 3500.0; // logical px/s
 const BOUNCE_MIN: f64 = 900.0; // landing speed above which the pet bounces
 const DRAG_THRESHOLD: f64 = 5.0; // logical px of movement before a press counts as a drag
+/// Picking a word off the screen: held within PICK_STILL logical px for
+/// PICK_AFTER_MS reads the word under the feet; moving PICK_DROP px from
+/// there drops the card.
+const PICK_STILL: f64 = 4.0;
+const PICK_AFTER_MS: u64 = 500;
+const PICK_DROP: f64 = 16.0;
 /// Landing this hard (logical px/s) leaves the pet dizzy.
 const DIZZY_SPEED: f64 = 1900.0;
 /// No keyboard or mouse input this long means you've stepped away...
@@ -130,6 +138,8 @@ pub enum Cmd {
     AdventureMode(bool),
     /// Mochi's cottage shown in the garden, or hidden.
     Cottage(bool),
+    /// The word read under Mochi's feet during drag `seq` (None: no word there).
+    WordPicked { seq: u64, card: Option<WordCard> },
 }
 
 /// What the scenery strip needs to know, sent when it changes.
@@ -235,6 +245,12 @@ pub enum Anim {
     Cook,
     /// On a trip in adventure mode: walking on the spot while the place goes by.
     Trek,
+    /// Held still over a word while being dragged: looking down to read it.
+    Peek,
+    /// Hugging a word card picked off the screen.
+    HoldWord,
+    /// Tucking that word card away: it's saved.
+    TuckWord,
 }
 
 impl Anim {
@@ -329,6 +345,20 @@ struct Drag {
     moved: bool,
     was_grounded: bool,
     trail: VecDeque<(Instant, f64, f64)>,
+    /// Since when, and where, the cursor has been resting.
+    still: (Instant, f64, f64),
+    /// The word under Mochi's feet was already read at this resting spot.
+    read_here: bool,
+    pick: Pick,
+}
+
+/// Picking a word off the screen while being dragged.
+enum Pick {
+    None,
+    /// Reading the word under the feet (the read with this number).
+    Reading(u64),
+    /// Hugging the card for the word read at this cursor spot.
+    Holding(WordCard, (f64, f64)),
 }
 
 enum Mode {
@@ -435,6 +465,13 @@ struct Pet {
     trail_geometry: Option<(i32, i32, u32, u32)>,
     trail_shown: Option<bool>,
     trail_sent: Option<TrailState>,
+    /// Numbers each word read, so a late answer for an old drag is ignored.
+    pick_seq: u64,
+    /// The word card Mochi is falling with after you let go, and whether it
+    /// was new to your words; then the card being tucked away on landing.
+    carrying: Option<(WordCard, bool)>,
+    tucking: Option<WordCard>,
+    card_sent: Option<Option<WordCard>>,
 }
 
 pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::Result<PetHandle> {
@@ -509,6 +546,10 @@ pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::R
         trail_geometry: None,
         trail_shown: None,
         trail_sent: None,
+        pick_seq: 0,
+        carrying: None,
+        tucking: None,
+        card_sent: None,
     };
     // Front to back: Mochi, the trail scenery, the garden. Each owns the one
     // in front of it, so Windows keeps that order without help.
@@ -702,12 +743,20 @@ impl Pet {
                     self.hard_landing = false;
                     self.jumping = false;
                     self.surface = Surface::Floor;
+                    // Caught mid-fall with a card: it's saved all the same.
+                    if let Some((card, added)) = self.carrying.take() {
+                        self.saved_notice(&card, added);
+                    }
+                    self.tucking = None;
                     self.mode = Mode::Dragging(Drag {
                         offset: (cx - self.x, cy - self.y),
                         start: (cx, cy),
                         moved: false,
                         was_grounded,
                         trail: VecDeque::new(),
+                        still: (Instant::now(), cx, cy),
+                        read_here: false,
+                        pick: Pick::None,
                     });
                 }
             }
@@ -719,10 +768,21 @@ impl Pet {
                     self.mode = self.release(d);
                 }
             }
+            Cmd::WordPicked { seq, card } => {
+                if let Mode::Dragging(d) = &mut self.mode {
+                    if matches!(d.pick, Pick::Reading(s) if s == seq) {
+                        d.pick = match card {
+                            Some(card) => Pick::Holding(card, (d.still.1, d.still.2)),
+                            None => Pick::None,
+                        };
+                    }
+                }
+            }
             Cmd::Reset => self.place_at_start(),
             Cmd::Resync => {
                 self.garden_sent = None;
                 self.last_sent = None;
+                self.card_sent = None;
                 self.hovering = None;
                 self.last_gaze = None;
             }
@@ -1032,6 +1092,7 @@ impl Pet {
             while d.trail.len() > 2 && now.duration_since(d.trail[0].0) > Duration::from_millis(100) {
                 d.trail.pop_front();
             }
+            self.step_pick(&mut d, cx, cy, now);
         }
         // The webview can miss the mouse-up when the cursor outruns the window,
         // so the real button state decides when the drag ends.
@@ -1041,7 +1102,67 @@ impl Pet {
         Mode::Dragging(d)
     }
 
-    fn release(&mut self, d: Drag) -> Mode {
+    /// Hold Mochi still over a word for half a second and it reads the word
+    /// under its feet (once per resting spot, off the pet thread); move away
+    /// and it drops the card again.
+    fn step_pick(&mut self, d: &mut Drag, cx: f64, cy: f64, now: Instant) {
+        let from_rest = (cx - d.still.1).hypot(cy - d.still.2);
+        if from_rest > PICK_STILL * self.scale {
+            d.still = (now, cx, cy);
+            d.read_here = false;
+            if matches!(d.pick, Pick::Reading(_)) {
+                d.pick = Pick::None;
+            }
+        }
+        if let Pick::Holding(_, (sx, sy)) = d.pick {
+            if (cx - sx).hypot(cy - sy) > PICK_DROP * self.scale {
+                d.pick = Pick::None;
+            }
+        }
+        if d.moved
+            && !d.read_here
+            && matches!(d.pick, Pick::None)
+            && now.duration_since(d.still.0) >= Duration::from_millis(PICK_AFTER_MS)
+            && crate::words::dict_ready(&self.app)
+        {
+            d.read_here = true;
+            self.pick_seq += 1;
+            d.pick = Pick::Reading(self.pick_seq);
+            let (seq, app, own, scale) = (self.pick_seq, self.app.clone(), self.own_hwnd, self.scale);
+            let (fx, fy) = (self.feet_x(), self.y + self.h);
+            thread::spawn(move || {
+                let card = crate::screen::word_at(own, fx, fy, scale)
+                    .and_then(|token| app.state::<crate::words::Words>().card(&app, &token));
+                let _ = app.state::<PetHandle>().tx.send(Cmd::WordPicked { seq, card });
+            });
+        }
+    }
+
+    /// Tells you the word is in your words now, with Undo if it's new.
+    fn saved_notice(&self, card: &WordCard, added: bool) {
+        let n = if added {
+            Notice::new("word-pick", "🔖", format!("Saved “{}” to your words! {}", card.text, card.zh))
+                .button("dismiss", "Yay!")
+                .button(format!("pick-undo:{}", card.text), "Undo")
+        } else {
+            Notice::new("word-pick", "🔖", format!("“{}” is already in your words. {}", card.text, card.zh)).button("dismiss", "OK")
+        };
+        // Not notice::show: that would make Mochi hop over its tuck.
+        let _ = self.app.emit("notice", n);
+    }
+
+    fn release(&mut self, mut d: Drag) -> Mode {
+        // Let go while hugging a word: it's saved, and tucked away on landing.
+        if let Pick::Holding(card, _) = std::mem::replace(&mut d.pick, Pick::None) {
+            let db = self.app.state::<Arc<Db>>();
+            match db.word_save(&card.text, "screen") {
+                Ok(added) => {
+                    let _ = self.app.emit("words-changed", ());
+                    self.carrying = Some((card, added));
+                }
+                Err(e) => eprintln!("[pet] saving a picked word failed: {e}"),
+            }
+        }
         if !d.moved {
             // A click, not a drag: the pet reacts to being poked.
             if let Ok(mut mood) = self.mood.lock() {
@@ -1129,6 +1250,13 @@ impl Pet {
         self.vx = 0.0;
         self.vy = 0.0;
         self.thrown = false;
+        if let Some((card, added)) = self.carrying.take() {
+            self.jumping = false;
+            self.hard_landing = false;
+            self.saved_notice(&card, added);
+            self.tucking = Some(card);
+            return Mode::Grounded { anim: Anim::TuckWord, until: Instant::now() + Duration::from_millis(1600) };
+        }
         if std::mem::take(&mut self.jumping) {
             return Mode::Grounded { anim: Anim::Happy, until: Instant::now() + Duration::from_millis(900) };
         }
@@ -1830,8 +1958,11 @@ impl Pet {
             Mode::Grounded { anim: Anim::Depart, .. } => Anim::Depart,
             _ if self.exploring && !self.live => Anim::Away,
             Mode::Grounded { anim, .. } => *anim,
+            Mode::Airborne if self.carrying.is_some() => Anim::HoldWord,
             Mode::Airborne if self.jumping => Anim::Jump,
             Mode::Airborne => Anim::Fall,
+            Mode::Dragging(Drag { pick: Pick::Reading(_), .. }) => Anim::Peek,
+            Mode::Dragging(Drag { pick: Pick::Holding(..), .. }) => Anim::HoldWord,
             Mode::Dragging(_) => Anim::Drag,
             Mode::Climbing { hang_until: None, .. } => Anim::Climb,
             Mode::Climbing { .. } => Anim::Hang,
@@ -1856,6 +1987,19 @@ impl Pet {
         }
         if self.last_sent != Some(state) && self.app.emit("pet-state", state).is_ok() {
             self.last_sent = Some(state);
+        }
+        // The word card in Mochi's paws (sent apart, as PetState is Copy).
+        if anim != Anim::TuckWord {
+            self.tucking = None;
+        }
+        let card = match (&self.mode, anim) {
+            (Mode::Dragging(Drag { pick: Pick::Holding(card, _), .. }), _) => Some(card.clone()),
+            (_, Anim::HoldWord) => self.carrying.as_ref().map(|(c, _)| c.clone()),
+            (_, Anim::TuckWord) => self.tucking.clone(),
+            _ => None,
+        };
+        if self.card_sent.as_ref() != Some(&card) && self.app.emit("pet-word", &card).is_ok() {
+            self.card_sent = Some(card);
         }
         self.place_trail(anim);
     }

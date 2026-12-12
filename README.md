@@ -72,7 +72,7 @@ A cottage stands at the end of the garden, and Mochi sometimes naps by its door.
 ### 📖 Helps you learn English
 A **Learn English** window (the ABC button on Mochi's bar, or the tray menu) with an offline English–Chinese dictionary built from ECDICT and Open English WordNet:
 - **Look up** any word: phonetics, Chinese meanings, English definitions with examples, synonyms and opposites, exam lists (中考 to GRE) and word forms. Hear it in Mochi's English voice, or press **YouGlish ↗** (also in My words) to hear real Canadian speakers say it in videos, in your browser.
-- **Save words** to your word book from a lookup or a quiz, or just tell Mochi in the chat: *"save the word serendipity"*. Saved words come back for review on a spaced schedule, further apart each time you get them right. Typing a word (spelling, dictation) counts for more than picking it from four, and a word only counts as learned once you've typed it. A word you miss is saved for you and asked once more at the end of the round; missing one you've known for a while halves its interval instead of starting over.
+- **Save words** to your word book from a lookup or a quiz, or just tell Mochi in the chat: *"save the word serendipity"*. Or **pick one off your screen**: drag Mochi onto a word and hold still for half a second. Mochi looks down, lifts the word on a little card, and saves it when you let go (with **Undo**). It reads only the small strip under its feet, only while you're dragging it, with Windows' own OCR: no AI, nothing leaves your computer. Saved words come back for review on a spaced schedule, further apart each time you get them right. Typing a word (spelling, dictation) counts for more than picking it from four, and a word only counts as learned once you've typed it. A word you miss is saved for you and asked once more at the end of the round; missing one you've known for a while halves its interval instead of starting over.
 - **Practise your words** with quizzes made straight from the dictionary: English → 中文, 中文 → English, English definition → word, synonyms, fill in the blank, word chunks, dictation and spelling. The wrong options are real words of the same kind and level. Review the words that are due, or learn new ones from a word list (中考 to GRE), with the question types you pick.
 - **Real-life English**, apart from your words: a Speak card (sentence expansion) and a Write card (Write & Polish), each with its own short round. Pick a scene (office hours, a walk-in clinic, a tech interview, booking the dentist, a call to customer service, a Marketplace chat…) to practise just that one before you need it.
 - **Spelling and listening** with whole sentences about life in Canada and at university (office hours, the TTC, a lease, a co-op interview, a snowstorm): type the missing word you hear, or the whole sentence, checked word by word. Sentences come from a hand-written set of 150, and for other words Mochi's local AI writes new ones and keeps them.
@@ -84,7 +84,7 @@ A **Learn English** window (the ABC button on Mochi's bar, or the tray menu) wit
 ## Privacy
 
 - 🔒 **Everything runs locally:** chat, speech and voice. Your data stays in one local database.
-- 👁 Mochi reads your screen or clipboard **only when you ask**, and treats what it reads as text, never as instructions.
+- 👁 Mochi reads your screen or clipboard **only when you ask**, and treats what it reads as text, never as instructions. Picking a word off the screen reads just the strip under Mochi's feet, and only while you hold it still there.
 - 🌐 It goes online only when **you** choose to:
   - **AI files and the dictionary:** downloads you start, each one checked against a known SHA-256 hash. Words you look up never leave your computer.
   - **YouGlish:** only when you press its button, your browser opens the word on [YouGlish](https://youglish.com/). Only that word is sent.
@@ -130,7 +130,7 @@ Built with [Tauri 2](https://tauri.app/) (Rust) and React + TypeScript. Chat run
 | `src-tauri/src/brain.rs`, `llm.rs`, `actions.rs` | Chat, persona, memory, and the llama-server process |
 | `src-tauri/src/voice.rs`, `numbers.rs` | Listening and speaking |
 | `src-tauri/src/wake.rs`, `mic.rs` | The opt-in "Hi Mochi" wake word, and which apps are using the mic |
-| `src-tauri/src/screen.rs` | Screen capture and Windows OCR, for asking about your screen |
+| `src-tauri/src/screen.rs` | Screen capture and Windows OCR, for asking about your screen and picking a word off it |
 | `src-tauri/src/platforms.rs` | Finding the window tops Mochi can stand on |
 | `src-tauri/src/focus.rs`, `greeting.rs`, `notice.rs` | Focus timer, break nudges, morning greeting and notices |
 | `src-tauri/src/weather.rs`, `media.rs`, `toy.rs` | Weather, music and toys |

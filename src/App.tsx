@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import Pet, { type Anim, type Feel, type Gaze, type Outfit } from "./Pet";
+import Pet, { type Anim, type Feel, type Gaze, type Outfit, type WordCard } from "./Pet";
 import type { Kind } from "./HeldItem";
 import ChatPanel from "./ChatPanel";
 import NoticeCard, { type Notice } from "./NoticeCard";
@@ -20,6 +20,8 @@ const BAR_HIDE_MS = 600;
 
 export default function App() {
   const [state, setState] = useState<PetState>({ anim: "fall", facing: -1, feel: "content", tired: false, held: null });
+  // The word card Mochi picked off the screen, while it's in its paws.
+  const [word, setWord] = useState<WordCard | null>(null);
   const [gaze, setGaze] = useState<Gaze>([0, 0]);
   const [outfit, setOutfit] = useState<Outfit | null>(null);
   const [nowPlaying, setNowPlaying] = useState<NowPlaying | null>(null);
@@ -56,6 +58,7 @@ export default function App() {
   useEffect(() => {
     const offs = [
       listen<PetState>("pet-state", (e) => setState(e.payload)),
+      listen<WordCard | null>("pet-word", (e) => setWord(e.payload)),
       listen("open-chat", () => openChat()),
       listen<boolean>("pet-hover", (e) => setHover(e.payload)),
       listen<Gaze>("pet-gaze", (e) => setGaze(e.payload)),
@@ -117,7 +120,7 @@ export default function App() {
     invoke("set_bar", { show: barWanted });
   }, [barWanted]);
   // Out of the way while Mochi is being dragged, flying, jumping or petted.
-  const barShown = barWanted && !["drag", "fall", "jump", "loved"].includes(state.anim);
+  const barShown = barWanted && !["drag", "fall", "jump", "loved", "peek", "hold_word", "tuck_word"].includes(state.anim);
 
   // Mochi moves slowly, so a few frames a second is plenty and far cheaper:
   // fewer still while it naps or sits about with nothing open.
@@ -212,7 +215,7 @@ export default function App() {
         onDoubleClick={() => openChat()}
         onContextMenu={() => (pinned ? closeBar() : setPinned(true))}
       >
-        <Pet anim={state.anim} facing={state.facing} feel={state.feel} tired={state.tired} gaze={gaze} outfit={outfit} weapon={weapon} hat={hat} held={state.held} badge={badge} listening={!!wake?.on && wake.listening} heard={heard} />
+        <Pet anim={state.anim} facing={state.facing} feel={state.feel} tired={state.tired} gaze={gaze} outfit={outfit} weapon={weapon} hat={hat} held={state.held} word={word} badge={badge} listening={!!wake?.on && wake.listening} heard={heard} />
         {focus && <FocusTimer session={focus} />}
       </div>
     </div>

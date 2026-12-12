@@ -43,6 +43,10 @@ export type Anim =
   | "return"
   | "stash"
   | "cook"
+  // Picking a word off the screen: looking down at it, holding it, tucking it away.
+  | "peek"
+  | "hold_word"
+  | "tuck_word"
   // Adventure mode: walking a trip on the spot while the place goes by.
   | "trek";
 
@@ -74,13 +78,32 @@ type Props = {
   listening?: boolean;
   /** Just heard "Hi Mochi": both ears flick up. */
   heard?: boolean;
+  /** The word Mochi picked off the screen, on its card. */
+  word?: WordCard | null;
 };
+
+/** A word on a little card: the English word and its Chinese meaning. */
+export type WordCard = { text: string; zh: string };
 
 /**
  * "Mochi": an original, chubby, always-sleepy creature, drawn facing left.
  * Placeholder art; swap for your own later.
  */
-export default function Pet({ anim, facing, feel, tired, gaze, outfit, weapon, hat, held, badge, listening = false, heard = false }: Props) {
+export default function Pet({
+  anim,
+  facing,
+  feel,
+  tired,
+  gaze,
+  outfit,
+  weapon,
+  hat,
+  held,
+  badge,
+  listening = false,
+  heard = false,
+  word = null,
+}: Props) {
   if (anim === "away") return <Signpost />;
   const warm = outfit === "cold" || outfit === "snow";
   // Setting out, on the trail and coming home, Mochi wears its adventure hat.
@@ -325,8 +348,68 @@ export default function Pet({ anim, facing, feel, tired, gaze, outfit, weapon, h
             !
           </text>
         )}
+        {/* Outside the mirrored group, so the word never reads backwards. */}
+        {anim === "hold_word" && word && <HeldWord word={word} />}
+        {anim === "tuck_word" && word && (
+          <g className="tuck">
+            <g className="tuck-card">
+              <HeldWord word={word} paws={false} />
+            </g>
+            <g className="tuck-bookmark">
+              <path d="M54 30 H 66 V 48 L 60 43 L 54 48 Z" />
+            </g>
+            <g className="sparkles tuck-sparkles">
+              <text x="40" y="26">✦</text>
+              <text x="76" y="22">✦</text>
+            </g>
+          </g>
+        )}
       </svg>
+      {/* The word again, big enough to read and above the head, where the
+          cursor (which grabs Mochi lower down) never covers it. */}
+      {(anim === "hold_word" || anim === "tuck_word") && word && (
+        <div className={`word-tag${anim === "tuck_word" ? " leaving" : ""}`}>
+          <b>{word.text}</b>
+          <span>{word.zh}</span>
+        </div>
+      )}
     </div>
+  );
+}
+
+/**
+ * The word card in Mochi's paws: it rises from under Mochi's feet (where the
+ * word was on the screen) and Mochi hugs it to its belly.
+ */
+function HeldWord({ word, paws = true }: { word: WordCard; paws?: boolean }) {
+  const text = word.text.length > 16 ? `${word.text.slice(0, 15)}…` : word.text;
+  const zh = word.zh.length > 8 ? `${word.zh.slice(0, 7)}…` : word.zh;
+  // Wide enough for the word, between a small card and Mochi's width.
+  // About 6.1 units a letter in the card's bold type, 7.5 a Chinese character.
+  const w = Math.min(98, Math.max(40, 14 + text.length * 6.1, 14 + zh.length * 7.5));
+  const x = 60 - w / 2;
+  const squeeze = text.length * 6.1 > w - 14 ? { textLength: w - 14, lengthAdjust: "spacingAndGlyphs" as const } : {};
+  return (
+    <g className="word-card">
+      <g className="card" transform="rotate(-4 60 72)">
+        <rect className="card-paper" x={x} y={58} width={w} height={zh ? 27 : 19} rx={4} />
+        <path className="card-ribbon" d={`M${x + w - 12} 58 V 66 L ${x + w - 9} 63.5 L ${x + w - 6} 66 V 58 Z`} />
+        <text className="card-word" x={60} y={70.5} textAnchor="middle" {...squeeze}>
+          {text}
+        </text>
+        {zh && (
+          <text className="card-zh" x={60} y={80} textAnchor="middle">
+            {zh}
+          </text>
+        )}
+      </g>
+      {paws && (
+        <g className="paws">
+          <ellipse className="skin" cx={x + 1} cy={73} rx={6} ry={5.5} />
+          <ellipse className="skin" cx={x + w - 1} cy={70} rx={6} ry={5.5} />
+        </g>
+      )}
+    </g>
   );
 }
 
@@ -404,6 +487,8 @@ function Eyes({ anim }: { anim: Anim }) {
     case "return":
     case "stash":
     case "cook":
+    case "hold_word":
+    case "tuck_word":
       return (
         <g className="line">
           <path d="M35 48 Q 41 41 47 48" />
@@ -415,6 +500,16 @@ function Eyes({ anim }: { anim: Anim }) {
         <g className="line spin-eyes">
           <path d={spiral(41, 46)} />
           <path d={spiral(69, 46)} />
+        </g>
+      );
+    case "peek":
+      // Wide awake, looking down at the word under its feet.
+      return (
+        <g>
+          <circle className="ink" cx="40" cy="48" r="4.6" />
+          <circle className="ink" cx="68" cy="48" r="4.6" />
+          <circle className="shine" cx="39" cy="49.6" r="1.4" />
+          <circle className="shine" cx="67" cy="49.6" r="1.4" />
         </g>
       );
     case "fall":
@@ -463,6 +558,11 @@ function Mouth({ anim, feel }: { anim: Anim; feel: Feel }) {
       return <path className="line-path" d="M48 59 Q 51.5 56 55 59 T 62 59" />;
     case "catch_snow":
       return <ellipse className="mouth-o" cx="55" cy="58" rx="4" ry="4.5" />;
+    case "peek":
+      // A small, curious "oh".
+      return <ellipse className="mouth-o" cx="55" cy="59" rx="2.4" ry="2.8" />;
+    case "hold_word":
+    case "tuck_word":
     case "happy":
     case "wave":
     case "loved":

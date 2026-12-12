@@ -1441,3 +1441,195 @@ body,
   height: 13px;
   vertical-align: -2px;
 }
+
+/* ---------- Picking a word off the screen ---------- */
+/* Peek: held still over a word, Mochi stops swinging, leans down and reaches. */
+.anim-peek .body-group {
+  transform: translateY(3px) scale(1.04, 0.95);
+}
+/* Arms stretched down past the belly, toward the word under its feet. */
+.anim-peek .arm-l {
+  transform: translate(8px, 12px) rotate(-38deg) scale(0.95, 1.25);
+}
+.anim-peek .arm-r {
+  transform: translate(-8px, 12px) rotate(38deg) scale(0.95, 1.25);
+}
+.anim-peek .eyes {
+  animation: peek-blink 2.4s ease-in-out infinite;
+}
+@keyframes peek-blink {
+  0%, 92%, 100% { transform: translateY(0); }
+  96% { transform: translateY(1px) scaleY(0.2); }
+}
+.anim-peek .shadow,
+.anim-hold_word .shadow {
+  opacity: 0;
+}
+/* Holding the word: arms in to the card, a little happy bounce. */
+.anim-hold_word .arm-l {
+  transform: rotate(-42deg);
+}
+.anim-hold_word .arm-r {
+  transform: rotate(42deg);
+}
+.anim-hold_word .body-group {
+  animation: hug-bounce 1.6s ease-in-out infinite;
+}
+@keyframes hug-bounce {
+  0%, 100% { transform: scale(1, 1); }
+  50% { transform: scale(1.02, 0.98); }
+}
+.word-card {
+  transform-box: view-box;
+  transform-origin: 60px 72px;
+  animation: lift-word 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+/* From the word under Mochi's feet up into its paws. */
+@keyframes lift-word {
+  0% { transform: translateY(30px) scale(0.55); opacity: 0.3; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+.card-paper {
+  fill: #fffdf6;
+  stroke: #3b2f4a;
+  stroke-width: 2;
+}
+.card-ribbon {
+  fill: #e0607e;
+}
+.card-word {
+  font: 700 9.5px system-ui, "Segoe UI", sans-serif;
+  fill: #3b2f4a;
+}
+.card-zh {
+  font: 500 6.5px "Microsoft YaHei", system-ui, sans-serif;
+  fill: #8a7a9e;
+}
+/* Tucked away: the card shrinks into a bookmark that floats up and fades. */
+.anim-tuck_word .body-group {
+  animation: hop 0.6s ease-out 0.3s;
+}
+.anim-tuck_word .arm {
+  animation: arm-wave 0.3s ease-in-out 3;
+}
+.tuck-card {
+  transform-box: view-box;
+  transform-origin: 60px 70px;
+  animation: tuck-card 0.45s ease-in forwards;
+}
+@keyframes tuck-card {
+  0% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(0.15) translateY(-80px); opacity: 0; }
+}
+.tuck-bookmark {
+  fill: #e0607e;
+  stroke: #3b2f4a;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  transform-box: view-box;
+  transform-origin: 60px 40px;
+  opacity: 0;
+  animation: tuck-bookmark 1.5s ease-out 0.35s forwards;
+}
+@keyframes tuck-bookmark {
+  0% { transform: translateY(14px) scale(0.6); opacity: 0; }
+  25% { transform: translateY(0) scale(1.15); opacity: 1; }
+  70% { transform: translateY(-10px) scale(1); opacity: 1; }
+  100% { transform: translateY(-24px) scale(0.9); opacity: 0; }
+}
+.tuck-sparkles text {
+  opacity: 0;
+  animation: tuck-sparkle 1.2s ease-out 0.5s forwards;
+}
+.tuck-sparkles text:nth-child(2) {
+  animation-delay: 0.65s;
+}
+@keyframes tuck-sparkle {
+  0% { opacity: 0; transform: scale(0.4); }
+  40% { opacity: 1; transform: scale(1.2); }
+  100% { opacity: 0; transform: scale(0.8) translateY(-6px); }
+}
+
+/* The word's tag above Mochi's head while it holds the card. Placed against
+   the hitbox (Mochi's own 120×100 box), so the cursor never covers it. */
+.word-tag {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 4px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 210px;
+  padding: 3px 8px 4px;
+  background: #fffdf6;
+  border: 1.5px solid #3b2f4a;
+  border-radius: 8px;
+  box-shadow: 0 2px 0 rgba(59, 47, 74, 0.18);
+  line-height: 1.15;
+  white-space: nowrap;
+  font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+  pointer-events: none;
+  transform: translateX(-50%);
+  transform-origin: 50% 100%;
+  animation: word-tag-in 0.35s ease-out 0.2s both;
+}
+.word-tag b {
+  font-size: 13px;
+  color: #3b2f4a;
+}
+.word-tag span {
+  font-size: 11px;
+  color: #8a7d99;
+}
+.word-tag b,
+.word-tag span {
+  max-width: 194px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.word-tag::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 3px;
+  border-radius: 8px 8px 0 0;
+  background: #e0607e;
+}
+.word-tag::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 7px;
+  height: 7px;
+  background: #fffdf6;
+  border: 1.5px solid #3b2f4a;
+  border-top: 0;
+  border-left: 0;
+  transform: translateX(-50%) rotate(45deg);
+}
+.word-tag.leaving {
+  animation: word-tag-out 0.4s ease-in both;
+}
+@keyframes word-tag-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(6px) scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%);
+  }
+}
+@keyframes word-tag-out {
+  from {
+    opacity: 1;
+    transform: translateX(-50%);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-6px) scale(0.9);
+  }
+}

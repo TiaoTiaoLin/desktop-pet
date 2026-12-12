@@ -128,6 +128,49 @@ struct Shot {
     bgra: Vec<u8>,
 }
 
+/// One word Windows OCR found, with its box in screen pixels.
+#[derive(Clone, Debug)]
+pub struct WordBox {
+    pub text: String,
+    pub left: f64,
+    pub top: f64,
+    pub right: f64,
+    pub bottom: f64,
+}
+
+/// The word under a point on the screen (Mochi's feet), read from a small
+/// strip around it with Mochi hidden from the capture. `scale` is the DPI
+/// factor. Blocking (about a tenth of a second): run it off the pet loop.
+pub fn word_at(own: isize, x: f64, y: f64, scale: f64) -> Option<String> {
+    let (half, above, below) = (160.0 * scale, 22.0 * scale, 34.0 * scale);
+    let (left, top) = ((x - half).round() as i32, (y - above).round() as i32);
+    let words = platform::words_in(own, left, top, (2.0 * half).round() as i32, (above + below).round() as i32).ok()?;
+    nearest_word(&words, x, y, scale)
+}
+
+/// Picks the word box closest to the point, if one is close enough, and
+/// trims the punctuation OCR keeps on it ("deadline," → "deadline").
+pub fn nearest_word(words: &[WordBox], x: f64, y: f64, scale: f64) -> Option<String> {
+    // Mochi stands on the word, so aim a little below the feet.
+    let (px, py) = (x, y + 4.0 * scale);
+    let dist = |b: &WordBox| {
+        let dx = (b.left - px).max(px - b.right).max(0.0);
+        let dy = (b.top - py).max(py - b.bottom).max(0.0);
+        // Being beside a word is worse than being a little above it.
+        dx * 1.5 + dy
+    };
+    words
+        .iter()
+        .filter_map(|b| {
+            let t = b.text.trim_matches(|c: char| !c.is_ascii_alphabetic());
+            let plain = t.len() >= 2 && t.len() <= 40 && t.chars().all(|c| c.is_ascii_alphabetic() || c == '-' || c == '\'');
+            plain.then(|| (dist(b), t))
+        })
+        .filter(|(d, _)| *d <= 18.0 * scale)
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, t)| t.to_string())
+}
+
 #[cfg(windows)]
 mod platform {
     use std::ffi::c_void;
@@ -209,6 +252,71 @@ mod platform {
         unsafe { SetWindowDisplayAffinity(own, WDA_NONE) };
 
         Ok(Shot { title: label, width: w as u32, height: h as u32, bgra: pixels? })
+    }
+
+    /// Every word OCR finds in a small screen rectangle, Mochi hidden.
+    pub fn words_in(own: isize, x: i32, y: i32, w: i32, h: i32) -> Result<Vec<super::WordBox>, String> {
+        use windows::Graphics::Imaging::{BitmapAlphaMode, BitmapPixelFormat, SoftwareBitmap};
+        use windows::Media::Ocr::OcrEngine;
+        use windows::Storage::Streams::DataWriter;
+        use windows::Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize};
+
+        let own = own as HWND;
+        unsafe { SetWindowDisplayAffinity(own, WDA_EXCLUDEFROMCAPTURE) };
+        std::thread::sleep(Duration::from_millis(60));
+        let pixels = grab(x, y, w, h);
+        unsafe { SetWindowDisplayAffinity(own, WDA_NONE) };
+        let pixels = pixels?;
+
+        // OCR reads small screen text better a little bigger.
+        let zoom: u32 = 2;
+        let (zw, zh) = (w as u32 * zoom, h as u32 * zoom);
+        let img = image::ImageBuffer::<image::Rgba<u8>, _>::from_raw(w as u32, h as u32, pixels).ok_or("bad capture")?;
+        let data = image::imageops::resize(&img, zw, zh, image::imageops::FilterType::Triangle).into_raw();
+
+        let run = || -> windows::core::Result<Vec<super::WordBox>> {
+            unsafe {
+                let _ = RoInitialize(RO_INIT_MULTITHREADED);
+            }
+            let writer = DataWriter::new()?;
+            writer.WriteBytes(&data)?;
+            let bitmap = SoftwareBitmap::CreateCopyWithAlphaFromBuffer(
+                &writer.DetachBuffer()?,
+                BitmapPixelFormat::Bgra8,
+                zw as i32,
+                zh as i32,
+                BitmapAlphaMode::Ignore,
+            )?;
+            // English words: an English engine if there is one.
+            let mut engine = None;
+            for lang in OcrEngine::AvailableRecognizerLanguages()? {
+                if lang.LanguageTag()?.to_string_lossy().starts_with("en") {
+                    engine = Some(OcrEngine::TryCreateFromLanguage(&lang)?);
+                    break;
+                }
+            }
+            let engine = match engine {
+                Some(e) => e,
+                None => OcrEngine::TryCreateFromUserProfileLanguages()?,
+            };
+            let result = engine.RecognizeAsync(&bitmap)?.get()?;
+            let z = zoom as f64;
+            let mut out = Vec::new();
+            for line in result.Lines()? {
+                for word in line.Words()? {
+                    let r = word.BoundingRect()?;
+                    out.push(super::WordBox {
+                        text: word.Text()?.to_string_lossy(),
+                        left: x as f64 + r.X as f64 / z,
+                        top: y as f64 + r.Y as f64 / z,
+                        right: x as f64 + (r.X + r.Width) as f64 / z,
+                        bottom: y as f64 + (r.Y + r.Height) as f64 / z,
+                    });
+                }
+            }
+            Ok(out)
+        };
+        run().map_err(|e| format!("OCR failed: {e}"))
     }
 
     /// Copies a screen rectangle into a top-down BGRA buffer.
@@ -321,6 +429,9 @@ mod platform {
     pub fn ocr(_: &[u8], _: u32, _: u32) -> Result<String, String> {
         Ok(String::new())
     }
+    pub fn words_in(_: isize, _: i32, _: i32, _: i32, _: i32) -> Result<Vec<super::WordBox>, String> {
+        Err("only on Windows".into())
+    }
 }
 
 #[cfg(test)]
@@ -332,6 +443,37 @@ mod tests {
         assert_eq!(tidy_cjk_spaces("你 好 世 界"), "你好世界");
         assert_eq!(tidy_cjk_spaces("hello world"), "hello world");
         assert_eq!(tidy_cjk_spaces("用 Rust 写"), "用 Rust 写");
+    }
+
+    fn b(text: &str, left: f64, top: f64, right: f64) -> WordBox {
+        WordBox { text: text.into(), left, top, right, bottom: top + 14.0 }
+    }
+
+    #[test]
+    fn picks_the_word_under_the_feet() {
+        let words = [b("the", 60.0, 104.0, 82.0), b("deadline,", 88.0, 104.0, 150.0), b("is", 156.0, 104.0, 168.0), b("above", 90.0, 80.0, 130.0)];
+        assert_eq!(nearest_word(&words, 120.0, 100.0, 1.0).as_deref(), Some("deadline"));
+        // Nothing near: no word.
+        assert_eq!(nearest_word(&words, 400.0, 100.0, 1.0), None);
+        // Numbers and stray marks are not words.
+        assert_eq!(nearest_word(&[b("2024", 100.0, 104.0, 140.0), b("—", 100.0, 104.0, 140.0)], 120.0, 100.0, 1.0), None);
+        assert_eq!(nearest_word(&[b("(don't)", 100.0, 104.0, 140.0)], 120.0, 100.0, 1.0).as_deref(), Some("don't"));
+    }
+
+    /// Reads the word under a screen point and prints how long it took. Run with:
+    /// cargo test -- --ignored live_word --nocapture  (MOCHI_AT="x,y" picks the point)
+    #[test]
+    #[ignore]
+    fn live_word() {
+        let at = std::env::var("MOCHI_AT").unwrap_or_else(|_| "400,300".into());
+        let (x, y) = at.split_once(',').map(|(a, b)| (a.trim().parse().unwrap(), b.trim().parse().unwrap())).unwrap();
+        for _ in 0..3 {
+            let t = std::time::Instant::now();
+            let w = word_at(0, x, y, 1.0);
+            println!("{w:?} in {} ms", t.elapsed().as_millis());
+        }
+        let all = platform::words_in(0, x as i32 - 160, y as i32 - 22, 320, 56).unwrap_or_default();
+        println!("all words in the strip: {:?}", all.iter().map(|b| b.text.as_str()).collect::<Vec<_>>());
     }
 
     /// Captures the real screen and runs OCR. Run with:
