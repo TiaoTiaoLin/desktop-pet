@@ -1106,6 +1106,15 @@ body,
   white-space: normal;
   font: 12px/1.4 system-ui, "Microsoft YaHei UI", sans-serif;
 }
+.check-orig {
+  margin: 0 0 6px;
+  color: #6b5e7a;
+  font-style: italic;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
 .check-fixes {
   margin: 0 0 6px;
   padding-left: 16px;

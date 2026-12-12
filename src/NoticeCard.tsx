@@ -88,6 +88,7 @@ function CheckBody({ check }: { check: CheckView }) {
 
   return (
     <div className="check-body">
+      <p className="check-orig" title={check.text}>“{check.text}”</p>
       {check.mistakes.length > 0 && (
         <ul className="check-fixes">
           {check.mistakes.map((m, i) => (

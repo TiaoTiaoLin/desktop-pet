@@ -50,8 +50,8 @@ impl ReadError {
             (ReadError::TooLong, _) => "That's a lot! Select a sentence or two and I'll check those.".into(),
             (ReadError::Nothing, From::Clipboard) => "There's no text on your clipboard. Copy what you wrote, then ask me again.".into(),
             (ReadError::Nothing | ReadError::Failed, From::Selection) => format!(
-                "I couldn't see any selected text. Select what you wrote and press {SHORTCUT_LABEL}, \
-                 or copy it and pick “Check copied text” from my menu."
+                "I couldn't see any selected text. Select what you wrote and press {SHORTCUT_LABEL}. \
+                 Some apps (like WeChat) don't share it with me: copy it instead and pick “Check copied text” from my menu."
             ),
             (ReadError::Failed, From::Clipboard) => "I couldn't read your clipboard just now.".into(),
         }
@@ -63,8 +63,13 @@ fn clean(text: &str) -> String {
     text.chars().filter(|&c| c != '\u{fffc}' && c != '\u{fffd}' && (!c.is_control() || c.is_whitespace())).collect()
 }
 
-/// Picks the text to check from what's selected, or from the whole field
-/// when nothing is selected and the field is short (a chat box).
+/// The most a whole box (nothing selected) may hold to be checked whole.
+const WHOLE_MAX_CHARS: usize = 300;
+
+/// Picks the text to check from what's selected, or from the whole box when
+/// nothing is selected and it's one short line (a chat box). Some apps
+/// report an empty selection even when text is highlighted, so a longer or
+/// multi-line box is never checked whole: that would check the wrong text.
 pub fn choose(selected: &str, whole: Option<&str>) -> Result<String, ReadError> {
     let selected = clean(selected);
     let whole = whole.map(clean);
@@ -73,10 +78,8 @@ pub fn choose(selected: &str, whole: Option<&str>) -> Result<String, ReadError> 
         return Ok(selected.to_string());
     }
     match whole.as_deref().map(str::trim) {
-        Some(w) if w.is_empty() => Err(ReadError::Nothing),
-        Some(w) if w.chars().count() <= polish::CHECK_MAX_CHARS => Ok(w.to_string()),
-        Some(_) => Err(ReadError::TooLong),
-        None => Err(ReadError::Nothing),
+        Some(w) if !w.is_empty() && !w.contains(['\n', '\r']) && w.chars().count() <= WHOLE_MAX_CHARS => Ok(w.to_string()),
+        _ => Err(ReadError::Nothing),
     }
 }
 
@@ -237,10 +240,10 @@ mod platform {
                         }
                     }
                 }
-                // Only peek at the whole field when nothing is selected; a
+                // Only peek at the whole box when nothing is selected; a
                 // little past the limit is enough to know it's too long.
                 let whole = if selected.trim().is_empty() {
-                    tp.DocumentRange().and_then(|r| r.GetText(super::polish::CHECK_MAX_CHARS as i32 + 1)).ok().map(|b| b.to_string())
+                    tp.DocumentRange().and_then(|r| r.GetText(super::WHOLE_MAX_CHARS as i32 + 1)).ok().map(|b| b.to_string())
                 } else {
                     None
                 };
@@ -347,10 +350,71 @@ mod tests {
     fn uses_the_selection_or_a_short_field() {
         assert_eq!(choose("  I has a car. ", Some("whatever")).unwrap(), "I has a car.");
         assert_eq!(choose("", Some("see you tmr, i will bring the book")).unwrap(), "see you tmr, i will bring the book");
-        assert_eq!(choose("", Some(&"word ".repeat(200))), Err(ReadError::TooLong));
+        assert_eq!(choose("", Some(&"word ".repeat(200))), Err(ReadError::Nothing));
+        // A note of several lines with nothing selected: maybe the app hid the selection.
+        assert_eq!(choose("", Some("https://house.51.ca/rental/693146\nleave it as is")), Err(ReadError::Nothing));
         assert_eq!(choose("", Some("   ")), Err(ReadError::Nothing));
         assert_eq!(choose("", None), Err(ReadError::Nothing));
         assert_eq!(choose("\u{fffc}", None), Err(ReadError::Nothing));
+    }
+
+    /// Waits until a window whose title contains MOCHI_WAIT_FOR is in front,
+    /// gives you 4 seconds to select something, then prints everything UI
+    /// Automation reports about the focused element. Run with:
+    /// MOCHI_WAIT_FOR=Typora cargo test -- --ignored diagnose_focus --nocapture
+    #[test]
+    #[ignore]
+    #[cfg(windows)]
+    fn diagnose_focus() {
+        use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
+        use windows::Win32::UI::Accessibility::*;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowTextW};
+
+        let want = std::env::var("MOCHI_WAIT_FOR").unwrap_or_default();
+        let title = || unsafe {
+            let mut buf = [0u16; 256];
+            let n = GetWindowTextW(GetForegroundWindow(), buf.as_mut_ptr(), 256);
+            String::from_utf16_lossy(&buf[..n.max(0) as usize])
+        };
+        let start = std::time::Instant::now();
+        while !title().contains(&want) {
+            assert!(start.elapsed().as_secs() < 600, "the window never came to the front");
+            std::thread::sleep(std::time::Duration::from_millis(300));
+        }
+        println!("front: {}", title());
+        std::thread::sleep(std::time::Duration::from_secs(4));
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let ua: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).unwrap();
+            let el = ua.GetFocusedElement().unwrap();
+            println!(
+                "focused: type {:?} class {:?} framework {:?} name {:?}",
+                el.CurrentControlType().map(|t| t.0),
+                el.CurrentClassName().map(|b| b.to_string()),
+                el.CurrentFrameworkId().map(|b| b.to_string()),
+                el.CurrentName().map(|b| b.to_string().chars().take(80).collect::<String>())
+            );
+            match el.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId) {
+                Ok(tp) => {
+                    let ranges = tp.GetSelection().unwrap();
+                    let n = ranges.Length().unwrap_or(0);
+                    println!("selection ranges: {n}");
+                    for i in 0..n {
+                        let r = ranges.GetElement(i).unwrap();
+                        println!("  [{i}] {:?}", r.GetText(-1).map(|b| b.to_string()));
+                        if let Ok(e) = r.GetEnclosingElement() {
+                            println!("      enclosing: type {:?} name {:?}", e.CurrentControlType().map(|t| t.0), e.CurrentName().map(|b| b.to_string().chars().take(60).collect::<String>()));
+                        }
+                    }
+                    println!("document: {:?}", tp.DocumentRange().and_then(|r| r.GetText(400)).map(|b| b.to_string()));
+                }
+                Err(e) => println!("no TextPattern: {e}"),
+            }
+            if let Ok(vp) = el.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId) {
+                println!("value: {:?}", vp.CurrentValue().map(|b| b.to_string().chars().take(200).collect::<String>()));
+            }
+            println!("reads as: {:?}", platform::selection());
+        }
     }
 
     /// Reads whatever is selected in the focused app after 3 seconds. Run with:

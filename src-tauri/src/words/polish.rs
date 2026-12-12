@@ -205,7 +205,10 @@ pub const CHECK_MAX_CHARS: usize = 600;
 /// Checks any English you wrote elsewhere ("Check this"): the same two
 /// passes as a writing task, with no task to go by.
 pub async fn check_any(app: &AppHandle, text: &str) -> Result<Feedback, String> {
-    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let text = without_links(text);
+    if text.is_empty() {
+        return Err("That's only a link, so there's nothing for me to check.".into());
+    }
     if text.split_whitespace().count() < 2 {
         return Err("That's only a word or two. Select a sentence and I'll check it.".into());
     }
@@ -227,6 +230,22 @@ pub async fn check_any(app: &AppHandle, text: &str) -> Result<Feedback, String> 
                    the same length. Keep the student's tone: casual stays casual (contractions, no greeting needed), \
                    polite or formal stays polite or formal. Don't use dashes.";
     ask(app, &head, &text, rewrite).await
+}
+
+/// The text with web links, emails and file paths taken out (they aren't
+/// English to check), its spaces tidied.
+pub fn without_links(text: &str) -> String {
+    let link = |w: &str| {
+        let w = w.trim_matches(|c: char| "()[]<>\"'“”‘’,;".contains(c));
+        let lower = w.to_lowercase();
+        lower.starts_with("http://")
+            || lower.starts_with("https://")
+            || lower.starts_with("www.")
+            || lower.starts_with("file:")
+            || (w.contains('@') && w.contains('.'))
+            || (w.len() > 2 && w.as_bytes()[1] == b':' && (w.contains('\\') || w.contains('/')))
+    };
+    text.split_whitespace().filter(|w| !link(w)).collect::<Vec<_>>().join(" ")
 }
 
 /// Asks the AI twice: first for the real mistakes, then for a natural rewrite.
@@ -396,6 +415,14 @@ fn changes(text: &str, corrected: &str) -> Vec<(String, String)> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn leaves_links_out_of_a_check() {
+        assert_eq!(without_links("https://house.51.ca/rental/toronto/693146"), "");
+        assert_eq!(without_links("Is this one (https://x.ca/a) still free?"), "Is this one still free?");
+        assert_eq!(without_links("email me at a.b@uoft.ca or see C:\\Docs\\cv.pdf"), "email me at or see");
+        assert_eq!(without_links("I has a car."), "I has a car.");
+    }
+
     use super::*;
 
     #[test]
