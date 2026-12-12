@@ -117,7 +117,6 @@ pub enum Cmd {
     /// Put the toy away.
     ToyAway,
     ToyPointerDown,
-    ClearGarden,
     /// You pulled up a plant (from the journal).
     PullUp(i64),
     /// You chose which seed Mochi plants next.
@@ -823,11 +822,6 @@ impl Pet {
                 }
             }
             Cmd::ToyAway => self.put_toy_away(),
-            Cmd::ClearGarden => {
-                self.garden.clear();
-                self.task = None;
-                self.update_garden(true);
-            }
             Cmd::PullUp(id) => {
                 self.garden.remove(&[id]);
                 self.update_garden(true);

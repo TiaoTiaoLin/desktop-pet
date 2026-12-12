@@ -298,10 +298,6 @@ impl Garden {
         }
         Some(kind)
     }
-
-    pub fn clear(&mut self) {
-        self.plants.clear();
-    }
 }
 
 pub fn now() -> i64 {

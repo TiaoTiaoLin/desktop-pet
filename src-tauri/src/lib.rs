@@ -921,16 +921,15 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let learn = item("learn", "Learn English…")?;
     let settings = item("settings", "Settings…")?;
     let setup = item("setup", "Download AI files…")?;
-    let reset = item("reset", "Reset position")?;
+    let reset = item("reset", "Bring Mochi back")?;
     let forget = item("forget", "Forget conversation")?;
-    let clear_garden = item("clear_garden", "Clear Mochi's garden")?;
     let quit = item("quit", "Quit")?;
     let sep1 = PredefinedMenuItem::separator(app)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
     let sep3 = PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(
         app,
-        &[&talk, &journal, &learn, &memories, &settings, &setup, &sep1, &focus, &focus_stop, &sep2, &reset, &forget, &clear_garden, &sep3, &quit],
+        &[&talk, &journal, &learn, &memories, &settings, &setup, &sep1, &focus, &focus_stop, &sep2, &reset, &forget, &sep3, &quit],
     )?;
 
     let mut tray = TrayIconBuilder::with_id("pet-tray")
@@ -949,7 +948,6 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             "focus_stop" => app.state::<Focus>().stop(app),
             "reset" => send(app, Cmd::Reset),
             "forget" => forget_conversation(app),
-            "clear_garden" => send(app, Cmd::ClearGarden),
             "quit" => app.exit(0),
             _ => {}
         });
