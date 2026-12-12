@@ -22,6 +22,7 @@ export type Settings = {
   adventure_mode: boolean;
   cottage: boolean;
   garden: boolean;
+  hide_fullscreen: boolean;
   wake_word: boolean;
   wake_sensitivity: number;
   quiz_pops: "off" | "sometimes" | "often";
@@ -317,8 +318,16 @@ export default function SettingsView() {
                   just as much. Uses a little more CPU.
                 </span>
               </label>
+              <label className={settings.hide_fullscreen ? "choice wide on" : "choice wide"}>
+                <input type="checkbox" checked={settings.hide_fullscreen} onChange={(e) => save({ hide_fullscreen: e.target.checked })} />
+                <span className="choice-label">Step aside for games and videos</span>
+                <span className="meta">
+                  While a game, video or presentation fills the screen, Mochi and everything above hide, and come back when
+                  it's done. Notices wait for you.
+                </span>
+              </label>
             </div>
-            <p className="hint">Turn them all off and only Mochi stays on your desktop.</p>
+            <p className="hint">With the garden and trips off, only Mochi stays on your desktop.</p>
           </>
         )}
 

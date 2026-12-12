@@ -201,7 +201,7 @@ impl Wake {
             && !self.paused.load(Ordering::SeqCst)
             && !quiet
             && !app.state::<Voice>().is_listening()
-            && !fullscreen_app();
+            && !crate::fullscreen::active();
         if !basics {
             self.update(app, |s| s.waiting_for.clear());
             return false;
@@ -376,23 +376,6 @@ fn tuning(sensitivity: u8) -> (f32, f32) {
         4 => (0.18, 2.5),
         _ => (0.12, 3.0),
     }
-}
-
-/// A fullscreen app, game or presentation is up: don't listen then.
-#[cfg(windows)]
-fn fullscreen_app() -> bool {
-    use windows_sys::Win32::UI::Shell::{
-        QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState,
-    };
-    let mut state = 0;
-    // SAFETY: writes one integer.
-    let ok = unsafe { SHQueryUserNotificationState(&mut state) } == 0;
-    ok && matches!(state, QUNS_BUSY | QUNS_RUNNING_D3D_FULL_SCREEN | QUNS_PRESENTATION_MODE)
-}
-
-#[cfg(not(windows))]
-fn fullscreen_app() -> bool {
-    false
 }
 
 #[cfg(test)]

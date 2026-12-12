@@ -4,6 +4,7 @@ mod brain;
 mod check;
 mod db;
 mod files;
+mod fullscreen;
 mod focus;
 mod garden;
 mod greeting;
@@ -330,7 +331,7 @@ fn settings_set(app: AppHandle, settings: Settings) -> Result<Settings, String> 
     let _ = app.emit("settings-changed", &saved);
     app.state::<Weather>().refresh_now();
     send(&app, Cmd::AdventureMode(saved.adventure_mode));
-    send(&app, Cmd::Desktop { garden: saved.garden, cottage: saved.cottage });
+    send(&app, Cmd::Desktop { garden: saved.garden, cottage: saved.cottage, hide_fullscreen: saved.hide_fullscreen });
     app.state::<wake::Wake>().configure(&app, saved.wake_word, saved.wake_sensitivity);
     check::apply_settings(&app);
     Ok(saved)

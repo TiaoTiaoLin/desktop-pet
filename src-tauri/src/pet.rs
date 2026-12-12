@@ -28,6 +28,10 @@ const TICK: Duration = Duration::from_millis(16);
 /// While Mochi sits still and the cursor is far away, the loop only needs to
 /// notice when to start something new, so it wakes far less often.
 const CALM_TICK: Duration = Duration::from_millis(100);
+/// While stepped aside for a fullscreen app: just commands, and a check now and then.
+const ASIDE_TICK: Duration = Duration::from_millis(250);
+/// How often to look for a fullscreen app.
+const FULLSCREEN_CHECK: Duration = Duration::from_millis(1500);
 const GRAVITY: f64 = 2600.0; // logical px/s²
 const WALK_SPEED: f64 = 32.0; // logical px/s: a slow, heavy waddle
 const MAX_THROW: f64 = 3500.0; // logical px/s
@@ -135,8 +139,9 @@ pub enum Cmd {
     Cook,
     /// Adventure mode on or off: trips are walked on the taskbar, or away.
     AdventureMode(bool),
-    /// The garden shown on the desktop, and Mochi's cottage in it.
-    Desktop { garden: bool, cottage: bool },
+    /// The garden shown on the desktop, Mochi's cottage in it, and whether
+    /// everything steps aside for a fullscreen game or video.
+    Desktop { garden: bool, cottage: bool, hide_fullscreen: bool },
     /// The word read under Mochi's feet during drag `seq` (None: no word there).
     WordPicked { seq: u64, card: Option<WordCard> },
 }
@@ -453,6 +458,12 @@ struct Pet {
     cottage: bool,
     /// The garden is on the desktop. Off: hidden, and Mochi leaves it be.
     garden_on: bool,
+    /// Step aside while a fullscreen game, video or presentation is up.
+    hide_fullscreen: bool,
+    /// Stepped aside for one right now: every window hidden, and the loop resting.
+    stepped_aside: bool,
+    /// When fullscreen was last checked.
+    fullscreen_checked: Instant,
     task: Option<Task>,
     /// Out on an adventure.
     exploring: bool,
@@ -542,6 +553,9 @@ pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::R
             s.cottage && s.garden
         },
         garden_on: app.state::<crate::settings::SettingsStore>().get().garden,
+        hide_fullscreen: app.state::<crate::settings::SettingsStore>().get().hide_fullscreen,
+        stepped_aside: false,
+        fullscreen_checked: Instant::now(),
         task: None,
         exploring: false,
         berries: 0,
@@ -585,6 +599,13 @@ pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::R
                 pet.handle(cmd);
                 busy = true;
             }
+            // A fullscreen game or video: everything hidden, and Mochi rests
+            // until it's over (its mood and the garden wait too).
+            if pet.step_aside() {
+                thread::sleep(ASIDE_TICK);
+                last = Instant::now();
+                continue;
+            }
             pet.tick(dt, elapsed.as_secs_f64().min(1.0), frames);
 
             let frame = if pet.calm() && !busy { CALM_TICK } else { TICK };
@@ -598,6 +619,34 @@ pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::R
 }
 
 impl Pet {
+    /// Hides every window while a fullscreen game, video or presentation is
+    /// up, and brings them back after. True while stepped aside.
+    fn step_aside(&mut self) -> bool {
+        if self.fullscreen_checked.elapsed() < FULLSCREEN_CHECK {
+            return self.stepped_aside;
+        }
+        self.fullscreen_checked = Instant::now();
+        // Never while you're holding Mochi.
+        let aside = self.hide_fullscreen && !matches!(self.mode, Mode::Dragging(_)) && crate::fullscreen::active();
+        if aside != self.stepped_aside {
+            self.stepped_aside = aside;
+            show_quietly(&self.win, !aside);
+            for win in [&self.trail_win, &self.toy_win].into_iter().flatten() {
+                let _ = win.hide();
+            }
+            self.trail_shown = Some(false);
+            if !aside && self.toy.is_some() {
+                if let Some(w) = &self.toy_win {
+                    let _ = w.show();
+                }
+            }
+            // The garden follows stepped_aside.
+            self.garden_shown = None;
+            self.place_garden();
+        }
+        self.stepped_aside
+    }
+
     fn cursor(&self) -> Option<(f64, f64)> {
         input::cursor_position()
     }
@@ -692,7 +741,7 @@ impl Pet {
             let _ = win.set_ignore_cursor_events(true);
             self.garden_geometry = Some(geo);
         }
-        let show = self.garden_on && (!self.garden.plants.is_empty() || self.visitor || self.cottage);
+        let show = self.garden_on && !self.stepped_aside && (!self.garden.plants.is_empty() || self.visitor || self.cottage);
         if self.garden_shown != Some(show) {
             let _ = if show { win.show() } else { win.hide() };
             self.garden_shown = Some(show);
@@ -888,7 +937,8 @@ impl Pet {
                 self.visitor = here;
                 self.place_garden();
             }
-            Cmd::Desktop { garden, cottage } => {
+            Cmd::Desktop { garden, cottage, hide_fullscreen } => {
+                self.hide_fullscreen = hide_fullscreen;
                 self.garden_on = garden;
                 self.cottage = cottage && garden;
                 self.garden.keep_clear = if self.cottage { COTTAGE_CLEAR } else { 0.0 };
@@ -1481,7 +1531,7 @@ impl Pet {
         self.toy_last_pos = None;
         self.play_until = None;
         self.bored_until = None;
-        if let Some(w) = &self.toy_win {
+        if let Some(w) = self.toy_win.as_ref().filter(|_| !self.stepped_aside) {
             let _ = w.show();
         }
     }
@@ -2036,6 +2086,20 @@ impl Pet {
             self.trail_shown = Some(show);
         }
     }
+}
+
+/// Shows or hides Mochi's window without taking focus from what you're doing.
+fn show_quietly(win: &WebviewWindow, show: bool) {
+    #[cfg(windows)]
+    if let Ok(w) = win.hwnd() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE, SW_SHOWNOACTIVATE};
+        // SAFETY: shows or hides our own window.
+        unsafe {
+            ShowWindow(w.0 as _, if show { SW_SHOWNOACTIVATE } else { SW_HIDE });
+        }
+        return;
+    }
+    let _ = if show { win.show() } else { win.hide() };
 }
 
 /// Makes `owner` own `win`. Windows always keeps an owned window in front of
