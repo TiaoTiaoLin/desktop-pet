@@ -5,6 +5,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./Memories.css";
 import "./Settings.css";
 import type { Settings } from "./SettingsView";
+import AiFolderRow from "./AiFolder";
 
 type Part = "chat" | "voice" | "dict";
 type Status = {
@@ -99,6 +100,7 @@ export default function SetupView() {
           );
         })}
       </div>
+      {missing.length > 0 && <AiFolderRow need={bytes} disabled={busy} onMoved={refresh} />}
 
       {settings && (
         <>
@@ -134,7 +136,7 @@ export default function SetupView() {
           </div>
           <p className="hint">
             Files come from github.com (llama.cpp, sherpa-onnx, ECDICT and Open English WordNet) and huggingface.co (the
-            Qwen model), and each is checked against a known checksum. Nothing about you is sent. They're saved in {status.folder}.
+            Qwen model), and each is checked against a known checksum. Nothing about you is sent.
           </p>
         </>
       )}

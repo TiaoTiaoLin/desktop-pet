@@ -56,6 +56,8 @@ pub struct Settings {
     pub update_check: bool,
     /// "Check this": Ctrl+Alt+M checks the English you selected. On by default.
     pub check_shortcut: bool,
+    /// Where the AI files live ("" = Mochi's default; see files.rs).
+    pub ai_folder: String,
 }
 
 /// How Learn English shows a word's meanings.
@@ -81,7 +83,7 @@ pub struct Place {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { language: Language::Auto, voice_zh: 3, voice_en: 0, pitch: 1.3, speed: 1.0, weather: false, place: None, adventure_mode: false, cottage: true, wake_word: false, wake_sensitivity: crate::wake::DEFAULT_SENSITIVITY, quiz_pops: Default::default(), word_level: String::new(), word_voice: -1, meanings: Meanings::Both, update_check: false, check_shortcut: true }
+        Self { language: Language::Auto, voice_zh: 3, voice_en: 0, pitch: 1.3, speed: 1.0, weather: false, place: None, adventure_mode: false, cottage: true, wake_word: false, wake_sensitivity: crate::wake::DEFAULT_SENSITIVITY, quiz_pops: Default::default(), word_level: String::new(), word_voice: -1, meanings: Meanings::Both, update_check: false, check_shortcut: true, ai_folder: String::new() }
     }
 }
 

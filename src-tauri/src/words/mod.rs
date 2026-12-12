@@ -47,8 +47,14 @@ impl QuizPops {
 }
 
 /// Where the dictionary lives: %APPDATA%\com.desktoppet.app\dict.
+/// The dictionary's folder: wherever it's installed, else where it would go.
 pub fn dict_dir(app: &AppHandle) -> Option<PathBuf> {
-    app.path().app_data_dir().ok().map(|d| d.join("dict"))
+    let roots = crate::files::roots(app);
+    roots
+        .iter()
+        .map(|r| r.join("dict"))
+        .find(|d| d.join(dict::DB_NAME).is_file())
+        .or_else(|| crate::files::ai_root(app).map(|r| r.join("dict")))
 }
 
 pub fn dict_ready(app: &AppHandle) -> bool {

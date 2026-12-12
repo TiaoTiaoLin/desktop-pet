@@ -3,6 +3,7 @@ mod adventure;
 mod brain;
 mod check;
 mod db;
+mod files;
 mod focus;
 mod garden;
 mod greeting;
@@ -880,6 +881,29 @@ fn storage_remove(app: AppHandle, part: setup::Part) -> Result<storage::StorageS
     Ok(storage::status(&app))
 }
 
+/// Where the AI files are, and the room left on that drive.
+#[tauri::command]
+fn ai_folder_info(app: AppHandle) -> files::AiFolder {
+    files::info(&app)
+}
+
+/// Asks you for a folder for the AI files (nothing moves yet). None if you cancelled.
+#[tauri::command]
+async fn ai_folder_pick(app: AppHandle) -> Result<Option<files::AiFolder>, String> {
+    files::pick(&app).await
+}
+
+/// Makes a folder (None: Mochi's default) the AI folder, moving the files already there.
+#[tauri::command]
+async fn ai_folder_set(app: AppHandle, path: Option<String>) -> Result<files::AiFolder, String> {
+    files::set(&app, path.map(std::path::PathBuf::from)).await
+}
+
+#[tauri::command]
+fn ai_folder_open(app: AppHandle) -> Result<(), String> {
+    files::open(&app)
+}
+
 #[tauri::command]
 fn storage_open_folder(app: AppHandle) -> Result<(), String> {
     storage::open_folder(&app)
@@ -1180,6 +1204,10 @@ pub fn run() {
             words_answer,
             words_polish,
             check_copied,
+            ai_folder_info,
+            ai_folder_pick,
+            ai_folder_set,
+            ai_folder_open,
             chat_forget,
             check_copy,
             check_shortcut_ok,

@@ -333,13 +333,15 @@ html:has(.settings-app) #root {
   gap: 4px;
   margin: 12px 0;
 }
-.setup .bar-track {
+.setup .bar-track,
+.settings .ai-folder .bar-track {
   height: 10px;
   border-radius: 999px;
   background: #eee6f7;
   overflow: hidden;
 }
-.setup .bar-fill {
+.setup .bar-fill,
+.settings .ai-folder .bar-fill {
   height: 100%;
   background: #8f74b8;
   transition: width 0.3s;
@@ -349,6 +351,117 @@ html:has(.settings-app) #root {
 }
 
 /* ---------- Storage ---------- */
+/* Where the AI files are kept: a card above the parts. */
+.settings .ai-folder {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 12px;
+  border: 1px solid #e4dcef;
+  border-radius: 10px;
+  background: #fff;
+}
+.settings .ai-folder-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.settings .ai-folder-head > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.settings .ai-folder-head .icon {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin-top: 1px;
+}
+/* The path: a quiet well you can click to open the folder. */
+.settings .ai-folder-path {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid #ece5f4;
+  border-radius: 8px;
+  background: #faf7fd;
+  color: #4a3f5c;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+}
+.settings .ai-folder-path > span:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.settings .ai-folder-path .open {
+  flex: none;
+  color: #a596bb;
+}
+.settings .ai-folder-path:hover {
+  border-color: #d9cfe6;
+  background: #f4effa;
+}
+.settings .ai-folder-path:hover .open {
+  color: #8f74b8;
+}
+.settings .ai-folder-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.settings .ai-folder-foot.ask {
+  padding-top: 10px;
+  border-top: 1px dashed #e4dcef;
+}
+.settings .ai-folder-foot .ask-text {
+  font-size: 13px;
+  color: #4a3f5c;
+}
+.settings .ai-folder-foot.ask strong {
+  color: #4a3f5c;
+  font-weight: 600;
+}
+.settings .ai-folder-foot.moving {
+  flex-direction: column;
+  align-items: stretch;
+}
+.settings .ai-folder button:not(.ai-folder-path) {
+  flex: none;
+  padding: 5px 12px;
+  border: 1px solid #d9cfe6;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.settings .ai-folder button.primary {
+  border-color: #8f74b8;
+  background: #8f74b8;
+  color: #fff;
+}
+.settings .ai-folder button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.settings .ai-folder .free {
+  margin-left: auto;
+}
+.settings .ai-folder .free.short,
+.settings .ai-folder .error {
+  margin: 0;
+  color: #b3473f;
+}
 .settings .storage {
   list-style: none;
   margin: 0;

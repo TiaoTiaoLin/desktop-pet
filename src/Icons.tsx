@@ -42,6 +42,7 @@ export type IconName =
   | "plant"
   | "cloud"
   | "box"
+  | "folder"
   | "letters"
   | "pencil"
   | "search"
@@ -125,6 +126,12 @@ const SHAPES: Record<IconName, ReactNode> = {
       <rect className="f-blue" x="5" y="3" width="14" height="18" rx="2.5" />
       <path className="f-pink" d="M12 16.2s-3.4-2-3.4-4.3a1.8 1.8 0 0 1 3.4-.8 1.8 1.8 0 0 1 3.4.8c0 2.3-3.4 4.3-3.4 4.3Z" />
       <path className="line" d="M8 3v18" />
+    </>
+  ),
+  folder: (
+    <>
+      <path className="f-yellow" d="M3.5 7.2c0-1 .8-1.7 1.7-1.7h4.1l2 2.2h7.5c1 0 1.7.8 1.7 1.7v8.4c0 1-.8 1.7-1.7 1.7H5.2c-1 0-1.7-.8-1.7-1.7z" />
+      <path className="line thin" d="M3.8 10.2h16.4" />
     </>
   ),
   broom: (

@@ -62,6 +62,7 @@ A few tests need the downloaded models, the internet or your screen, and are mar
 | `src-tauri/src/update.rs` | Checking for and installing signed updates |
 | `src-tauri/src/db.rs`, `settings.rs`, `mood.rs` | Storage, settings and mood |
 | `src-tauri/src/setup.rs` | The installed app's AI file downloader |
+| `src-tauri/src/files.rs` | Where the AI files live, and moving them to a folder you pick (links, like a dev setup's junctions, are never moved) |
 | `src/` | The React views: the pet, chat, hover bar, toy, garden, cottage and room, trail, journal, Learn English, memories and settings, and Mochi's drawn icons (`Icons.tsx`) |
 | `scripts/fetch-ai.ps1` | Downloads the AI runtime and models for dev mode |
 | `scripts/release.mjs` | Builds a signed release and its `latest.json` (`npm run release`) |

@@ -6,6 +6,7 @@ import type { Outfit } from "./Pet";
 import { Speaker, type VoiceStatus } from "./voice";
 import MochiPortrait, { type Pose } from "./MochiPortrait";
 import { lowFpsAnimations } from "./lowFps";
+import AiFolderRow from "./AiFolder";
 import "./Memories.css";
 import "./Settings.css";
 
@@ -32,6 +33,7 @@ export type Settings = {
   update_check: boolean;
   /** "Check this": Ctrl+Alt+M checks the English you selected. */
   check_shortcut: boolean;
+  ai_folder: string;
 };
 type UpdateStatus = {
   current: string;
@@ -733,6 +735,7 @@ function StorageSection() {
   if (!status) return null;
   return (
     <>
+      <AiFolderRow onMoved={() => invoke<StorageStatus>("storage_status").then(setStatus)} />
       <ul className="storage">
         {status.parts.map((p) => (
           <li key={p.part}>

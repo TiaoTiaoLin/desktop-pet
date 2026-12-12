@@ -249,7 +249,11 @@ impl Setup {
             return;
         }
         self.cancel.store(false, Ordering::SeqCst);
-        let result = self.install(app, &parts).await;
+        let result = if crate::files::moving() {
+            Err("Mochi is moving its files. Try again when that's done.".to_string())
+        } else {
+            self.install(app, &parts).await
+        };
         let end = match result {
             Ok(()) => Progress::Finished,
             Err(_) if self.cancel.load(Ordering::SeqCst) => Progress::Cancelled,
@@ -361,9 +365,9 @@ impl Setup {
     }
 }
 
-/// %APPDATA%\com.desktoppet.app, where the installed app looks for its AI files.
+/// Where downloads go: the AI folder (see files.rs).
 fn data_dir(app: &AppHandle) -> Option<PathBuf> {
-    app.path().app_data_dir().ok()
+    crate::files::ai_root(app)
 }
 
 /// Already in place from an earlier, interrupted setup.

@@ -67,25 +67,14 @@ fn size_of(path: &Path) -> u64 {
         .unwrap_or(0)
 }
 
-/// A link (symlink or junction) to somewhere else: deleting through it would
-/// delete files that aren't the app's own.
-fn is_link(path: &Path) -> bool {
-    let Ok(meta) = std::fs::symlink_metadata(path) else { return false };
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
-        meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 || meta.file_type().is_symlink()
-    }
-    #[cfg(not(windows))]
-    meta.file_type().is_symlink()
-}
+use crate::files::is_link;
 
-/// Only the app's own copies may be removed: inside its data folder, with no
-/// link anywhere on the way (a developer's setup links to the project's files).
-fn keep_reason(root: &Path, paths: &[PathBuf]) -> Option<&'static str> {
+/// Only the app's own copies may be removed: inside one of its AI folders,
+/// with no link anywhere on the way (a developer's setup links to the
+/// project's files).
+fn keep_reason(roots: &[PathBuf], paths: &[PathBuf]) -> Option<&'static str> {
     for p in paths {
-        let Ok(rel) = p.strip_prefix(root) else {
+        let Some((root, rel)) = roots.iter().find_map(|r| p.strip_prefix(r).ok().map(|rel| (r, rel))) else {
             return Some("These files are outside Mochi's folder (a developer setup), so Mochi leaves them alone.");
         };
         let mut at = root.to_path_buf();
@@ -101,6 +90,7 @@ fn keep_reason(root: &Path, paths: &[PathBuf]) -> Option<&'static str> {
 
 pub fn status(app: &AppHandle) -> StorageStatus {
     let root = data_dir(app).unwrap_or_default();
+    let roots = crate::files::roots(app);
     let parts = [Part::Chat, Part::Voice, Part::Dict]
         .into_iter()
         .map(|part| {
@@ -117,7 +107,7 @@ pub fn status(app: &AppHandle) -> StorageStatus {
                 installed,
                 bytes: all.iter().map(|p| size_of(p)).sum(),
                 download_bytes: setup::part_size(part),
-                keep_reason: if installed { keep_reason(&root, &all) } else { None },
+                keep_reason: if installed { keep_reason(&roots, &all) } else { None },
             }
         })
         .collect();
@@ -131,10 +121,9 @@ pub fn remove(app: &AppHandle, part: Part) -> Result<(), String> {
     if app.state::<setup::Setup>().status(app).busy {
         return Err("A download is running. Wait for it to finish, or cancel it first.".into());
     }
-    let root = data_dir(app)?;
     let (dirs, files) = part_files(app, part);
     let all: Vec<PathBuf> = dirs.iter().chain(&files).cloned().collect();
-    if let Some(reason) = keep_reason(&root, &all) {
+    if let Some(reason) = keep_reason(&crate::files::roots(app), &all) {
         return Err(reason.into());
     }
     // Let go of the files first.
@@ -152,8 +141,10 @@ pub fn remove(app: &AppHandle, part: Part) -> Result<(), String> {
         std::fs::remove_dir_all(d).map_err(in_use)?;
     }
     // Half-finished downloads of it, too.
-    for name in setup::download_names(part) {
-        let _ = std::fs::remove_file(root.join("downloads").join(name));
+    if let Some(root) = crate::files::ai_root(app) {
+        for name in setup::download_names(part) {
+            let _ = std::fs::remove_file(root.join("downloads").join(name));
+        }
     }
     Ok(())
 }
@@ -263,8 +254,9 @@ mod tests {
         let elsewhere = temp_dir("links-target");
         let inside = root.join("models");
         std::fs::create_dir_all(&inside).unwrap();
-        assert_eq!(keep_reason(&root, &[inside.join("a.gguf")]), None);
-        assert!(keep_reason(&root, &[elsewhere.join("a.gguf")]).is_some());
+        let roots = [root.clone()];
+        assert_eq!(keep_reason(&roots, &[inside.join("a.gguf")]), None);
+        assert!(keep_reason(&roots, &[elsewhere.join("a.gguf")]).is_some());
         let _ = std::fs::remove_dir_all(&root);
         let _ = std::fs::remove_dir_all(&elsewhere);
     }

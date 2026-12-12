@@ -64,6 +64,7 @@ See [Adventures](adventures.md) and [The garden and home](garden-and-home.md).
 - **Startup:** start with Windows and updates.
 - **Storage:**
   - see what Mochi takes up
+  - choose where the AI files are kept (they're several GB, so another drive is fine); the ones already downloaded move with them
   - remove an AI part
   - look through or clear the practice Mochi's AI has written
   - back Mochi up to a file
