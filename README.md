@@ -93,7 +93,7 @@ A **Learn English** window (the ABC button on Mochi's bar, or the tray menu) wit
 
 ## Install
 
-You need Windows 10 or 11 (64-bit), an NVIDIA GPU for chat (tested on an RTX 5070 Laptop with 8 GB; Mochi, its adventures and the garden work without one) and about 4.5 GB of disk space for the AI files.
+You need Windows 10 or 11 (64-bit) and about 4.5 GB of disk space for the AI files. Chat needs a graphics card with about 4 GB of memory or more: on an NVIDIA card Mochi uses llama.cpp's CUDA build (tested on an RTX 5070 Laptop with 8 GB), and on AMD or Intel graphics its Vulkan build, which is slower on built-in graphics. Voice, the dictionary, Mochi, its adventures and the garden work without a graphics card.
 
 1. Download `Mochi_0.2.0_x64-setup.exe` from [Releases](https://github.com/TiaoTiaoLin/desktop-pet/releases) and run it. It doesn't need admin rights. If SmartScreen warns you, choose **More info → Run anyway** (the installer isn't code-signed).
 2. Mochi asks before downloading its AI files: **Chat** (~3.6 GB) and **Voice** (~530 MB). It works without them, just without chat or voice. The **dictionary** for Learn English (~77 MB) is optional: tick it there, or download it from the Learn English window.

@@ -4,8 +4,8 @@ Mochi's own code is under the [MIT License](LICENSE). The installer does not inc
 
 | Part | What | Source | License |
 |---|---|---|---|
-| Chat | llama.cpp server, build b13097 (CUDA) | [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) | MIT |
-| Chat | CUDA runtime DLLs shipped with llama.cpp | [NVIDIA](https://docs.nvidia.com/cuda/eula/) | NVIDIA CUDA EULA |
+| Chat | llama.cpp server, build b13097 (CUDA on NVIDIA cards, Vulkan on others) | [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) | MIT |
+| Chat | CUDA runtime DLLs shipped with llama.cpp (NVIDIA cards only) | [NVIDIA](https://docs.nvidia.com/cuda/eula/) | NVIDIA CUDA EULA |
 | Chat | Qwen3-VL-4B-Instruct (Q4_K_M + vision projector) | [Qwen/Qwen3-VL-4B-Instruct-GGUF](https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF) | Apache-2.0 |
 | Voice | Silero VAD | [snakers4/silero-vad](https://github.com/snakers4/silero-vad) | MIT |
 | Voice | SenseVoice Small (speech recognition) | [FunAudioLLM/SenseVoice](https://github.com/FunAudioLLM/SenseVoice) | FunASR model license, see its repository |

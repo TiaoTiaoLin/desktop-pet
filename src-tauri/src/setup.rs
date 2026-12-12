@@ -18,7 +18,8 @@ use tokio::io::AsyncWriteExt;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Part {
-    /// Chatting and seeing the screen: llama.cpp (CUDA) and the Qwen3-VL model.
+    /// Chatting and seeing the screen: llama.cpp (CUDA on NVIDIA cards,
+    /// Vulkan on AMD and Intel ones) and the Qwen3-VL model.
     Chat,
     /// Listening and speaking: SenseVoice, Silero VAD and Kokoro.
     Voice,
@@ -37,8 +38,29 @@ enum Unpack {
     VoiceArchive,
 }
 
+/// Which llama.cpp build a PC gets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Build {
+    /// NVIDIA cards: the fastest.
+    Cuda,
+    /// AMD and Intel graphics (and NVIDIA ones too, more slowly).
+    Vulkan,
+}
+
+/// CUDA when NVIDIA's driver is installed (it puts nvcuda.dll in System32),
+/// otherwise Vulkan, which AMD and Intel drivers support.
+pub fn build() -> Build {
+    static BUILD: std::sync::OnceLock<Build> = std::sync::OnceLock::new();
+    *BUILD.get_or_init(|| {
+        let system = std::env::var("SystemRoot").map(|r| PathBuf::from(r).join("System32")).unwrap_or_default();
+        if system.join("nvcuda.dll").is_file() { Build::Cuda } else { Build::Vulkan }
+    })
+}
+
 struct Download {
     part: Part,
+    /// Only for this llama.cpp build (None: for every PC).
+    build: Option<Build>,
     name: &'static str,
     url: &'static str,
     sha: &'static str,
@@ -49,6 +71,7 @@ struct Download {
 const DOWNLOADS: &[Download] = &[
     // ECDICT, pinned to one commit (MIT, github.com/skywind3000/ECDICT).
     Download {
+        build: None,
         part: Part::Dict,
         name: crate::words::dict::ECDICT,
         url: "https://raw.githubusercontent.com/skywind3000/ECDICT/39cfb9672c0906b63569e0453c2e6abfb9ab182a/ecdict.csv",
@@ -58,6 +81,7 @@ const DOWNLOADS: &[Download] = &[
     },
     // Open English WordNet 2026 (CC BY 4.0, en-word.net).
     Download {
+        build: None,
         part: Part::Dict,
         name: crate::words::dict::WORDNET,
         url: "https://github.com/globalwordnet/english-wordnet/releases/download/2026-edition/english-wordnet-2026.xml.gz",
@@ -66,6 +90,7 @@ const DOWNLOADS: &[Download] = &[
         unpack: Unpack::Into("dict"),
     },
     Download {
+        build: Some(Build::Cuda),
         part: Part::Chat,
         name: "llama-b13097-bin-win-cuda-13.5-x64.zip",
         url: "https://github.com/ggml-org/llama.cpp/releases/download/b13097/llama-b13097-bin-win-cuda-13.5-x64.zip",
@@ -74,6 +99,7 @@ const DOWNLOADS: &[Download] = &[
         unpack: Unpack::LlamaZip,
     },
     Download {
+        build: Some(Build::Cuda),
         part: Part::Chat,
         name: "cudart-llama-bin-win-cuda-13.5-x64.zip",
         url: "https://github.com/ggml-org/llama.cpp/releases/download/b13097/cudart-llama-bin-win-cuda-13.5-x64.zip",
@@ -82,6 +108,16 @@ const DOWNLOADS: &[Download] = &[
         unpack: Unpack::LlamaZip,
     },
     Download {
+        build: Some(Build::Vulkan),
+        part: Part::Chat,
+        name: "llama-b13097-bin-win-vulkan-x64.zip",
+        url: "https://github.com/ggml-org/llama.cpp/releases/download/b13097/llama-b13097-bin-win-vulkan-x64.zip",
+        sha: "eefb0e6c7ebb5af521d68ea5733dba62e89f30c503e2fd0a4d8706b015653de4",
+        size: 38_725_523,
+        unpack: Unpack::LlamaZip,
+    },
+    Download {
+        build: None,
         part: Part::Chat,
         name: "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
         url: "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/main/Qwen3VL-4B-Instruct-Q4_K_M.gguf",
@@ -90,6 +126,7 @@ const DOWNLOADS: &[Download] = &[
         unpack: Unpack::Into("models"),
     },
     Download {
+        build: None,
         part: Part::Chat,
         name: "mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf",
         url: "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/main/mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf",
@@ -98,6 +135,7 @@ const DOWNLOADS: &[Download] = &[
         unpack: Unpack::Into("models"),
     },
     Download {
+        build: None,
         part: Part::Voice,
         name: "silero_vad.onnx",
         url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx",
@@ -106,6 +144,7 @@ const DOWNLOADS: &[Download] = &[
         unpack: Unpack::Into("models/voice"),
     },
     Download {
+        build: None,
         part: Part::Voice,
         name: "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09.tar.bz2",
         url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09.tar.bz2",
@@ -114,6 +153,7 @@ const DOWNLOADS: &[Download] = &[
         unpack: Unpack::VoiceArchive,
     },
     Download {
+        build: None,
         part: Part::Voice,
         name: "kokoro-multi-lang-v1_1.tar.bz2",
         url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_1.tar.bz2",
@@ -122,6 +162,7 @@ const DOWNLOADS: &[Download] = &[
         unpack: Unpack::VoiceArchive,
     },
     Download {
+        build: None,
         part: Part::Wake,
         name: "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20.tar.bz2",
         url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20.tar.bz2",
@@ -131,12 +172,17 @@ const DOWNLOADS: &[Download] = &[
     },
 ];
 
-/// Download size of a part, in bytes.
+/// Download size of a part on this PC, in bytes.
 pub fn part_size(part: Part) -> u64 {
-    DOWNLOADS.iter().filter(|d| d.part == part).map(|d| d.size).sum()
+    part_size_for(part, build())
 }
 
-/// The files a part downloads, by name.
+fn part_size_for(part: Part, build: Build) -> u64 {
+    DOWNLOADS.iter().filter(|d| d.part == part && d.build.is_none_or(|b| b == build)).map(|d| d.size).sum()
+}
+
+/// The files a part can download, by name (every build's, so removing a
+/// part also clears a half-finished download of any of them).
 pub fn download_names(part: Part) -> Vec<&'static str> {
     DOWNLOADS.iter().filter(|d| d.part == part).map(|d| d.name).collect()
 }
@@ -224,7 +270,7 @@ impl Setup {
         let root = data_dir(app).ok_or("No app data folder")?;
         let wanted: Vec<&Download> = DOWNLOADS
             .iter()
-            .filter(|d| parts.contains(&d.part))
+            .filter(|d| parts.contains(&d.part) && d.build.is_none_or(|b| b == build()))
             .filter(|d| match d.part {
                 Part::Chat => !crate::llm::chat_ready(app),
                 Part::Voice => !crate::voice::voice_ready(app),
@@ -439,9 +485,10 @@ mod tests {
 
     #[test]
     fn sizes_add_up_to_what_the_window_promises() {
-        assert_eq!(part_size(Part::Chat), 3_612_961_642);
-        assert_eq!(part_size(Part::Voice), 531_283_063);
-        assert_eq!(part_size(Part::Wake), 32_885_699);
+        assert_eq!(part_size_for(Part::Chat, Build::Cuda), 3_612_961_642);
+        assert_eq!(part_size_for(Part::Chat, Build::Vulkan), 2_989_981_491);
+        assert_eq!(part_size_for(Part::Voice, Build::Vulkan), 531_283_063);
+        assert_eq!(part_size_for(Part::Wake, Build::Cuda), 32_885_699);
         assert!(DOWNLOADS.iter().all(|d| d.sha.len() == 64 && d.url.starts_with("https://")));
     }
 

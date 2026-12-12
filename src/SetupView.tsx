@@ -54,7 +54,7 @@ export default function SetupView() {
     {
       part: "chat",
       label: "Chat and seeing your screen",
-      hint: "The AI model and the program that runs it. Needs an NVIDIA graphics card.",
+      hint: "The AI model and the program that runs it. Best with a graphics card (NVIDIA, AMD or Intel). Mochi picks the right version for yours.",
     },
     { part: "voice", label: "Listening and speaking", hint: "Speech recognition and Mochi's voice. Runs on any PC." },
     {

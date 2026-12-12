@@ -1,4 +1,5 @@
-# Downloads the offline AI runtime (llama.cpp server, CUDA build), the
+# Downloads the offline AI runtime (llama.cpp server, CUDA build: for developing
+# on an NVIDIA card; the app picks Vulkan on AMD and Intel ones), the
 # vision-language chat model, and the voice models (speech-to-text, voice
 # activity detection, text-to-speech). Files land in runtime/llama and models/,
 # which git ignores. Safe to re-run: what is already installed and verified is skipped,
