@@ -89,20 +89,21 @@ A **Learn English** window (the ABC button on Mochi's bar, or the tray menu) wit
   - **AI files and the dictionary:** downloads you start, each one checked against a known SHA-256 hash. Words you look up never leave your computer.
   - **YouGlish:** only when you press its button, your browser opens the word on [YouGlish](https://youglish.com/). Only that word is sent.
   - **Weather:** opt-in. Asks [Open-Meteo](https://open-meteo.com/) about once an hour, sending only your city's rough location.
+  - **Updates:** opt-in (first-run setup offers it). Once a day Mochi fetches one small file from this project's GitHub releases to see whether a newer version is out. An update installs only when you press **Update**, and its installer must carry Mochi's signature.
 - The AI itself never gets internet access.
 
 ## Install
 
 You need Windows 10 or 11 (64-bit) and about 4.5 GB of disk space for the AI files. Chat needs a graphics card with about 4 GB of memory or more: on an NVIDIA card Mochi uses llama.cpp's CUDA build (tested on an RTX 5070 Laptop with 8 GB), and on AMD or Intel graphics its Vulkan build, which is slower on built-in graphics. Voice, the dictionary, Mochi, its adventures and the garden work without a graphics card.
 
-1. Download `Mochi_0.2.0_x64-setup.exe` from [Releases](https://github.com/TiaoTiaoLin/desktop-pet/releases) and run it. It doesn't need admin rights. If SmartScreen warns you, choose **More info → Run anyway** (the installer isn't code-signed).
-2. Mochi asks before downloading its AI files: **Chat** (~3.6 GB) and **Voice** (~530 MB). It works without them, just without chat or voice. The **dictionary** for Learn English (~77 MB) is optional: tick it there, or download it from the Learn English window.
+1. Download `Mochi_0.3.0_x64-setup.exe` from [Releases](https://github.com/TiaoTiaoLin/desktop-pet/releases) and run it. It doesn't need admin rights. If SmartScreen warns you, choose **More info → Run anyway** (the installer isn't code-signed).
+2. Mochi asks before downloading its AI files: **Chat** (~3.6 GB on NVIDIA cards, ~3.0 GB on AMD and Intel graphics) and **Voice** (~530 MB). It works without them, just without chat or voice. The **dictionary** for Learn English (~77 MB) is optional: tick it there, or download it from the Learn English window.
 
 ## Using Mochi
 
 - **Hover** over Mochi for its menu bar (right-click pins it open): chat, talk, ask about your screen, a focus timer, the journal and Learn English, with ⋯ for more (ball, strawberry, memories, forget the chat, settings and quit).
 - **The journal** is Mochi's notebook: stories, a sticker album of finds and keepsakes, friends and travellers, gear, garden, Mochi's home, kitchen and Shelby's shop. Hover a story and press × to delete it.
-- **Settings**: language and voice, Hi Mochi, weather, adventure mode and the cottage, pop quizzes and the word list, start with Windows, and storage: see what Mochi takes up, remove an AI part, look through or clear the practice Mochi's AI has written, or back Mochi up to a file.
+- **Settings**: language and voice, Hi Mochi, weather, adventure mode and the cottage, pop quizzes and the word list, start with Windows and updates, and storage: see what Mochi takes up, remove an AI part, look through or clear the practice Mochi's AI has written, or back Mochi up to a file.
 - **Keys in the chat:** Enter sends. Esc stops listening, then speaking, then closes the chat.
 
 ## Build from source
@@ -115,6 +116,8 @@ powershell -ExecutionPolicy Bypass -File scripts/fetch-ai.ps1   # AI runtime and
 npm run tauri dev                                                # run Mochi
 npm run tauri build                                              # build the installer
 ```
+
+A release for others to download is built with `npm run release` instead. It signs the installer with the update key (`%USERPROFILE%\.tauri\mochi-updater.key`, kept out of the repo) and writes the `latest.json` that installed copies check. Upload both to the GitHub release, and leave it marked as the latest release, not a pre-release, since Mochi looks for updates there.
 
 Built with [Tauri 2](https://tauri.app/) (Rust) and React + TypeScript. Chat runs on a local [llama.cpp](https://github.com/ggml-org/llama.cpp) server with Qwen3-VL 4B, and speech on [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (SenseVoice for listening, Kokoro for Mochi's voice, a small keyword spotter for "Hi Mochi").
 
@@ -137,6 +140,7 @@ Built with [Tauri 2](https://tauri.app/) (Rust) and React + TypeScript. Chat run
 | `src-tauri/src/setup.rs` | The installed app's AI file downloader |
 | `src/` | The React views: the pet, chat, hover bar, toy, garden, cottage and room, trail, journal, memories and settings, and Mochi's drawn icons (`Icons.tsx`) |
 | `scripts/fetch-ai.ps1` | Downloads the AI runtime and models for dev mode |
+| `scripts/release.mjs` | Builds a signed release and its `latest.json` (`npm run release`) |
 
 </details>
 

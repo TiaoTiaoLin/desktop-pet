@@ -20,6 +20,7 @@ mod settings;
 mod setup;
 mod storage;
 mod toy;
+mod update;
 mod voice;
 mod wake;
 mod weather;
@@ -453,6 +454,24 @@ fn focus_state(focus: State<Focus>) -> Option<focus::Session> {
     focus.state()
 }
 
+/// This Mochi's version and any update found.
+#[tauri::command]
+fn update_status(app: AppHandle) -> update::UpdateStatus {
+    app.state::<update::Updates>().status(&app)
+}
+
+/// Asks GitHub now whether a newer Mochi is out (you pressed "Check now").
+#[tauri::command]
+async fn update_check(app: AppHandle) -> update::UpdateStatus {
+    app.state::<update::Updates>().check(&app).await
+}
+
+/// Installs the update found; Mochi closes and comes back as the new version.
+#[tauri::command]
+fn update_install(app: AppHandle) {
+    app.state::<update::Updates>().install(&app);
+}
+
 /// A button on a notice was clicked.
 #[tauri::command]
 fn notice_action(app: AppHandle, action: String) -> Result<(), String> {
@@ -475,6 +494,7 @@ fn notice_action(app: AppHandle, action: String) -> Result<(), String> {
             let _ = app.emit("words-changed", ());
         }
         ["learn", word] => show_learn_window(&app, Some(word)),
+        ["update", "install"] => app.state::<update::Updates>().install(&app),
         _ => {}
     }
     Ok(())
@@ -941,6 +961,7 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             // A backup you chose to restore takes its place before anything reads it.
@@ -956,6 +977,7 @@ pub fn run() {
             app.manage(wake::Wake::default());
             app.manage(setup::Setup::default());
             app.manage(words::Words::default());
+            app.manage(update::Updates::default());
             let hits = pet::HitRegions::default();
             app.manage(hits.clone());
             let saved = db.get_state("mood");
@@ -1017,6 +1039,7 @@ pub fn run() {
             adventure::spawn(app.handle().clone());
             weather::spawn(app.handle().clone());
             media::spawn(app.handle().clone());
+            update::spawn(app.handle().clone());
             {
                 let s = app.state::<SettingsStore>().get();
                 app.state::<wake::Wake>().configure(app.handle(), s.wake_word, s.wake_sensitivity);
@@ -1027,6 +1050,9 @@ pub fn run() {
             let ready = llm::chat_ready(app.handle()) && voice::voice_ready(app.handle());
             if !ready && db.get_state("setup_offered").is_none() {
                 let _ = db.set_state("setup_offered", "1");
+                // A new install: the setup window offers update checks, ticked.
+                let store = app.state::<SettingsStore>();
+                let _ = store.set(&db, Settings { update_check: true, ..store.get() });
                 show_setup_window(app.handle());
             }
             spawn_mood_saver(app.handle().clone(), mood);
@@ -1087,6 +1113,9 @@ pub fn run() {
             focus_stop,
             focus_state,
             notice_action,
+            update_status,
+            update_check,
+            update_install,
             voice_status,
             voice_listen,
             voice_stop,

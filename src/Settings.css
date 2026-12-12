@@ -246,6 +246,40 @@ html:has(.settings-app) #root {
   border-radius: 12px;
   background: #f3edfb;
 }
+.settings .update-now {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f3edfb;
+}
+.settings .update-now .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+.settings .update-now button {
+  padding: 7px 14px;
+  border: 1px solid #d9cfe6;
+  border-radius: 10px;
+  background: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+.settings .update-now button.primary {
+  border-color: #8f74b8;
+  background: #8f74b8;
+  color: #fff;
+}
+.settings .update-now button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.settings .update-now .hint {
+  margin: 0;
+}
 .settings .preview-row {
   display: flex;
   flex-wrap: wrap;

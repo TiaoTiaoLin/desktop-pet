@@ -51,6 +51,9 @@ pub struct Settings {
     pub word_voice: i32,
     /// Which meanings a looked-up word shows: Chinese, English or both.
     pub meanings: Meanings,
+    /// Ask GitHub once a day whether a newer Mochi is out. Off unless you
+    /// chose it (first-run setup offers it).
+    pub update_check: bool,
 }
 
 /// How Learn English shows a word's meanings.
@@ -76,7 +79,7 @@ pub struct Place {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { language: Language::Auto, voice_zh: 3, voice_en: 0, pitch: 1.3, speed: 1.0, weather: false, place: None, adventure_mode: false, cottage: true, wake_word: false, wake_sensitivity: crate::wake::DEFAULT_SENSITIVITY, quiz_pops: Default::default(), word_level: String::new(), word_voice: -1, meanings: Meanings::Both }
+        Self { language: Language::Auto, voice_zh: 3, voice_en: 0, pitch: 1.3, speed: 1.0, weather: false, place: None, adventure_mode: false, cottage: true, wake_word: false, wake_sensitivity: crate::wake::DEFAULT_SENSITIVITY, quiz_pops: Default::default(), word_level: String::new(), word_voice: -1, meanings: Meanings::Both, update_check: false }
     }
 }
 

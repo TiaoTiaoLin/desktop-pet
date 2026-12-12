@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./Memories.css";
 import "./Settings.css";
+import type { Settings } from "./SettingsView";
 
 type Part = "chat" | "voice" | "dict";
 type Status = {
@@ -29,10 +30,12 @@ export default function SetupView() {
   const [status, setStatus] = useState<Status | null>(null);
   const [want, setWant] = useState<Record<Part, boolean>>({ chat: true, voice: true, dict: false });
   const [progress, setProgress] = useState<Progress | null>(null);
+  const [settings, setSettings] = useState<Settings | null>(null);
 
   const refresh = () => invoke<Status>("setup_status").then(setStatus);
   useEffect(() => {
     refresh();
+    invoke<Settings>("settings_get").then(setSettings);
     invoke<Progress | null>("setup_progress").then((p) => p && setProgress(p));
     const off = listen<Progress>("setup-progress", (e) => {
       setProgress(e.payload);
@@ -42,6 +45,11 @@ export default function SetupView() {
       off.then((f) => f());
     };
   }, []);
+
+  async function setUpdates(on: boolean) {
+    if (!settings) return;
+    setSettings(await invoke<Settings>("settings_set", { settings: { ...settings, update_check: on } }));
+  }
 
   if (!status) return <main className="mem settings">Loading…</main>;
 
@@ -91,6 +99,22 @@ export default function SetupView() {
           );
         })}
       </div>
+
+      {settings && (
+        <>
+          <h2>Updates</h2>
+          <div className="choices">
+            <label className={settings.update_check ? "choice wide on" : "choice wide"}>
+              <input type="checkbox" checked={settings.update_check} onChange={(e) => setUpdates(e.target.checked)} />
+              <span className="choice-label">Tell me when a new Mochi is out</span>
+              <span className="meta setup-hint">
+                Once a day Mochi asks GitHub for one small file to see whether there's a newer version. Nothing about you
+                is sent, and nothing installs until you press Update. You can change this in Settings → Startup.
+              </span>
+            </label>
+          </div>
+        </>
+      )}
 
       {missing.length === 0 ? (
         <p className="setup-done">✓ Everything is installed. Mochi is ready to chat and talk.</p>

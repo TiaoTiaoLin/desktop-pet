@@ -1,6 +1,6 @@
 [package]
 name = "desktop-pet"
-version = "0.2.0"
+version = "0.3.0"
 description = "An offline AI desktop pet"
 authors = ["TiaoTiaoLin"]
 license = "MIT"
@@ -38,6 +38,7 @@ tauri-plugin-dialog = "2"
 csv = "1"
 quick-xml = "0.37"
 flate2 = "1"
+tauri-plugin-updater = "2"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = [

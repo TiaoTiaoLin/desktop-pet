@@ -28,6 +28,15 @@ export type Settings = {
   word_voice: number;
   /** Which meanings Learn English shows. */
   meanings: "both" | "zh" | "en";
+  /** Ask GitHub once a day whether a newer Mochi is out. */
+  update_check: boolean;
+};
+type UpdateStatus = {
+  current: string;
+  available: string | null;
+  checked_at: number | null;
+  installing: boolean;
+  error: string | null;
 };
 export type WakeState = {
   on: boolean;
@@ -292,7 +301,7 @@ export default function SettingsView() {
 
         {section === "learning" && <LearningSection settings={settings} save={save} />}
 
-        {section === "startup" && <StartupSection />}
+        {section === "startup" && <StartupSection settings={settings} save={save} />}
 
         {section === "storage" && <StorageSection />}
       </main>
@@ -520,11 +529,31 @@ function WakeSection({ settings, save, canListen }: { settings: Settings; save: 
 }
 
 /** Starting with Windows, and the AI files download. */
-function StartupSection() {
+function StartupSection({ settings, save }: { settings: Settings; save: (change: Partial<Settings>) => void }) {
   const [autostart, setAutostart] = useState<boolean | null>(null);
+  const [update, setUpdate] = useState<UpdateStatus | null>(null);
+  const [checking, setChecking] = useState(false);
   useEffect(() => {
     invoke<boolean | null>("autostart_get").then(setAutostart);
+    invoke<UpdateStatus>("update_status").then(setUpdate);
+    const off = listen<UpdateStatus>("update-changed", (e) => setUpdate(e.payload));
+    return () => {
+      off.then((f) => f());
+    };
   }, []);
+
+  async function checkNow() {
+    setChecking(true);
+    try {
+      setUpdate(await invoke<UpdateStatus>("update_check"));
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  const checked = update?.checked_at
+    ? new Date(update.checked_at * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })
+    : null;
 
   async function toggle(on: boolean) {
     try {
@@ -541,6 +570,45 @@ function StartupSection() {
         <span className="choice-label">Start Mochi when Windows starts</span>
         {autostart === null && <span className="meta">Only in the installed app</span>}
       </label>
+
+      <h2>Updates</h2>
+      <label className={settings.update_check ? "choice wide on" : "choice wide"}>
+        <input type="checkbox" checked={settings.update_check} onChange={(e) => save({ update_check: e.target.checked })} />
+        <span className="choice-label">Tell me when a new Mochi is out</span>
+      </label>
+      <p className="hint">
+        Once a day Mochi asks GitHub for one small file to see whether there's a newer version. Nothing about you is sent,
+        and nothing installs until you press Update.
+      </p>
+      {update && (
+        <div className="update-now">
+          <div>
+            This is Mochi {update.current}.
+            {update.available
+              ? ` Mochi ${update.available} is ready to install.`
+              : checked && !update.error
+                ? " It's the newest version."
+                : ""}
+          </div>
+          {checked && <div className="meta">Last checked {checked}</div>}
+          {update.error && <div className="error">{update.error}</div>}
+          <div className="row">
+            {update.available && (
+              <button className="primary" disabled={update.installing} onClick={() => invoke("update_install")}>
+                {update.installing ? "Updating…" : `Update to ${update.available}`}
+              </button>
+            )}
+            <button disabled={checking || update.installing} onClick={checkNow}>
+              {checking ? "Checking…" : "Check now"}
+            </button>
+          </div>
+          {update.available && (
+            <p className="hint">
+              Mochi closes for a moment while the update installs, then opens again. Your save and AI files stay.
+            </p>
+          )}
+        </div>
+      )}
     </>
   );
 }
