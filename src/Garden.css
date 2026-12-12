@@ -298,9 +298,34 @@ body,
   stroke: #3b2f4a;
   stroke-width: 1.4;
 }
-.pack-ware {
-  font-size: 9px;
-  text-anchor: middle;
+/* Shelby's wares: drawn in the garden's own outline, small enough to peek out. */
+.ware-packet {
+  fill: #f6ead2;
+  stroke: #3b2f4a;
+  stroke-width: 1.1;
+}
+.ware-fold,
+.ware-stripe {
+  fill: none;
+  stroke: #3b2f4a;
+  stroke-width: 0.8;
+}
+.ware-flower {
+  fill: #fff;
+  stroke: #9b86c9;
+  stroke-width: 0.8;
+}
+.ware-heart {
+  fill: #f2c94c;
+}
+.ware-scarf {
+  fill: #f2a7b8;
+  stroke: #3b2f4a;
+  stroke-width: 1.1;
+}
+.ware-stripe {
+  stroke: #fff;
+  stroke-width: 1.2;
 }
 .shop-sign {
   fill: #f6ead2;

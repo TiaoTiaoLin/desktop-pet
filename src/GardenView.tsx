@@ -251,9 +251,19 @@ function Shelby({ x }: { x: number }) {
         {/* Shell, with a little pack of wares on top */}
         <circle className="snail-shell" cx="-4" cy="-14" r="11" />
         <path className="spiral" d="M-4 -14 C -1 -14, -1 -18, -4 -18 C -9 -18, -9 -10, -4 -9.5 C 3 -9, 4 -20, -3 -21.5" />
+        {/* Poking out of the pack: a packet of moonflower seeds and a rolled-up scarf. */}
+        <g transform="rotate(-12 -9 -36)">
+          <rect className="ware-packet" x="-12.5" y="-42" width="7" height="10" rx="1" />
+          <path className="ware-fold" d="M-12.5 -40 L -5.5 -40" />
+          <circle className="ware-flower" cx="-9" cy="-36.5" r="1.9" />
+          <circle className="ware-heart" cx="-9" cy="-36.5" r="0.7" />
+        </g>
+        <g transform="rotate(16 -1 -35)">
+          <rect className="ware-scarf" x="-3.5" y="-40" width="5" height="9" rx="2.5" />
+          <path className="ware-stripe" d="M-2.6 -36.5 L 0.6 -36.5" />
+        </g>
         <rect className="pack" x="-14" y="-33" width="16" height="10" rx="2.5" />
         <path className="pack-strap" d="M-14 -28 L 2 -28" />
-        <text className="pack-ware" x="-6" y="-35">🌙</text>
       </g>
       <g transform="translate(-48 0)">
         <path className="stem" d="M0 0 L 0 -22" />
