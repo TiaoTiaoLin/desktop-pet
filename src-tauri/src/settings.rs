@@ -38,6 +38,9 @@ pub struct Settings {
     pub adventure_mode: bool,
     /// Mochi's little cottage at the left end of the garden. On by default.
     pub cottage: bool,
+    /// The garden strip along the bottom of the screen. Off: plants keep
+    /// growing out of sight, and Mochi doesn't walk over to tend them. On by default.
+    pub garden: bool,
     /// "Hi Mochi": keeps the microphone open for the wake word. Off by default.
     pub wake_word: bool,
     /// How easily the wake word is heard: 1 (strict) to 5 (eager).
@@ -83,7 +86,7 @@ pub struct Place {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { language: Language::Auto, voice_zh: 3, voice_en: 0, pitch: 1.3, speed: 1.0, weather: false, place: None, adventure_mode: false, cottage: true, wake_word: false, wake_sensitivity: crate::wake::DEFAULT_SENSITIVITY, quiz_pops: Default::default(), word_level: String::new(), word_voice: -1, meanings: Meanings::Both, update_check: false, check_shortcut: true, ai_folder: String::new() }
+        Self { language: Language::Auto, voice_zh: 3, voice_en: 0, pitch: 1.3, speed: 1.0, weather: false, place: None, adventure_mode: false, cottage: true, garden: true, wake_word: false, wake_sensitivity: crate::wake::DEFAULT_SENSITIVITY, quiz_pops: Default::default(), word_level: String::new(), word_voice: -1, meanings: Meanings::Both, update_check: false, check_shortcut: true, ai_folder: String::new() }
     }
 }
 

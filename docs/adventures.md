@@ -8,7 +8,7 @@ Start a focus session and Mochi sets off exploring. It comes home with treasures
 ![Mochi at the moonlit pond at night](trail-pond.png)
 
 - **Cozy by design:** trips never fail, and nothing is lost while you're away.
-- **Adventure mode** (in Settings): watch Mochi walk the trip right on your taskbar, through 16 hand-drawn places.
+- **Trips on the taskbar** (Settings → Desktop): watch Mochi walk the trip right on your taskbar, through 16 hand-drawn places.
 - **The journal** keeps the stories of the latest 60 trips, and everything they found. Hover a story and press × to delete it.
 
 ## Gear and power

@@ -135,8 +135,8 @@ pub enum Cmd {
     Cook,
     /// Adventure mode on or off: trips are walked on the taskbar, or away.
     AdventureMode(bool),
-    /// Mochi's cottage shown in the garden, or hidden.
-    Cottage(bool),
+    /// The garden shown on the desktop, and Mochi's cottage in it.
+    Desktop { garden: bool, cottage: bool },
     /// The word read under Mochi's feet during drag `seq` (None: no word there).
     WordPicked { seq: u64, card: Option<WordCard> },
 }
@@ -449,8 +449,10 @@ struct Pet {
     garden_shown: Option<bool>,
     /// Shelby is visiting, so the garden shows even with nothing planted.
     visitor: bool,
-    /// Mochi's cottage is out, so the garden always shows.
+    /// Mochi's cottage is out, so the garden always shows (only with the garden on).
     cottage: bool,
+    /// The garden is on the desktop. Off: hidden, and Mochi leaves it be.
+    garden_on: bool,
     task: Option<Task>,
     /// Out on an adventure.
     exploring: bool,
@@ -535,7 +537,11 @@ pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::R
         garden_geometry: None,
         garden_shown: None,
         visitor: false,
-        cottage: app.state::<crate::settings::SettingsStore>().get().cottage,
+        cottage: {
+            let s = app.state::<crate::settings::SettingsStore>().get();
+            s.cottage && s.garden
+        },
+        garden_on: app.state::<crate::settings::SettingsStore>().get().garden,
         task: None,
         exploring: false,
         berries: 0,
@@ -686,7 +692,7 @@ impl Pet {
             let _ = win.set_ignore_cursor_events(true);
             self.garden_geometry = Some(geo);
         }
-        let show = !self.garden.plants.is_empty() || self.visitor || self.cottage;
+        let show = self.garden_on && (!self.garden.plants.is_empty() || self.visitor || self.cottage);
         if self.garden_shown != Some(show) {
             let _ = if show { win.show() } else { win.hide() };
             self.garden_shown = Some(show);
@@ -882,9 +888,10 @@ impl Pet {
                 self.visitor = here;
                 self.place_garden();
             }
-            Cmd::Cottage(on) => {
-                self.cottage = on;
-                self.garden.keep_clear = if on { COTTAGE_CLEAR } else { 0.0 };
+            Cmd::Desktop { garden, cottage } => {
+                self.garden_on = garden;
+                self.cottage = cottage && garden;
+                self.garden.keep_clear = if self.cottage { COTTAGE_CLEAR } else { 0.0 };
                 self.place_garden();
             }
             Cmd::Cook => {
@@ -1369,7 +1376,7 @@ impl Pet {
         }
         let free = !(self.expanded || self.bar || self.calm) && self.surface == Surface::Floor;
         // Seeds from an adventure: plant them, one at a time.
-        if free && !self.garden.pouch.is_empty() && rand::rng().random_bool(0.6) {
+        if free && self.garden_on && !self.garden.pouch.is_empty() && rand::rng().random_bool(0.6) {
             if let Some(plant) = self.plant_seed() {
                 return plant;
             }
@@ -1663,7 +1670,7 @@ impl Pet {
         let on_floor = self.surface == Surface::Floor;
         let width = (self.area.right - self.area.left) / self.scale;
         let spot = self.garden.free_spot(self.garden_x(), width);
-        let plant = self.garden.plants.is_empty() || rand::rng().random_bool(0.4);
+        let plant = self.garden_on && (self.garden.plants.is_empty() || rand::rng().random_bool(0.4));
         match spot {
             Some(x) if on_floor && plant => {
                 self.task = Some(Task::Plant { x, kind: Kind::Strawberry, replace: None });
@@ -1676,7 +1683,7 @@ impl Pet {
 
     /// Now and then, wander over to a plant with a ripe strawberry.
     fn go_harvest(&mut self) -> Option<Mode> {
-        if self.expanded || self.bar || self.calm || self.surface != Surface::Floor || !rand::rng().random_bool(0.35) {
+        if !self.garden_on || self.expanded || self.bar || self.calm || self.surface != Surface::Floor || !rand::rng().random_bool(0.35) {
             return None;
         }
         // Mint and moonflower petals go in the backpack, so only while there's room.
@@ -1694,8 +1701,9 @@ impl Pet {
     /// Walks to the task's spot, then picks or plants.
     fn step_task(&mut self, anim: Anim, until: Instant, min_x: f64, max_x: f64, dt: f64) -> Mode {
         let target = match self.task {
-            Some(Task::Plant { x, .. }) => Some(x),
-            Some(Task::Harvest { id }) => self.garden.plants.iter().find(|p| p.id == id).map(|p| p.x),
+            // Garden hidden on the way: give up (a strawberry gets eaten, a seed goes back).
+            Some(Task::Plant { x, .. }) => self.garden_on.then_some(x),
+            Some(Task::Harvest { id }) => self.garden.plants.iter().find(|p| p.id == id).map(|p| p.x).filter(|_| self.garden_on),
             Some(Task::Nap) => self.cottage.then_some(NAP_BY_COTTAGE),
             None => None,
         };

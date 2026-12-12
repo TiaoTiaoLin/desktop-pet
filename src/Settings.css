@@ -149,6 +149,58 @@ html:has(.settings-app) #root {
   border-color: #8f74b8;
   background: #f3edfb;
 }
+/* On your desktop: the garden, with its cottage tucked inside, then trips. */
+.settings .desktop-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.settings .desktop-group {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #e3d9f0;
+  border-radius: 10px;
+  background: #fff;
+  overflow: hidden;
+}
+.settings .desktop-group.on {
+  border-color: #8f74b8;
+  background: #f3edfb;
+}
+/* One card: the rows inside share its border and colour. */
+.settings .desktop-group .choice,
+.settings .desktop-group .choice.on {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+/* The cottage hangs off the garden: a full-width row, indented, with a
+   little corner joining it to the garden above. */
+.settings .desktop-group .choice.sub {
+  position: relative;
+  padding-left: 38px;
+  border-top: 1px solid #e4daf1;
+}
+.settings .desktop-group .choice.sub::before {
+  content: "";
+  position: absolute;
+  left: 18px;
+  top: 0;
+  width: 10px;
+  height: 21px;
+  border-left: 2px solid #cdbde3;
+  border-bottom: 2px solid #cdbde3;
+  border-bottom-left-radius: 6px;
+}
+.settings .desktop-group .choice.sub:has(input:disabled) {
+  cursor: default;
+}
+.settings .desktop-group .choice.sub:has(input:disabled) .choice-label {
+  color: #a69bb5;
+}
+.settings .desktop-choices .meta {
+  line-height: 1.45;
+}
 .settings .choice input {
   margin: 0;
 }

@@ -21,6 +21,7 @@ export type Settings = {
   place: Place | null;
   adventure_mode: boolean;
   cottage: boolean;
+  garden: boolean;
   wake_word: boolean;
   wake_sensitivity: number;
   quiz_pops: "off" | "sometimes" | "often";
@@ -104,7 +105,7 @@ const SECTIONS: { id: Section; icon: ReactNode; label: string; title: string; bl
   { id: "voice", icon: <Icon name="speaker" />, label: "Voice", title: "Language & voice", blurb: "How Mochi listens, talks and sounds." },
   { id: "wake", icon: <EarsIcon perked />, label: "Hi Mochi", title: "Hi Mochi", blurb: "Wake Mochi just by saying hello." },
   { id: "weather", icon: <Icon name="cloud" />, label: "Weather", title: "Weather", blurb: "Mochi dresses for the day outside." },
-  { id: "adventures", icon: <Icon name="map" />, label: "Trips", title: "Adventures", blurb: "How Mochi's trips and cottage look on your desktop." },
+  { id: "adventures", icon: <Icon name="plant" />, label: "Desktop", title: "On your desktop", blurb: "What Mochi brings onto your screen, besides itself." },
   { id: "learning", icon: <Icon name="letters" />, label: "Learning", title: "Learning", blurb: "English words, with Mochi's pop quizzes." },
   { id: "startup", icon: <Icon name="power" />, label: "Startup", title: "Starting up", blurb: "When Mochi wakes up with your PC." },
   { id: "storage", icon: <Icon name="box" />, label: "Storage", title: "Storage", blurb: "What Mochi keeps, and backing it up." },
@@ -283,23 +284,41 @@ export default function SettingsView() {
 
         {section === "adventures" && (
           <>
-            <label className={settings.adventure_mode ? "choice wide on" : "choice wide"}>
-              <input type="checkbox" checked={settings.adventure_mode} onChange={(e) => save({ adventure_mode: e.target.checked })} />
-              <span className="choice-label">Adventure mode</span>
-              <span className="meta">Uses more CPU</span>
-            </label>
-            <p className="hint">
-              Richer adventures: instead of leaving a signpost, Mochi walks its trips right on your taskbar while the place
-              goes by around it, with more to come. Off, Mochi still explores and finds just as much, out of sight.
-            </p>
-            <label className={settings.cottage ? "choice wide on" : "choice wide"}>
-              <input type="checkbox" checked={settings.cottage} onChange={(e) => save({ cottage: e.target.checked })} />
-              <span className="choice-label">Cottage in the garden</span>
-            </label>
-            <p className="hint">
-              Mochi's little home at the left end of your taskbar garden, where it sometimes naps. Its window shows the room
-              you furnish in the journal. Off, the room is still there in the journal, and the taskbar stays clear.
-            </p>
+            <div className="desktop-choices">
+              <div className={settings.garden ? "desktop-group on" : "desktop-group"}>
+                <label className={settings.garden ? "choice wide on" : "choice wide"}>
+                  <input type="checkbox" checked={settings.garden} onChange={(e) => save({ garden: e.target.checked })} />
+                  <span className="choice-label">Garden</span>
+                  <span className="meta">
+                    Strawberries and seeds from Mochi's trips grow along the bottom of your screen. Off: they keep growing
+                    out of sight.
+                  </span>
+                </label>
+                <label className={settings.garden && settings.cottage ? "choice wide sub on" : "choice wide sub"}>
+                  <input
+                    type="checkbox"
+                    checked={settings.garden && settings.cottage}
+                    disabled={!settings.garden}
+                    onChange={(e) => save({ cottage: e.target.checked })}
+                  />
+                  <span className="choice-label">Cottage</span>
+                  <span className="meta">
+                    {settings.garden
+                      ? "Mochi's little home at the garden's left end, where it sometimes naps. Its window shows the room you furnish in the journal."
+                      : "Lives in the garden, so it's hidden too. Your room stays in the journal."}
+                  </span>
+                </label>
+              </div>
+              <label className={settings.adventure_mode ? "choice wide on" : "choice wide"}>
+                <input type="checkbox" checked={settings.adventure_mode} onChange={(e) => save({ adventure_mode: e.target.checked })} />
+                <span className="choice-label">Trips on the taskbar</span>
+                <span className="meta">
+                  Watch Mochi walk its trips while the place goes by around it. Off: a signpost stands in for it, and it finds
+                  just as much. Uses a little more CPU.
+                </span>
+              </label>
+            </div>
+            <p className="hint">Turn them all off and only Mochi stays on your desktop.</p>
           </>
         )}
 

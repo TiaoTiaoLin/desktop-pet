@@ -35,6 +35,6 @@ A cottage stands at the end of the garden, and Mochi sometimes naps by its door.
 - **Where furniture comes from:** pieces are made from extra treasures, traded from Shelby, or inspired by the season's and holidays' keepsakes, which sit on the shelf.
 - **From outside:** the cottage's window shows your curtains and glows with your lamp in the evening.
 
-It's purely cozy, and you can hide the cottage in Settings.
+It's purely cozy. To hide the cottage, or the whole garden, go to Settings → Desktop. A hidden garden keeps growing, and your room stays in the journal.
 
 <img src="home-room.png" alt="Mochi's furnished room" width="520">
