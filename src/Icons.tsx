@@ -17,6 +17,7 @@ export type IconName =
   | "ball"
   | "strawberry"
   | "notebook"
+  | "broom"
   | "cog"
   | "power"
   | "speaker"
@@ -124,6 +125,13 @@ const SHAPES: Record<IconName, ReactNode> = {
       <rect className="f-blue" x="5" y="3" width="14" height="18" rx="2.5" />
       <path className="f-pink" d="M12 16.2s-3.4-2-3.4-4.3a1.8 1.8 0 0 1 3.4-.8 1.8 1.8 0 0 1 3.4.8c0 2.3-3.4 4.3-3.4 4.3Z" />
       <path className="line" d="M8 3v18" />
+    </>
+  ),
+  broom: (
+    <>
+      <path className="line" d="M18.5 3.5 12 11" />
+      <path className="f-yellow" d="m10.5 9.8 4 3.5-4.2 6.2c-2.4.4-5.6-2.4-6.3-4.8z" />
+      <path className="line thin" d="m7.5 17.7 3-3.6M9.6 19l2.4-3" />
     </>
   ),
   cog: (

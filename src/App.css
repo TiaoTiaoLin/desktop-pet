@@ -928,6 +928,41 @@ body,
 .chat-input input:disabled {
   background: #f3eff8;
 }
+/* Forget this chat: a broom beside the close button; press twice. */
+.chat-forget {
+  position: absolute;
+  top: -10px;
+  right: 24px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  min-width: 22px;
+  padding: 0 3px;
+  border: 2px solid #3b2f4a;
+  border-radius: 999px;
+  background: #fff;
+  color: #3b2f4a;
+  font: 600 11px system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.chat-forget .icon {
+  width: 14px;
+  height: 14px;
+}
+.chat-forget:hover:not(:disabled) {
+  background: #fff3d6;
+}
+.chat-forget.asking {
+  padding: 0 8px 0 4px;
+  background: #fff3d6;
+}
+.chat-forget:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 .chat-close {
   position: absolute;
   top: -10px;

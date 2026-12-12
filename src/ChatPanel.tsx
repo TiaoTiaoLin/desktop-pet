@@ -44,6 +44,9 @@ export default function ChatPanel({ lookFirst = false, listenFirst = false, wake
   const [level, setLevel] = useState(0);
   const [heardNothing, setHeardNothing] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  /** The broom was pressed once: press again to forget the chat. */
+  const [forgetAsk, setForgetAsk] = useState(false);
+  const [forgotten, setForgotten] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const bubbleRef = useRef<HTMLDivElement>(null);
   const speaker = useRef<Speaker | null>(null);
@@ -140,6 +143,7 @@ export default function ChatPanel({ lookFirst = false, listenFirst = false, wake
   async function send(said?: string, spoken = false) {
     const text = (said ?? input).trim();
     if (!text || busy) return;
+    setForgotten(false);
     speaker.current?.stop();
     setHeardNothing(false);
     const attach = look !== null;
@@ -189,6 +193,31 @@ export default function ChatPanel({ lookFirst = false, listenFirst = false, wake
     else onClose();
   }
 
+  // Asking "Forget chat?" goes away on its own if you don't confirm.
+  useEffect(() => {
+    if (!forgetAsk) return;
+    const t = setTimeout(() => setForgetAsk(false), 4000);
+    return () => clearTimeout(t);
+  }, [forgetAsk]);
+
+  async function forgetChat() {
+    if (!forgetAsk) return setForgetAsk(true);
+    setForgetAsk(false);
+    speaker.current?.stop();
+    try {
+      await invoke("chat_forget");
+      setAsked("");
+      setAskedLook(null);
+      setReply("");
+      setError(null);
+      setLook(null);
+      setForgotten(true);
+    } catch (e) {
+      setError(String(e));
+    }
+    inputRef.current?.focus();
+  }
+
   async function copyReply() {
     await navigator.clipboard.writeText(reply.trim());
     setCopied(true);
@@ -196,6 +225,7 @@ export default function ChatPanel({ lookFirst = false, listenFirst = false, wake
 
   const shown = reply.trim();
   let placeholder = "Mmm? I'm listening… (Esc to close)";
+  if (forgotten) placeholder = "All clear! A fresh start. What's up?";
   if (status.state === "starting") placeholder = "Waking up my brain… (first load takes a few seconds)";
   if (busy && !shown) placeholder = askedLook ? "Looking closely…" : "…";
   if (heardNothing && !shown) placeholder = "Hmm? I didn't hear anything. Click the microphone and try again?";
@@ -208,6 +238,16 @@ export default function ChatPanel({ lookFirst = false, listenFirst = false, wake
 
   return (
     <div className="chat" onKeyDown={onKeyDown} onPointerDown={(e) => e.stopPropagation()}>
+      <button
+        className={forgetAsk ? "chat-forget asking" : "chat-forget"}
+        onClick={forgetChat}
+        disabled={busy}
+        title="Forget this chat (what Mochi remembers about you stays)"
+        aria-label={forgetAsk ? "Yes, forget this chat" : "Forget this chat"}
+      >
+        <Icon name="broom" />
+        {forgetAsk && <span>Forget chat?</span>}
+      </button>
       <button className="chat-close" onClick={onClose} aria-label="Close chat">
         ×
       </button>

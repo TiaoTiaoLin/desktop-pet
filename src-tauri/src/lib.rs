@@ -118,6 +118,12 @@ fn forget_conversation(app: &AppHandle) {
 
 // ---- chat ----
 
+/// The chat panel's broom: forgets the conversation (not the memories).
+#[tauri::command]
+fn chat_forget(app: AppHandle) {
+    forget_conversation(&app);
+}
+
 /// Starts loading the model, so it is ready by the time you finish typing.
 #[tauri::command]
 fn warm_up(app: AppHandle) {
@@ -1168,6 +1174,7 @@ pub fn run() {
             words_answer,
             words_polish,
             check_copied,
+            chat_forget,
             check_copy,
             check_shortcut_ok,
             words_real_status,

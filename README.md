@@ -102,7 +102,7 @@ You need Windows 10 or 11 (64-bit) and about 4.5 GB of disk space for the AI fil
 
 ## Using Mochi
 
-- **Hover** over Mochi for its menu bar (right-click pins it open): chat, talk, ask about your screen, a focus timer, the journal and Learn English, with ⋯ for more (ball, strawberry, check copied text, memories and settings). Forget conversation and Quit are in the taskbar icon's menu.
+- **Hover** over Mochi for its menu bar (right-click pins it open): chat, talk, ask about your screen, a focus timer, the journal and Learn English, with ⋯ for more (ball, strawberry, check copied text, memories and settings). To forget the conversation, press the 🧹 broom at the top of the chat (twice: it asks first), or use the taskbar icon's menu, which also has Quit.
 - **The journal** is Mochi's notebook: stories, a sticker album of finds and keepsakes, friends and travellers, gear, garden, Mochi's home, kitchen and Shelby's shop. Hover a story and press × to delete it.
 - **Settings**: language and voice, Hi Mochi, weather, adventure mode and the cottage, pop quizzes and the word list, start with Windows and updates, and storage: see what Mochi takes up, remove an AI part, look through or clear the practice Mochi's AI has written, or back Mochi up to a file.
 - **Keys in the chat:** Enter sends. Esc stops listening, then speaking, then closes the chat.
