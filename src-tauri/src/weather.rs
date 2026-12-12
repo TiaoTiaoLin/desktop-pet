@@ -199,11 +199,13 @@ impl Weather {
         }
     }
 
-    /// Tells the pet window what to wear and the pet what weather it's in.
+    /// Tells the pet window what to wear, the pet what weather it's in, and
+    /// Settings what Mochi is wearing (a preview, then the real outfit again).
     fn publish(&self, app: &AppHandle) {
         let outfit = self.outfit(app);
         let _ = app.emit("outfit", outfit);
         let _ = app.state::<PetHandle>().tx.send(Cmd::Weather(outfit));
+        let _ = app.emit("weather-changed", self.status(app));
     }
 
     /// Dresses Mochi for `outfit` for a minute and plays one of its weather
@@ -365,7 +367,6 @@ pub fn spawn(app: AppHandle) {
             let weather = app.state::<Weather>();
             let ok = weather.update(&app).await;
             weather.publish(&app);
-            let _ = app.emit("weather-changed", weather.status(&app));
             let wait = if ok { REFRESH } else { RETRY };
             tokio::select! {
                 _ = tokio::time::sleep(wait) => {}

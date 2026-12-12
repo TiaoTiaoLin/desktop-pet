@@ -169,11 +169,6 @@ impl Plant {
         let excess = (self.grown(now) - self.picked as i64 - self.kind.growth().max as i64).max(0);
         self.picked += 1 + excess as u32;
     }
-
-    /// A sunflower in full bloom, ready to cheer on the next trip.
-    pub fn blooming(&self, now: i64) -> bool {
-        self.kind == Kind::Sunflower && self.stage(now) == Stage::Fruit
-    }
 }
 
 /// What the garden window draws for one plant.
@@ -304,11 +299,6 @@ impl Garden {
         Some(kind)
     }
 
-    /// Sunflowers in full bloom.
-    pub fn blooming_sunflowers(&self, now: i64) -> Vec<i64> {
-        self.plants.iter().filter(|p| p.blooming(now)).map(|p| p.id).collect()
-    }
-
     pub fn clear(&mut self) {
         self.plants.clear();
     }
@@ -421,8 +411,10 @@ mod tests {
         let sunflower = g.plant(300.0, Kind::Sunflower, 0);
         let late = 10 * 3600;
         assert_eq!(g.plants[1].fruits(late, true, Season::Winter), 0);
-        assert_eq!(g.blooming_sunflowers(late), vec![sunflower]);
-        assert_eq!(g.blooming_sunflowers(60), Vec::<i64>::new());
+        // In full bloom (the Fruit stage), which is what cheers on a trip.
+        assert_eq!(g.plants[1].id, sunflower);
+        assert_eq!(g.plants[1].stage(late), Stage::Fruit);
+        assert_ne!(g.plants[1].stage(60), Stage::Fruit);
         assert_eq!(g.pick(pumpkin, late, false, Season::Winter), Some(Kind::Pumpkin));
         assert_eq!(g.plants.len(), 1, "the pumpkin is gone");
     }
