@@ -1556,9 +1556,11 @@ body,
 /* Half of Mochi peeks out of the edge, leaning out toward the screen and
    napping; hovering wakes it to peek at you. No shadow: it's on the edge,
    not the floor. */
+/* It leans on the foot nearest the screen, so the other foot lifts rather
+   than this one sinking out of the window. */
 .anim-tucked .body-group,
 .anim-tuck_peek .body-group {
-  transform-origin: 60px 96px;
+  transform-origin: 26px 99px;
   animation: tuck-breathe 4.5s ease-in-out infinite;
 }
 .anim-tuck_peek .body-group {
@@ -1582,6 +1584,18 @@ body,
   50% {
     transform: rotate(-6deg) scale(1.04, 0.93);
   }
+}
+
+/* A bubble while tucked: the window is twice as wide with Mochi in the
+   middle, half past the edge, so the bubble sits in the half on screen,
+   ending just before the edge (Mochi peeks 26px out of it). */
+.stage.tuck-right .panel {
+  left: 24px;
+  right: calc(50% - 20px);
+}
+.stage.tuck-left .panel {
+  left: calc(50% - 20px);
+  right: 24px;
 }
 
 /* Dragged past an outer screen edge: a hint on the screen side. */

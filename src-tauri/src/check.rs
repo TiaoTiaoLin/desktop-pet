@@ -132,6 +132,7 @@ static LAST: Mutex<Option<String>> = Mutex::new(None);
 
 /// Reads the text and helps with it, telling you in Mochi's bubble.
 pub fn start(app: &AppHandle, from: From) {
+    crate::tips::used(app, "check");
     if BUSY.swap(true, Ordering::SeqCst) {
         return;
     }

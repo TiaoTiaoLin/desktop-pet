@@ -74,6 +74,7 @@ impl Focus {
     }
 
     pub fn start(&self, app: &AppHandle, minutes: u32) {
+        crate::tips::used(app, "focus");
         self.set(
             app,
             Some(Session { phase: Phase::Focus, ends_at: db::now() + minutes as i64 * 60, focus_minutes: minutes }),

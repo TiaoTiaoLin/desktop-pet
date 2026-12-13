@@ -225,7 +225,10 @@ export default function App() {
   }
 
   return (
-    <div className="stage" onContextMenu={(e) => e.preventDefault()}>
+    <div
+      className={tucked ? `stage tuck-${state.facing < 0 ? "right" : "left"}` : "stage"}
+      onContextMenu={(e) => e.preventDefault()}
+    >
       {expanded && (
         <div className="panel" ref={panelRef}>
           {notices.map((n) => (
@@ -243,7 +246,13 @@ export default function App() {
         onPointerDown={(e) => e.button === 0 && invoke("pointer_down")}
         onPointerUp={(e) => e.button === 0 && invoke("pointer_up")}
         onDoubleClick={() => openChat()}
-        onContextMenu={() => (pinned ? closeBar() : setPinned(true))}
+        onContextMenu={() => {
+          if (pinned) closeBar();
+          else {
+            setPinned(true);
+            invoke("tip_used", { key: "pin" });
+          }
+        }}
       >
         <Pet anim={state.anim} facing={state.facing} feel={state.feel} tired={state.tired} gaze={gaze} outfit={outfit} weapon={weapon} hat={hat} item={state.item ?? null} held={state.held} word={word} badge={badge} listening={!!wake?.on && wake.listening} heard={heard} />
         {focus && <FocusTimer session={focus} />}

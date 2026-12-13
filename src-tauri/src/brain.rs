@@ -518,6 +518,7 @@ impl Brain {
             Action::Remind { when, text } => {
                 let due = when.resolve(Local::now());
                 if self.db.add_reminder(&text, due.timestamp()).is_ok() {
+                    crate::tips::used(app, "reminder");
                     let _ = events.send(ChatEvent::Delta { text: format!("\n⏰ {} · {}", due.format("%a %H:%M"), text) });
                     let _ = app.emit("memories-changed", ());
                 }

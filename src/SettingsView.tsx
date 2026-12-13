@@ -36,6 +36,8 @@ export type Settings = {
   /** "Check this": Ctrl+Alt+M checks the English you selected. */
   check_shortcut: boolean;
   ai_folder: string;
+  /** Now and then, a tip about something Mochi can do that you haven't tried. */
+  tips: boolean;
 };
 type UpdateStatus = {
   current: string;
@@ -324,6 +326,14 @@ export default function SettingsView() {
                 <span className="meta">
                   While a game, video or presentation fills the screen, Mochi and everything above hide, and come back when
                   it's done. Notices wait for you.
+                </span>
+              </label>
+              <label className={settings.tips ? "choice wide on" : "choice wide"}>
+                <input type="checkbox" checked={settings.tips} onChange={(e) => save({ tips: e.target.checked })} />
+                <span className="choice-label">Tips from Mochi</span>
+                <span className="meta">
+                  At most once a day, Mochi points out something it can do that you haven't tried yet. They stop once
+                  you've seen them all.
                 </span>
               </label>
             </div>

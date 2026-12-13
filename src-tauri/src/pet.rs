@@ -63,7 +63,7 @@ const BODY_W: f64 = 120.0;
 const TUCK_SHOW: f64 = 10.0;
 const TUCK_HOVER: f64 = 16.0;
 /// Where a tuck is kept between runs: "side y", y as a fraction of the height.
-const TUCK_KEY: &str = "tucked";
+pub(crate) const TUCK_KEY: &str = "tucked";
 /// Window tops narrower than this aren't worth standing on (logical px).
 const MIN_PLATFORM: f64 = 90.0;
 /// How high Mochi can jump onto a window, and how far sideways (logical px).
@@ -428,11 +428,12 @@ enum Mode {
     Tucked,
 }
 
-/// Tucked into the left (-1) or right (1) screen edge, at this window y.
+/// Tucked into the left (-1) or right (1) screen edge, with its feet at
+/// this y (the window's height changes when a bubble opens; its feet don't).
 #[derive(Clone, Copy)]
 struct Tuck {
     side: i8,
-    y: f64,
+    feet: f64,
 }
 
 /// What Mochi stands on.
@@ -876,7 +877,7 @@ impl Pet {
         let (Ok(side), Ok(frac)) = (side.parse::<i8>(), frac.parse::<f64>()) else { return };
         if side == -1 || side == 1 {
             let y = self.area.top + frac.clamp(0.0, 1.0) * (self.ground() - self.area.top);
-            self.tuck = Some(Tuck { side, y });
+            self.tuck = Some(Tuck { side, feet: y + self.h });
             self.mode = Mode::Tucked;
             self.step_tucked(1.0);
         }
@@ -897,7 +898,7 @@ impl Pet {
     /// Tucks Mochi into an edge and puts everything else away.
     fn tuck_in(&mut self, side: i8) -> Mode {
         let y = self.y.clamp(self.area.top, self.ground().max(self.area.top));
-        self.tuck = Some(Tuck { side, y });
+        self.tuck = Some(Tuck { side, feet: y + self.h });
         let frac = if self.ground() > self.area.top { (y - self.area.top) / (self.ground() - self.area.top) } else { 1.0 };
         let _ = self.app.state::<Arc<Db>>().set_state(TUCK_KEY, &format!("{side} {frac:.3}"));
         self.put_toy_away();
@@ -906,6 +907,9 @@ impl Pet {
         self.vy = 0.0;
         self.garden_shown = None;
         self.place_garden();
+        if self.expanded {
+            self.resize();
+        }
         Mode::Tucked
     }
 
@@ -915,6 +919,9 @@ impl Pet {
             let _ = self.app.state::<Arc<Db>>().set_state(TUCK_KEY, "");
             self.garden_shown = None;
             self.place_garden();
+            if self.expanded {
+                self.resize();
+            }
         }
     }
 
@@ -922,20 +929,18 @@ impl Pet {
     /// all the way out while a notice or the chat is open above it.
     fn step_tucked(&mut self, dt: f64) -> Mode {
         let Some(t) = self.tuck else { return Mode::Airborne };
-        let peek = (TUCK_SHOW + if self.hovering == Some(true) { TUCK_HOVER } else { 0.0 }) * self.scale;
-        let target = match (t.side, self.expanded) {
-            (-1, false) => self.area.left - self.w / 2.0 + peek,
-            (_, false) => self.area.right - self.w / 2.0 - peek,
-            (-1, true) => self.area.left - self.side_margin(),
-            (_, true) => self.area.right + self.side_margin() - self.w,
-        };
+        // Hovered, or telling you something: it peeks out a little further.
+        // A bubble opens beside it, in the half of the window on screen.
+        let further = self.hovering == Some(true) || self.expanded;
+        let peek = (TUCK_SHOW + if further { TUCK_HOVER } else { 0.0 }) * self.scale;
+        let target = if t.side < 0 { self.area.left - self.w / 2.0 + peek } else { self.area.right - self.w / 2.0 - peek };
         // Glide there rather than jump.
         let k = (dt * 12.0).min(1.0);
         self.x += (target - self.x) * k;
         if (target - self.x).abs() < 0.5 {
             self.x = target;
         }
-        self.y = t.y.clamp(self.area.top, self.ground().max(self.area.top));
+        self.y = (t.feet - self.h).clamp(self.area.top, self.ground().max(self.area.top));
         self.facing = -t.side;
         Mode::Tucked
     }
@@ -1174,13 +1179,20 @@ impl Pet {
 
     /// Sizes the window for what is showing, keeping the pet's feet in place.
     fn resize(&mut self) {
-        let (lw, lh) = if self.expanded { CHAT_SIZE } else { PET_SIZE };
+        let (mut lw, lh) = if self.expanded { CHAT_SIZE } else { PET_SIZE };
+        // Tucked, half the window is past the edge: twice as wide, so the
+        // half on screen still has room for the bubble.
+        if self.expanded && self.tuck.is_some() {
+            lw *= 2.0;
+        }
         let (nw, nh) = (lw * self.scale, lh * self.scale);
         self.x += (self.w - nw) / 2.0;
         self.y += self.h - nh;
         self.w = nw;
         self.h = nh;
-        self.x = self.x.clamp(self.area.left, (self.area.right - nw).max(self.area.left));
+        if self.tuck.is_none() {
+            self.x = self.x.clamp(self.area.left, (self.area.right - nw).max(self.area.left));
+        }
         self.y = self.y.max(self.area.top);
         let _ = self.win.set_size(LogicalSize::new(lw, lh));
         self.apply_position();
@@ -2224,6 +2236,7 @@ impl Pet {
                 mood.cheer(if anim == Anim::Loved { 2.0 } else { 5.0 });
             }
             self.lonely_nap = false;
+            crate::tips::used(&self.app, "pet");
             self.mode = Mode::Grounded { anim: Anim::Loved, until: Instant::now() + Duration::from_millis(2500) };
         }
     }

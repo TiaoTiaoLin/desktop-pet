@@ -22,6 +22,7 @@ mod season;
 mod settings;
 mod setup;
 mod storage;
+mod tips;
 mod toy;
 mod update;
 mod voice;
@@ -142,6 +143,7 @@ async fn chat_send(
     spoken: bool,
     on_event: Channel<ChatEvent>,
 ) -> Result<(), String> {
+    tips::used(&app, "chat");
     app.state::<Brain>().chat(&app, text, attach_look, spoken, &on_event).await;
     Ok(())
 }
@@ -150,6 +152,7 @@ async fn chat_send(
 /// Only ever runs when you press the Look button.
 #[tauri::command]
 async fn look(app: AppHandle, scope: screen::Scope) -> Result<screen::LookInfo, String> {
+    tips::used(&app, "screen");
     let own = app.state::<PetHandle>().own_hwnd;
     let look = tauri::async_runtime::spawn_blocking(move || screen::look(own, scope))
         .await
@@ -422,6 +425,7 @@ async fn voice_listen(
     on_event: Channel<voice::ListenEvent>,
 ) -> Result<String, String> {
     let _ = app.state::<PetHandle>().tx.send(Cmd::Attention);
+    tips::used(&app, "voice");
     let language = language.unwrap_or_else(|| app.state::<SettingsStore>().get().language);
     tauri::async_runtime::spawn_blocking(move || app.state::<Voice>().listen(&app, id, language, &on_event))
         .await
@@ -491,6 +495,12 @@ fn update_install(app: AppHandle) {
 }
 
 /// A button on a notice was clicked.
+/// You used something a tip is about (from the pet window, e.g. pinning the bar).
+#[tauri::command]
+fn tip_used(app: AppHandle, key: String) {
+    tips::used(&app, &key);
+}
+
 #[tauri::command]
 fn notice_action(app: AppHandle, action: String) -> Result<(), String> {
     let parts: Vec<&str> = action.split(':').collect();
@@ -524,6 +534,13 @@ fn notice_action(app: AppHandle, action: String) -> Result<(), String> {
         }
         ["update", "install"] => app.state::<update::Updates>().install(&app),
         ["upgrade", "start"] => chat_upgrade(app.clone()),
+        ["tip", "settings"] => show_settings_window(&app),
+        ["tip", "learn"] => show_learn_window(&app, None),
+        ["tip", "off"] => {
+            let mut s = app.state::<SettingsStore>().get();
+            s.tips = false;
+            settings_set(app.clone(), s)?;
+        }
         _ => {}
     }
     Ok(())
@@ -774,6 +791,7 @@ fn open_learn(app: AppHandle, word: Option<String>) {
 
 /// Opens the English-learning window, looking up `word` if given.
 fn show_learn_window(app: &AppHandle, word: Option<&str>) {
+    tips::used(app, "learn");
     if let Some(w) = app.get_webview_window("learn") {
         let _ = w.unminimize();
         let _ = w.show();
@@ -797,11 +815,13 @@ fn show_learn_window(app: &AppHandle, word: Option<&str>) {
 }
 
 fn show_journal_window(app: &AppHandle) {
+    tips::used(app, "journal");
     show_window(app, "journal", "Mochi's adventure journal", (440.0, 580.0));
 }
 
 /// Opens the journal on one of its tabs.
 fn show_journal_tab(app: &AppHandle, tab: &str) {
+    tips::used(app, "journal");
     if let Some(w) = app.get_webview_window("journal") {
         let _ = w.unminimize();
         let _ = w.show();
@@ -1128,6 +1148,7 @@ pub fn run() {
             words::spawn(app.handle().clone());
             spawn_reminder_clock(app.handle().clone());
             greeting::spawn(app.handle().clone());
+            tips::spawn(app.handle().clone());
             season::spawn(app.handle().clone());
             adventure::spawn(app.handle().clone());
             weather::spawn(app.handle().clone());
@@ -1207,6 +1228,7 @@ pub fn run() {
             focus_stop,
             focus_state,
             notice_action,
+            tip_used,
             update_status,
             update_check,
             update_install,

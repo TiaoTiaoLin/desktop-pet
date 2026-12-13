@@ -24,6 +24,11 @@ pub fn day_key(now: DateTime<Local>) -> String {
     (now - chrono::Duration::hours(DAY_STARTS_HOUR)).format("%Y-%m-%d").to_string()
 }
 
+/// Mochi has already said hello today.
+pub fn greeted_today(db: &Db) -> bool {
+    db.get_state(STATE_KEY).as_deref() == Some(day_key(Local::now()).as_str())
+}
+
 /// Watches for the first activity of the day, for the life of the app.
 pub fn spawn(app: AppHandle) {
     tauri::async_runtime::spawn(async move {

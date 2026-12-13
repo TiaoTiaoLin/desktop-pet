@@ -64,6 +64,8 @@ pub struct Settings {
     pub check_shortcut: bool,
     /// Where the AI files live ("" = Mochi's default; see files.rs).
     pub ai_folder: String,
+    /// Now and then, a tip about something Mochi can do that you haven't tried. On by default.
+    pub tips: bool,
 }
 
 /// How Learn English shows a word's meanings.
@@ -89,7 +91,7 @@ pub struct Place {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { language: Language::Auto, voice_zh: 3, voice_en: 0, pitch: 1.3, speed: 1.0, weather: false, place: None, adventure_mode: false, cottage: true, garden: true, hide_fullscreen: true, wake_word: false, wake_sensitivity: crate::wake::DEFAULT_SENSITIVITY, quiz_pops: Default::default(), word_level: String::new(), word_voice: -1, meanings: Meanings::Both, update_check: false, check_shortcut: true, ai_folder: String::new() }
+        Self { language: Language::Auto, voice_zh: 3, voice_en: 0, pitch: 1.3, speed: 1.0, weather: false, place: None, adventure_mode: false, cottage: true, garden: true, hide_fullscreen: true, wake_word: false, wake_sensitivity: crate::wake::DEFAULT_SENSITIVITY, quiz_pops: Default::default(), word_level: String::new(), word_voice: -1, meanings: Meanings::Both, update_check: false, check_shortcut: true, ai_folder: String::new(), tips: true }
     }
 }
 
