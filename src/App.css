@@ -1552,6 +1552,75 @@ body,
   vertical-align: -2px;
 }
 
+/* ---------- Tucked into a screen edge ---------- */
+/* Half of Mochi peeks out of the edge, leaning out toward the screen and
+   napping; hovering wakes it to peek at you. No shadow: it's on the edge,
+   not the floor. */
+.anim-tucked .body-group,
+.anim-tuck_peek .body-group {
+  transform-origin: 60px 96px;
+  animation: tuck-breathe 4.5s ease-in-out infinite;
+}
+.anim-tuck_peek .body-group {
+  animation: none;
+  transform: rotate(-11deg);
+}
+/* The arm on the screen side holds the edge. */
+.anim-tucked .arm-l,
+.anim-tuck_peek .arm-l {
+  transform: rotate(-28deg);
+}
+.anim-tucked .shadow,
+.anim-tuck_peek .shadow {
+  opacity: 0;
+}
+@keyframes tuck-breathe {
+  0%,
+  100% {
+    transform: rotate(-6deg) scale(1.02, 0.96);
+  }
+  50% {
+    transform: rotate(-6deg) scale(1.04, 0.93);
+  }
+}
+
+/* Dragged past an outer screen edge: a hint on the screen side. */
+.tuck-hint {
+  position: absolute;
+  z-index: 2;
+  bottom: 94px;
+  padding: 3px 9px;
+  border-radius: 10px;
+  white-space: nowrap;
+  background: #3b2f4a;
+  color: #fffdfb;
+  font: 600 11px/14px system-ui, "Microsoft YaHei UI", sans-serif;
+  text-align: center;
+  pointer-events: none;
+  animation: caption-in 0.15s ease-out;
+}
+/* The window's centre is on the screen edge, so the hint ends just inside it,
+   in the half still on screen, with its tail pointing down at Mochi's head. */
+.tuck-hint.left {
+  left: 122px;
+}
+.tuck-hint.right {
+  right: 122px;
+}
+.tuck-hint::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  border: 5px solid transparent;
+  border-top-color: #3b2f4a;
+}
+.tuck-hint.left::after {
+  left: 12px;
+}
+.tuck-hint.right::after {
+  right: 12px;
+}
+
 /* ---------- Picking a word off the screen ---------- */
 /* Peek: held still over a word, Mochi stops swinging, leans down and reaches. */
 .anim-peek .body-group {

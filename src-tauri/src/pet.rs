@@ -58,6 +58,12 @@ const STROKE_MIN: f64 = 10.0;
 const PET_WINDOW: Duration = Duration::from_millis(1600);
 /// Mochi's body (the hit box) is this wide, centred in its window (logical px).
 const BODY_W: f64 = 120.0;
+/// Tucked into a screen edge: how far past its middle Mochi shows (logical
+/// px), and how much further it leans out when you hover over it.
+const TUCK_SHOW: f64 = 10.0;
+const TUCK_HOVER: f64 = 16.0;
+/// Where a tuck is kept between runs: "side y", y as a fraction of the height.
+const TUCK_KEY: &str = "tucked";
 /// Window tops narrower than this aren't worth standing on (logical px).
 const MIN_PLATFORM: f64 = 90.0;
 /// How high Mochi can jump onto a window, and how far sideways (logical px).
@@ -252,6 +258,10 @@ pub enum Anim {
     Trek,
     /// Held still over a word while being dragged: looking down to read it.
     Peek,
+    /// Tucked into a screen edge, napping; everything else is put away.
+    Tucked,
+    /// Tucked, and peeking out because the cursor is near.
+    TuckPeek,
     /// Hugging a word card picked off the screen.
     HoldWord,
     /// Tucking that word card away: it's saved.
@@ -324,6 +334,9 @@ struct PetState {
     held: Option<Kind>,
     /// The weapon, charm or hat Mochi plays with in a gear moment.
     item: Option<&'static str>,
+    /// Being dragged past this outer screen edge (-1 left, 1 right): let go
+    /// to tuck in. 0 otherwise.
+    edge: i8,
 }
 
 /// Tracks the cursor rubbing back and forth over Mochi.
@@ -391,6 +404,8 @@ struct Drag {
     /// The word under Mochi's feet was already read at this resting spot.
     read_here: bool,
     pick: Pick,
+    /// Picked up from a tuck: a click brings everything back.
+    from_tuck: bool,
 }
 
 /// Picking a word off the screen while being dragged.
@@ -409,6 +424,15 @@ enum Mode {
     /// Climbing a screen edge (`side` -1 left, 1 right) up to `target` (window
     /// y), then hanging there until `hang_until`.
     Climbing { side: i8, target: f64, hang_until: Option<Instant> },
+    /// Tucked into a screen edge (see `Pet::tuck`).
+    Tucked,
+}
+
+/// Tucked into the left (-1) or right (1) screen edge, at this window y.
+#[derive(Clone, Copy)]
+struct Tuck {
+    side: i8,
+    y: f64,
 }
 
 /// What Mochi stands on.
@@ -501,6 +525,14 @@ struct Pet {
     stepped_aside: bool,
     /// When fullscreen was last checked.
     fullscreen_checked: Instant,
+    /// Dragged into a screen edge: Mochi peeks out from it, and the garden,
+    /// its visitors and trips are put away until it's dragged back out.
+    tuck: Option<Tuck>,
+    /// Whether the work area's left and right edges are the desktop's outer
+    /// edges (no other monitor beyond): only those take a tuck.
+    outer: (bool, bool),
+    /// Being dragged past an outer edge (see PetState::edge).
+    edge: i8,
     /// The gear picked for the current gear moment (see life_moment).
     moment_item: Option<&'static str>,
     task: Option<Task>,
@@ -594,6 +626,9 @@ pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::R
         garden_on: app.state::<crate::settings::SettingsStore>().get().garden,
         hide_fullscreen: app.state::<crate::settings::SettingsStore>().get().hide_fullscreen,
         stepped_aside: false,
+        tuck: None,
+        outer: (true, true),
+        edge: 0,
         fullscreen_checked: Instant::now(),
         moment_item: None,
         task: None,
@@ -621,6 +656,7 @@ pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::R
     pet.garden.keep_clear = if pet.cottage { COTTAGE_CLEAR } else { 0.0 };
     pet.refresh_metrics();
     pet.place_at_start();
+    pet.restore_tuck();
     pet.apply_position();
     pet.win.show()?;
 
@@ -762,6 +798,21 @@ impl Pet {
                 right: wa.position.x as f64 + wa.size.width as f64,
                 bottom: wa.position.y as f64 + wa.size.height as f64,
             };
+            // An edge with another monitor right beyond it isn't an outer
+            // edge: dragging across it goes to that monitor, not into a tuck.
+            let bounds = |m: &tauri::Monitor| {
+                let (p, s) = (m.position(), m.size());
+                (p.x as f64, p.y as f64, p.x as f64 + s.width as f64, p.y as f64 + s.height as f64)
+            };
+            let (left, top, right, bottom) = bounds(&m);
+            let others: Vec<_> = self.win.available_monitors().unwrap_or_default().iter().map(bounds).collect();
+            let beyond = |edge: f64, on_left: bool| {
+                others.iter().any(|&(l, t, r, b)| {
+                    let touches = if on_left { (r - edge).abs() < 2.0 } else { (l - edge).abs() < 2.0 };
+                    touches && t < bottom && b > top
+                })
+            };
+            self.outer = (!beyond(left, true), !beyond(right, false));
         }
         if let Some(size) = self.toy_win.as_ref().and_then(|w| w.outer_size().ok()) {
             self.toy_size = (size.width as f64, size.height as f64);
@@ -781,7 +832,10 @@ impl Pet {
             let _ = win.set_ignore_cursor_events(true);
             self.garden_geometry = Some(geo);
         }
-        let show = self.garden_on && !self.stepped_aside && (!self.garden.plants.is_empty() || self.visitor || self.cottage);
+        let show = self.garden_on
+            && !self.stepped_aside
+            && self.tuck.is_none()
+            && (!self.garden.plants.is_empty() || self.visitor || self.cottage);
         if self.garden_shown != Some(show) {
             let _ = if show { win.show() } else { win.hide() };
             self.garden_shown = Some(show);
@@ -815,6 +869,77 @@ impl Pet {
     }
 
     /// Drops the pet in from near the top right of the screen.
+    /// Brings back a tuck from the last run.
+    fn restore_tuck(&mut self) {
+        let saved = self.app.state::<Arc<Db>>().get_state(TUCK_KEY);
+        let Some((side, frac)) = saved.as_deref().and_then(|s| s.split_once(' ')) else { return };
+        let (Ok(side), Ok(frac)) = (side.parse::<i8>(), frac.parse::<f64>()) else { return };
+        if side == -1 || side == 1 {
+            let y = self.area.top + frac.clamp(0.0, 1.0) * (self.ground() - self.area.top);
+            self.tuck = Some(Tuck { side, y });
+            self.mode = Mode::Tucked;
+            self.step_tucked(1.0);
+        }
+    }
+
+    /// Whether Mochi, held, is more than half past an outer screen edge.
+    fn past_edge(&self) -> Option<i8> {
+        let fx = self.feet_x();
+        if self.outer.0 && fx < self.area.left {
+            Some(-1)
+        } else if self.outer.1 && fx > self.area.right {
+            Some(1)
+        } else {
+            None
+        }
+    }
+
+    /// Tucks Mochi into an edge and puts everything else away.
+    fn tuck_in(&mut self, side: i8) -> Mode {
+        let y = self.y.clamp(self.area.top, self.ground().max(self.area.top));
+        self.tuck = Some(Tuck { side, y });
+        let frac = if self.ground() > self.area.top { (y - self.area.top) / (self.ground() - self.area.top) } else { 1.0 };
+        let _ = self.app.state::<Arc<Db>>().set_state(TUCK_KEY, &format!("{side} {frac:.3}"));
+        self.put_toy_away();
+        self.task = None;
+        self.vx = 0.0;
+        self.vy = 0.0;
+        self.garden_shown = None;
+        self.place_garden();
+        Mode::Tucked
+    }
+
+    /// Out of the edge again: everything comes back.
+    fn untuck(&mut self) {
+        if self.tuck.take().is_some() {
+            let _ = self.app.state::<Arc<Db>>().set_state(TUCK_KEY, "");
+            self.garden_shown = None;
+            self.place_garden();
+        }
+    }
+
+    /// Holds Mochi in its edge: half out, a little more when you hover, and
+    /// all the way out while a notice or the chat is open above it.
+    fn step_tucked(&mut self, dt: f64) -> Mode {
+        let Some(t) = self.tuck else { return Mode::Airborne };
+        let peek = (TUCK_SHOW + if self.hovering == Some(true) { TUCK_HOVER } else { 0.0 }) * self.scale;
+        let target = match (t.side, self.expanded) {
+            (-1, false) => self.area.left - self.w / 2.0 + peek,
+            (_, false) => self.area.right - self.w / 2.0 - peek,
+            (-1, true) => self.area.left - self.side_margin(),
+            (_, true) => self.area.right + self.side_margin() - self.w,
+        };
+        // Glide there rather than jump.
+        let k = (dt * 12.0).min(1.0);
+        self.x += (target - self.x) * k;
+        if (target - self.x).abs() < 0.5 {
+            self.x = target;
+        }
+        self.y = t.y.clamp(self.area.top, self.ground().max(self.area.top));
+        self.facing = -t.side;
+        Mode::Tucked
+    }
+
     fn place_at_start(&mut self) {
         self.x = self.area.right - self.w - 120.0 * self.scale;
         self.y = self.area.top + 40.0 * self.scale;
@@ -828,12 +953,26 @@ impl Pet {
     }
 
     fn handle(&mut self, cmd: Cmd) {
+        // Tucked away, Mochi stays put whatever else happens (a hop from the
+        // chat, a trip starting, a toy): only you can bring it out.
+        let tucked = matches!(self.mode, Mode::Tucked) && !matches!(cmd, Cmd::PointerDown | Cmd::PointerUp | Cmd::Reset);
+        if tucked && matches!(cmd, Cmd::Toy(_)) {
+            return;
+        }
+        self.handle_cmd(cmd);
+        if tucked && self.tuck.is_some() && !matches!(self.mode, Mode::Tucked) {
+            self.mode = Mode::Tucked;
+        }
+    }
+
+    fn handle_cmd(&mut self, cmd: Cmd) {
         match cmd {
             // Nothing to act out while away exploring.
             Cmd::Act(_) | Cmd::WeatherMoment if self.exploring => {}
             Cmd::PointerDown => {
                 if let Some((cx, cy)) = self.cursor() {
                     let was_grounded = matches!(self.mode, Mode::Grounded { .. });
+                    let from_tuck = matches!(self.mode, Mode::Tucked);
                     self.hard_landing = false;
                     self.jumping = false;
                     self.surface = Surface::Floor;
@@ -851,6 +990,7 @@ impl Pet {
                         still: (Instant::now(), cx, cy),
                         read_here: false,
                         pick: Pick::None,
+                        from_tuck,
                     });
                 }
             }
@@ -872,7 +1012,10 @@ impl Pet {
                     }
                 }
             }
-            Cmd::Reset => self.place_at_start(),
+            Cmd::Reset => {
+                self.untuck();
+                self.place_at_start();
+            }
             Cmd::Resync => {
                 self.garden_sent = None;
                 self.last_sent = None;
@@ -1046,7 +1189,7 @@ impl Pet {
     /// Sitting still on the ground, nothing to chase, and the cursor far
     /// away: the loop can take it easy.
     fn calm(&self) -> bool {
-        matches!(self.mode, Mode::Grounded { .. })
+        matches!(self.mode, Mode::Grounded { .. } | Mode::Tucked)
             && self.toy.is_none()
             && !self.cursor_near
             && self.moved_at.elapsed() > Duration::from_millis(500)
@@ -1079,7 +1222,7 @@ impl Pet {
         if every(300) {
             self.update_garden(false);
         }
-        let asleep = matches!(self.mode, Mode::Grounded { anim: Anim::Sleep, .. });
+        let asleep = matches!(self.mode, Mode::Grounded { anim: Anim::Sleep, .. } | Mode::Tucked);
         if let Ok(mut mood) = self.mood.lock() {
             mood.tick(real_dt, asleep);
         }
@@ -1090,6 +1233,7 @@ impl Pet {
             Mode::Airborne => self.step_air(dt),
             Mode::Grounded { anim, until } => self.step_ground(anim, until, dt),
             Mode::Climbing { side, target, hang_until } => self.step_climb(side, target, hang_until, dt),
+            Mode::Tucked => self.step_tucked(dt),
         };
 
         self.step_toy(dt, cursor);
@@ -1185,6 +1329,7 @@ impl Pet {
             }
             self.step_pick(&mut d, cx, cy, now);
         }
+        self.edge = if d.moved { self.past_edge().unwrap_or(0) } else { 0 };
         // The webview can miss the mouse-up when the cursor outruns the window,
         // so the real button state decides when the drag ends.
         if !input::left_button_down() {
@@ -1253,6 +1398,23 @@ impl Pet {
                 }
                 Err(e) => eprintln!("[pet] saving a picked word failed: {e}"),
             }
+        }
+        self.edge = 0;
+        if d.moved {
+            // Let go past an outer edge: tuck in there. Anywhere else, out of a tuck.
+            if let Some(side) = self.past_edge() {
+                return self.tuck_in(side);
+            }
+            self.untuck();
+        } else if d.from_tuck {
+            // A click on the tucked Mochi: it hops back out, and everything returns.
+            let Some(t) = self.tuck else { return Mode::Airborne };
+            self.untuck();
+            self.x = if t.side < 0 { self.area.left - self.side_margin() } else { self.area.right + self.side_margin() - self.w };
+            self.vx = -(t.side as f64) * 260.0 * self.scale;
+            self.vy = -420.0 * self.scale;
+            self.jumping = true;
+            return Mode::Airborne;
         }
         if !d.moved {
             // A click, not a drag: the pet reacts to being poked.
@@ -2076,6 +2238,8 @@ impl Pet {
 
     fn emit_state(&mut self) {
         let anim = match &self.mode {
+            Mode::Tucked if self.hovering == Some(true) || self.expanded => Anim::TuckPeek,
+            Mode::Tucked => Anim::Tucked,
             // While away, whatever happens to the signpost, it's still a signpost.
             Mode::Grounded { anim: Anim::Depart, .. } => Anim::Depart,
             _ if self.exploring && !self.live => Anim::Away,
@@ -2103,7 +2267,7 @@ impl Pet {
             .unwrap_or((Feel::Content, false));
         let held = self.held.filter(|_| matches!(anim, Anim::Carry | Anim::Eat | Anim::Stash | Anim::Dig));
         let item = self.moment_item.filter(|_| matches!(anim, Anim::GearPlay | Anim::CharmPlay | Anim::HatPlay));
-        let state = PetState { anim, facing: self.facing, feel, tired, held, item };
+        let state = PetState { anim, facing: self.facing, feel, tired, held, item, edge: self.edge };
         if self.last_sent.map(|s| s.anim) != Some(anim) {
             #[cfg(debug_assertions)]
             eprintln!("[pet] {anim:?} at ({:.0}, {:.0}) area {:?}", self.x, self.y, (self.area.left, self.area.top, self.area.right, self.area.bottom));

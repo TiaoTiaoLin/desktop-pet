@@ -13,7 +13,20 @@ import { lowFpsAnimations } from "./lowFps";
 import "./App.css";
 
 /** `item`: the weapon, charm or hat in a gear moment (usually what's equipped). */
-type PetState = { anim: Anim; facing: number; feel: Feel; tired: boolean; held: Kind | null; item?: string | null };
+type PetState = {
+  anim: Anim;
+  facing: number;
+  feel: Feel;
+  tired: boolean;
+  held: Kind | null;
+  item?: string | null;
+  /** Being dragged past this outer screen edge (-1 left, 1 right): let go to tuck in. */
+  edge?: number;
+};
+
+/** Notices that show even while Mochi is tucked into an edge: reminders, the
+ * focus timer, and help you asked for. The rest wait until it's back out. */
+const showsWhileTucked = (id: string) => id.startsWith("reminder-") || ["focus", "check", "word-pick"].includes(id);
 
 /** Rest the cursor this long on Mochi to show the bar; it hides this long after you leave. */
 const BAR_SHOW_MS = 400;
@@ -41,6 +54,11 @@ export default function App() {
   const [heard, setHeard] = useState(false);
   const chatOpenRef = useRef(false);
   chatOpenRef.current = chatOpen;
+  /** Notices that arrived while Mochi was tucked away; they show once it's out. */
+  const [later, setLater] = useState<Notice[]>([]);
+  const tucked = state.anim === "tucked" || state.anim === "tuck_peek";
+  const tuckedRef = useRef(false);
+  tuckedRef.current = tucked;
   const [hover, setHover] = useState(false);
   const [barOpen, setBarOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
@@ -66,7 +84,11 @@ export default function App() {
       listen<Outfit | null>("outfit", (e) => setOutfit(e.payload)),
       listen<NowPlaying | null>("now-playing", (e) => setNowPlaying(e.payload)),
       // A newer notice with the same id (e.g. the focus timer) replaces the old one.
-      listen<Notice>("notice", (e) => setNotices((n) => [...n.filter((x) => x.id !== e.payload.id), e.payload])),
+      listen<Notice>("notice", (e) => {
+        const add = (n: Notice[]) => [...n.filter((x) => x.id !== e.payload.id), e.payload];
+        if (tuckedRef.current && !showsWhileTucked(e.payload.id)) setLater(add);
+        else setNotices(add);
+      }),
       listen<FocusSession | null>("focus-state", (e) => setFocus(e.payload)),
       listen<WakeState>("wake-state", (e) => setWake(e.payload)),
       // "Hi Mochi": open the chat listening, or listen in the open one.
@@ -121,12 +143,19 @@ export default function App() {
     invoke("set_bar", { show: barWanted });
   }, [barWanted]);
   // Out of the way while Mochi is being dragged, flying, jumping or petted.
-  const barShown = barWanted && !["drag", "fall", "jump", "loved", "peek", "hold_word", "tuck_word"].includes(state.anim);
+  useEffect(() => {
+    if (tucked || later.length === 0) return;
+    setNotices((n) => [...n.filter((x) => !later.some((l) => l.id === x.id)), ...later]);
+    setLater([]);
+  }, [tucked, later]);
+
+  const barShown =
+    barWanted && !["drag", "fall", "jump", "loved", "peek", "hold_word", "tuck_word", "tucked", "tuck_peek"].includes(state.anim);
 
   // Mochi moves slowly, so a few frames a second is plenty and far cheaper:
   // fewer still while it naps or sits about with nothing open.
   const busy = hover || chatOpen || barOpen || notices.length > 0;
-  const fps = busy ? 15 : ["sleep", "away"].includes(state.anim) ? 6 : ["idle", "sit"].includes(state.anim) ? 10 : 15;
+  const fps = busy ? 15 : ["sleep", "away", "tucked"].includes(state.anim) ? 6 : ["idle", "sit"].includes(state.anim) ? 10 : 15;
   useEffect(() => lowFpsAnimations(fps), [fps]);
 
   function closeBar() {
@@ -219,6 +248,7 @@ export default function App() {
         <Pet anim={state.anim} facing={state.facing} feel={state.feel} tired={state.tired} gaze={gaze} outfit={outfit} weapon={weapon} hat={hat} item={state.item ?? null} held={state.held} word={word} badge={badge} listening={!!wake?.on && wake.listening} heard={heard} />
         {focus && <FocusTimer session={focus} />}
       </div>
+      {!!state.edge && <div className={`tuck-hint ${state.edge < 0 ? "left" : "right"}`}>Let go to tuck in</div>}
     </div>
   );
 }

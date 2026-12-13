@@ -48,6 +48,8 @@ export type Anim =
   | "peek"
   | "hold_word"
   | "tuck_word"
+  | "tucked"
+  | "tuck_peek"
   // Adventure mode: walking a trip on the spot while the place goes by.
   | "trek"
   // Mochi's own little moments (Moments.tsx).
@@ -528,6 +530,7 @@ function Eyes({ anim }: { anim: Anim }) {
       );
     case "sleep":
     case "melt":
+    case "tucked":
       return (
         <g className="line">
           <path d="M35 46 Q 41 50 47 46" />
@@ -572,6 +575,16 @@ function Eyes({ anim }: { anim: Anim }) {
         <g className="line spin-eyes">
           <path d={spiral(41, 46)} />
           <path d={spiral(69, 46)} />
+        </g>
+      );
+    case "tuck_peek":
+      // Peeking out of its edge at you.
+      return (
+        <g>
+          <circle className="ink" cx="40" cy="45" r="4.6" />
+          <circle className="ink" cx="68" cy="45" r="4.6" />
+          <circle className="shine" cx="38.6" cy="43.4" r="1.4" />
+          <circle className="shine" cx="66.6" cy="43.4" r="1.4" />
         </g>
       );
     case "peek":
