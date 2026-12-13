@@ -1046,6 +1046,16 @@ function Practice({
 
   // Dictation needs Mochi's voice.
   const usable = kinds.filter((k) => !NEEDS_VOICE.includes(k) || status.voice);
+  // A short summary; the full list is under Edit (and in the tooltip).
+  const offered = ALL_KINDS.filter((k) => !NEEDS_VOICE.includes(k) || status.voice).length;
+  const kindsSummary =
+    usable.length === 0
+      ? "none"
+      : usable.length === offered
+        ? `all ${offered}`
+        : usable.length <= 2
+          ? usable.map((k) => KIND_LABELS[k]).join(" · ")
+          : `${usable.length} of ${offered}`;
   const writing = usable.some(
     (k) => k === "spell" || k === "listen" || k === "chunk",
   );
@@ -1430,11 +1440,12 @@ function Practice({
             Learn new
           </button>
         </div>
-        <p className="kinds-summary">
+        <p
+          className="kinds-summary"
+          title={usable.map((k) => KIND_LABELS[k]).join(" · ") || undefined}
+        >
           <span className="meta">Question types: </span>
-          {usable.length > 0
-            ? usable.map((k) => KIND_LABELS[k]).join(" · ")
-            : "none"}{" "}
+          {kindsSummary} ·{" "}
           <button
             className="word-link"
             onClick={() => setEditing(!editing)}
@@ -1603,8 +1614,16 @@ function TypedQuestion({
     got: Mark[];
     score: number;
   } | null>(null);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const listen = q.kind === "listen";
+
+  // A sentence wraps and the box grows with it, so the whole line stays in view.
+  useLayoutEffect(() => {
+    const el = input.current;
+    if (!listen || !el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight + 3}px`;
+  }, [text, listen]);
 
   useEffect(() => {
     input.current?.focus();
@@ -1642,17 +1661,38 @@ function TypedQuestion({
         </div>
       )}
       <div className="row answer-row">
-        <input
-          ref={input}
-          className="answer"
-          value={text}
-          disabled={!!result}
-          placeholder={listen ? "Type the sentence…" : "Type the word…"}
-          spellCheck={false}
-          autoComplete="off"
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && check()}
-        />
+        {listen ? (
+          <textarea
+            ref={input}
+            className="answer"
+            rows={1}
+            value={text}
+            disabled={!!result}
+            placeholder="Type the sentence…"
+            spellCheck={false}
+            autoComplete="off"
+            // One sentence, so no line breaks: Enter checks it.
+            onChange={(e) => setText(e.target.value.replace(/\s*\n\s*/g, " "))}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                check();
+              }
+            }}
+          />
+        ) : (
+          <input
+            ref={input}
+            className="answer"
+            value={text}
+            disabled={!!result}
+            placeholder="Type the word…"
+            spellCheck={false}
+            autoComplete="off"
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && check()}
+          />
+        )}
         {!result && (
           <button className="primary" disabled={!text.trim()} onClick={check}>
             Check

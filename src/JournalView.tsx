@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { WeaponIcon } from "./Weapon";
@@ -549,6 +549,15 @@ function WishingWell({ view, onWish }: { view: View; onWish: (wish: Wish | null)
 function Stories({ view, run }: { view: View; run: (cmd: string, args?: Record<string, unknown>) => Promise<void> }) {
   // The story just deleted can be brought back for a few seconds.
   const [undo, setUndo] = useState<number | null>(null);
+  // The newest story starts open and the rest folded; these are the ones the
+  // user flipped from that.
+  const [flipped, setFlipped] = useState<Set<number>>(new Set());
+  const flip = (at: number) =>
+    setFlipped((f) => {
+      const next = new Set(f);
+      if (!next.delete(at)) next.add(at);
+      return next;
+    });
   useEffect(() => {
     if (undo === null) return;
     const id = setTimeout(() => setUndo(null), 6000);
@@ -571,16 +580,54 @@ function Stories({ view, run }: { view: View; run: (cmd: string, args?: Record<s
   if (view.journal.length === 0) {
     return undoBar || <p className="empty">No adventures yet. Send Mochi exploring, or start a focus session.</p>;
   }
+  const stamp = (e: Entry) => (
+    <span className="meta stamp">
+      {storyTime(e.at)} · {e.minutes} min · power {e.power}
+    </span>
+  );
+  const rare = (e: Entry) =>
+    (e.rare ?? 0) > 0 && <span className="chip rare">{e.rare === 1 ? "A rare find" : `${e.rare} rare finds`}</span>;
   return (
     <>
     {undoBar}
     <ul className="stories">
-      {view.journal.map((e) => (
-        <li key={e.at}>
+      {view.journal.map((e, i) => {
+        const day = storyDay(e.at);
+        const heading = i === 0 || storyDay(view.journal[i - 1].at) !== day;
+        const open = (i === 0) !== flipped.has(e.at);
+        const head = heading && <li className="story-day">{day}</li>;
+        if (!open) {
+          return (
+            <Fragment key={e.at}>
+              {head}
+              <li className="folded">
+                <button className="story-toggle" aria-expanded={false} onClick={() => flip(e.at)}>
+                  <span className="story-head">
+                    {stamp(e)}
+                    {rare(e)}
+                  </span>
+                  <span className="excerpt">{e.story}</span>
+                  {e.loot.length > 0 && (
+                    <span className="loot-mini" aria-hidden>
+                      {e.loot.slice(0, 6).map((l, j) => (
+                        <LootIcon key={j} loot={l} view={view} />
+                      ))}
+                      {e.loot.length > 6 && <span className="more">+{e.loot.length - 6}</span>}
+                    </span>
+                  )}
+                </button>
+              </li>
+            </Fragment>
+          );
+        }
+        return (
+        <Fragment key={e.at}>
+        {head}
+        <li>
           <div className="story-head">
-            <span className="meta">
-              {formatWhen(e.at)} · {e.minutes} min · power {e.power}
-            </span>
+            <button className="story-toggle stamp-toggle" aria-expanded title="Fold this story" onClick={() => flip(e.at)}>
+              {stamp(e)}
+            </button>
             <button
               className="delete-story"
               title="Delete this story (what Mochi found is kept)"
@@ -592,7 +639,7 @@ function Stories({ view, run }: { view: View; run: (cmd: string, args?: Record<s
             >
               ×
             </button>
-            {(e.rare ?? 0) > 0 && <span className="chip rare">{e.rare === 1 ? "A rare find" : `${e.rare} rare finds`}</span>}
+            {rare(e)}
           </div>
           <p className="story">{e.story}</p>
           {e.meeting && <MeetingLine view={view} meeting={e.meeting} />}
@@ -637,10 +684,40 @@ function Stories({ view, run }: { view: View; run: (cmd: string, args?: Record<s
             </div>
           )}
         </li>
-      ))}
+        </Fragment>
+        );
+      })}
     </ul>
     </>
   );
+}
+
+/** Which day heading a story goes under. */
+function storyDay(at: number) {
+  const d = new Date(at * 1000);
+  const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((start(new Date()) - start(d)) / 86_400_000);
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  if (days < 7) return "This week";
+  return "Earlier";
+}
+
+/** A story's stamp: the time alone under "Today" and "Yesterday", which already say the day. */
+function storyTime(at: number) {
+  const day = storyDay(at);
+  if (day === "Today" || day === "Yesterday")
+    return new Date(at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return formatWhen(at);
+}
+
+/** Just the icon of a find, for a folded story's summary. */
+function LootIcon({ loot, view }: { loot: Loot; view: View }) {
+  if (loot.kind === "berries") return <span>🍓</span>;
+  if (loot.kind === "seed") return <span>{view.seeds.find((x) => x.kind === loot.seed)?.icon ?? "🌱"}</span>;
+  if (loot.kind === "treasure") return <span>{view.finds.find((f) => f.id === loot.id)?.icon ?? "✦"}</span>;
+  const item = view.owned.find((o) => o.id === loot.id);
+  return item ? <ItemIcon item={item} size={15} /> : null;
 }
 
 function LootChip({ loot, view }: { loot: Loot; view: View }) {

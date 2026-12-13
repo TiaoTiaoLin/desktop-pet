@@ -1,3 +1,10 @@
+/* Thin, soft scrollbars everywhere, like the chat's. Every window with
+   scrolling content (Learn, Settings, Setup, Journal, Memories) loads this file. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #cbbfdd transparent;
+}
+
 :root {
   color-scheme: light;
 }
