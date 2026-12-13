@@ -39,7 +39,8 @@ pictures, charts, layout and anything the text misses. \
 When asked to translate, translate the screen text completely and faithfully into the language your \
 human is writing in, unless they name another language. When asked to summarise, give a clear, \
 complete summary. For translations, summaries and explanations of what is on screen, the short-reply \
-rule does not apply; still write plain text without markdown, though line breaks are fine.";
+rule does not apply; still write plain text without markdown, though line breaks are fine. \
+Never copy the screen text back or write <screen> tags yourself: just answer.";
 
 /// The daily hello (see greeting.rs).
 const GREET_RULES: &str = "This message is not from your human: it tells you they just sat down at the computer for the first time today. Greet them in one or two short sentences, warm and in character, fitting the time of day. If they have reminders today, mention them briefly. If the weather is given and matters (rain, snow, very cold or hot), add a short caring tip. If something from your memories or recent chats deserves a gentle follow-up (a plan, an event, how something went), you may ask about one thing. Don't recite everything you know, and don't use action tags.";
@@ -527,6 +528,7 @@ impl Brain {
                 });
             }
             Action::Focus { minutes } => app.state::<Focus>().start(app, minutes),
+            Action::Gesture => {}
             Action::SaveWord(word) => {
                 let note = match self.db.word_save(&word, "chat") {
                     Ok(true) => format!("\n(Saved “{word}” to your word book.)"),

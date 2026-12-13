@@ -6,7 +6,7 @@ use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex as StdMutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use futures_util::StreamExt;
@@ -18,6 +18,15 @@ use tokio::sync::Mutex;
 pub const IDLE_UNLOAD: Duration = Duration::from_secs(15 * 60);
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(180);
 const CONTEXT_TOKENS: &str = "16384";
+
+/// The chat models Mochi knows, newest first: the model file and its image
+/// encoder (what lets it see the screen). Mochi runs the newest one it has
+/// whole, and once that has started, deletes the older ones (see
+/// `retire_old_models`). Setup downloads the first.
+pub const MODELS: &[(&str, &str)] = &[
+    ("Qwen3.5-4B-Q4_K_M.gguf", "mmproj-Qwen3.5-4B-F16.gguf"),
+    ("Qwen3VL-4B-Instruct-Q4_K_M.gguf", "mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf"),
+];
 
 #[derive(Clone, Serialize, Debug)]
 #[serde(tag = "state", rename_all = "snake_case")]
@@ -94,6 +103,8 @@ pub struct Llm {
     client: reqwest::Client,
     last_used: StdMutex<Instant>,
     busy: AtomicUsize,
+    /// A newer model was installed: start it the next time the AI is free.
+    stale: AtomicBool,
 }
 
 struct BusyGuard<'a>(&'a AtomicUsize);
@@ -112,6 +123,7 @@ impl Llm {
             client: reqwest::Client::builder().no_proxy().build().expect("http client"),
             last_used: StdMutex::new(Instant::now()),
             busy: AtomicUsize::new(0),
+            stale: AtomicBool::new(false),
         }
     }
 
@@ -136,6 +148,15 @@ impl Llm {
     pub async fn ensure_ready(&self, app: &AppHandle) -> Result<u16, String> {
         self.touch();
         let mut guard = self.server.lock().await;
+        // A newer model is waiting: let go of the old one, unless someone
+        // else is still talking to it (then the next request switches).
+        if self.stale.load(Ordering::SeqCst) && self.busy.load(Ordering::SeqCst) <= 1 {
+            if let Some(mut server) = guard.take() {
+                let _ = server.child.kill();
+                let _ = server.child.wait();
+            }
+            self.stale.store(false, Ordering::SeqCst);
+        }
         if let Some(server) = guard.as_mut() {
             if matches!(server.child.try_wait(), Ok(None)) {
                 return Ok(server.port);
@@ -143,24 +164,43 @@ impl Llm {
             *guard = None;
         }
         self.set_status(app, Status::Starting);
-        match self.start(app).await {
-            Ok(server) => {
-                let port = server.port;
-                *guard = Some(server);
-                self.set_status(app, Status::Ready);
-                Ok(port)
+        // The newest model first; if it won't start here, the one before it.
+        let choices = choices(app);
+        let mut first_error = None;
+        for choice in &choices {
+            match self.start(app, choice).await {
+                Ok(server) => {
+                    let port = server.port;
+                    *guard = Some(server);
+                    self.set_status(app, Status::Ready);
+                    if choice.rank == Some(0) && choice.mmproj.is_some() {
+                        retire_old_models(app);
+                    }
+                    return Ok(port);
+                }
+                Err(message) => {
+                    first_error.get_or_insert(message);
+                }
             }
-            Err(message) => {
-                self.set_status(app, Status::Error { message: message.clone() });
-                Err(message)
-            }
+        }
+        let message = first_error.unwrap_or_else(|| "No .gguf model found. Run scripts/fetch-ai.ps1 first.".into());
+        self.set_status(app, Status::Error { message: message.clone() });
+        Err(message)
+    }
+
+    /// After a newer model is installed: starts it now if the AI is free
+    /// (which then deletes the old one), or else at the next request.
+    pub async fn switch_model(&self, app: &AppHandle) {
+        self.stale.store(true, Ordering::SeqCst);
+        if self.busy.load(Ordering::SeqCst) == 0 {
+            let _ = self.ensure_ready(app).await;
         }
     }
 
-    async fn start(&self, app: &AppHandle) -> Result<Server, String> {
+    async fn start(&self, app: &AppHandle, choice: &Choice) -> Result<Server, String> {
         let exe = find_server(app).ok_or("llama-server.exe not found. Run scripts/fetch-ai.ps1 first.")?;
-        let model = find_model(app).ok_or("No .gguf model found. Run scripts/fetch-ai.ps1 first.")?;
-        let mmproj = find_mmproj(app);
+        let model = &choice.model;
+        let mmproj = &choice.mmproj;
         let port = free_port()?;
         let log_path = log_path(app);
         let log = File::create(&log_path).map_err(|e| format!("cannot create {}: {e}", log_path.display()))?;
@@ -168,16 +208,19 @@ impl Llm {
 
         let mut cmd = Command::new(&exe);
         cmd.arg("-m")
-            .arg(&model)
+            .arg(model)
             .args(["--host", "127.0.0.1", "--port", &port.to_string()])
             .args(["-ngl", "99", "-c", CONTEXT_TOKENS, "-np", "1", "--jinja"])
+            // Qwen3.5 can think out loud before it answers: slow, and not
+            // what a pet's quick replies need. Older models ignore this.
+            .args(["--reasoning", "off"])
             // 8-bit KV cache: halves the memory a long context needs.
             .args(["-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0"])
             .current_dir(exe.parent().unwrap_or(Path::new(".")))
             .stdin(Stdio::null())
             .stdout(log)
             .stderr(log_err);
-        if let Some(mmproj) = &mmproj {
+        if let Some(mmproj) = mmproj {
             cmd.arg("--mmproj").arg(mmproj);
         }
         #[cfg(windows)]
@@ -382,19 +425,99 @@ fn models_dir(app: &AppHandle) -> Option<PathBuf> {
     search_dirs(app, "models", "models").into_iter().find(|d| !gguf_files(d).0.is_empty())
 }
 
-fn find_model(app: &AppHandle) -> Option<PathBuf> {
-    if let Ok(p) = std::env::var("PET_MODEL") {
-        return Some(PathBuf::from(p));
-    }
-    models_dir(app).and_then(|d| gguf_files(&d).0.into_iter().next())
+/// A model Mochi could run, and the image encoder that goes with it.
+#[derive(Debug, PartialEq)]
+struct Choice {
+    model: PathBuf,
+    mmproj: Option<PathBuf>,
+    /// Its place in MODELS (0 is the newest); None for a model Mochi
+    /// doesn't know (a developer's, or set with PET_MODEL).
+    rank: Option<usize>,
 }
 
-/// The image encoder that lets the model see, if one sits next to the model.
-fn find_mmproj(app: &AppHandle) -> Option<PathBuf> {
-    if let Ok(p) = std::env::var("PET_MMPROJ") {
-        return Some(PathBuf::from(p));
+/// The models there are, best first: known ones with their image encoder
+/// (newest first), then known ones without it (a download half done), then
+/// any other model with the first encoder beside it.
+fn choices(app: &AppHandle) -> Vec<Choice> {
+    if let Ok(p) = std::env::var("PET_MODEL") {
+        let mmproj = std::env::var("PET_MMPROJ").ok().map(PathBuf::from);
+        return vec![Choice { model: PathBuf::from(p), mmproj, rank: None }];
     }
-    models_dir(app).and_then(|d| gguf_files(&d).1.into_iter().next())
+    choices_in(&search_dirs(app, "models", "models"))
+}
+
+fn choices_in(dirs: &[PathBuf]) -> Vec<Choice> {
+    let mut out: Vec<Choice> = Vec::new();
+    for (rank, (model, mmproj)) in MODELS.iter().enumerate() {
+        for d in dirs {
+            if d.join(model).is_file() && d.join(mmproj).is_file() {
+                out.push(Choice { model: d.join(model), mmproj: Some(d.join(mmproj)), rank: Some(rank) });
+            }
+        }
+    }
+    for (rank, (model, _)) in MODELS.iter().enumerate() {
+        for d in dirs {
+            if d.join(model).is_file() && !out.iter().any(|c| c.model == d.join(model)) {
+                out.push(Choice { model: d.join(model), mmproj: None, rank: Some(rank) });
+            }
+        }
+    }
+    let known = |p: &Path| MODELS.iter().any(|(m, e)| p.ends_with(m) || p.ends_with(e));
+    for d in dirs {
+        let (models, encoders) = gguf_files(d);
+        let encoder = encoders.into_iter().find(|e| !known(e));
+        for m in models.into_iter().filter(|m| !known(m)) {
+            out.push(Choice { model: m, mmproj: encoder.clone(), rank: None });
+        }
+    }
+    out
+}
+
+fn find_model(app: &AppHandle) -> Option<PathBuf> {
+    choices(app).into_iter().next().map(|c| c.model)
+}
+
+/// The image encoder that lets the model see, if the model has one.
+fn find_mmproj(app: &AppHandle) -> Option<PathBuf> {
+    choices(app).into_iter().next().and_then(|c| c.mmproj)
+}
+
+/// Mochi runs an older model it knows, and a newer one can be downloaded.
+pub fn upgrade_available(app: &AppHandle) -> bool {
+    find_server(app).is_some() && choices(app).first().is_some_and(|c| c.rank.is_some_and(|r| r > 0))
+}
+
+/// Deletes the older models' files (and half-finished downloads of them) once
+/// the newest has started. Only Mochi's own copies: never through a link (a
+/// developer's models folder links to the project's), never outside its
+/// AI folders.
+fn retire_old_models(app: &AppHandle) {
+    let old = old_model_files(&crate::files::roots(app));
+    for p in &old {
+        match fs::remove_file(p) {
+            Ok(()) => eprintln!("removed the old model file {}", p.display()),
+            Err(e) => eprintln!("couldn't remove {}: {e}", p.display()),
+        }
+    }
+    if !old.is_empty() {
+        let _ = app.emit("models-changed", ());
+    }
+}
+
+/// The older models' files Mochi may delete: its own copies in its AI
+/// folders (and half-finished downloads of them), none reached through a link.
+fn old_model_files(roots: &[PathBuf]) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for root in roots {
+        for (model, mmproj) in &MODELS[1..] {
+            for p in [root.join("models").join(model), root.join("models").join(mmproj), root.join("downloads").join(model), root.join("downloads").join(mmproj)] {
+                if p.is_file() && crate::storage::keep_reason(roots, std::slice::from_ref(&p)).is_none() {
+                    out.push(p);
+                }
+            }
+        }
+    }
+    out
 }
 
 /// The chat runtime and a model are both installed.
@@ -480,5 +603,87 @@ mod job {
         pub fn kill_on_close(_: &std::process::Child) -> Option<Job> {
             None
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn folder(name: &str, files: &[&str]) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("mochi-models-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        for f in files {
+            fs::write(dir.join(f), b"gguf").unwrap();
+        }
+        dir
+    }
+
+    fn names(choices: &[Choice]) -> Vec<(String, Option<String>, Option<usize>)> {
+        let name = |p: &Path| p.file_name().unwrap().to_string_lossy().into_owned();
+        choices.iter().map(|c| (name(&c.model), c.mmproj.as_deref().map(name), c.rank)).collect()
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn only_mochis_own_old_files_are_deleted() {
+        let (new, new_eye) = MODELS[0];
+        let (old, old_eye) = MODELS[1];
+        let root = std::env::temp_dir().join(format!("mochi-retire-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        // Mochi's own folder: the old pair, the new pair and a half-finished old download.
+        let own = root.join("own");
+        for (dir, f) in [("models", old), ("models", old_eye), ("models", new), ("models", new_eye), ("downloads", old)] {
+            fs::create_dir_all(own.join(dir)).unwrap();
+            fs::write(own.join(dir).join(f), b"gguf").unwrap();
+        }
+        // A developer's folder whose models are a junction to the project's.
+        let project = root.join("project-models");
+        fs::create_dir_all(&project).unwrap();
+        fs::write(project.join(old), b"keep").unwrap();
+        let dev = root.join("dev");
+        fs::create_dir_all(&dev).unwrap();
+        let ok = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(dev.join("models")).arg(&project).output().unwrap();
+        assert!(ok.status.success());
+
+        let mut got = old_model_files(&[own.clone(), dev.clone()]);
+        got.sort();
+        let mut want = vec![own.join("models").join(old), own.join("models").join(old_eye), own.join("downloads").join(old)];
+        want.sort();
+        assert_eq!(got, want, "only the old files in Mochi's own folder, never the new ones or the project's");
+
+        fs::remove_dir(dev.join("models")).unwrap(); // the link only
+        assert!(project.join(old).is_file());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_newest_whole_model_comes_first() {
+        let (new, new_eye) = MODELS[0];
+        let (old, old_eye) = MODELS[1];
+        // Only the old one: it runs, with its own encoder.
+        let d = folder("old", &[old, old_eye]);
+        assert_eq!(names(&choices_in(&[d.clone()])), vec![(old.into(), Some(old_eye.into()), Some(1))]);
+        // The new model has arrived but not its encoder yet: the old pair
+        // still comes first, and the new one never borrows the old encoder.
+        let d = folder("half", &[old, old_eye, new]);
+        assert_eq!(
+            names(&choices_in(&[d.clone()])),
+            vec![(old.into(), Some(old_eye.into()), Some(1)), (new.into(), None, Some(0))]
+        );
+        // Both whole: the new one first.
+        let d = folder("both", &[old, old_eye, new, new_eye]);
+        assert_eq!(names(&choices_in(&[d.clone()]))[0], (new.into(), Some(new_eye.into()), Some(0)));
+        // A model Mochi doesn't know comes last, with an encoder that isn't a known model's.
+        let d = folder("other", &[new, new_eye, "mine.gguf", "mmproj-mine.gguf"]);
+        assert_eq!(
+            names(&choices_in(&[d.clone()])),
+            vec![(new.into(), Some(new_eye.into()), Some(0)), ("mine.gguf".into(), Some("mmproj-mine.gguf".into()), None)]
+        );
+        for name in ["old", "half", "both", "other"] {
+            let _ = fs::remove_dir_all(std::env::temp_dir().join(format!("mochi-models-{name}-{}", std::process::id())));
+        }
+        let _ = d;
     }
 }

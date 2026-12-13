@@ -6,7 +6,7 @@ Mochi's own code is under the [MIT License](LICENSE). The installer does not inc
 |---|---|---|---|
 | Chat | llama.cpp server, build b13097 (CUDA on NVIDIA cards, Vulkan on others) | [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) | MIT |
 | Chat | CUDA runtime DLLs shipped with llama.cpp (NVIDIA cards only) | [NVIDIA](https://docs.nvidia.com/cuda/eula/) | NVIDIA CUDA EULA |
-| Chat | Qwen3-VL-4B-Instruct (Q4_K_M + vision projector) | [Qwen/Qwen3-VL-4B-Instruct-GGUF](https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF) | Apache-2.0 |
+| Chat | Qwen3.5-4B by Qwen (Q4_K_M + vision projector, GGUF conversion by Unsloth) | [Qwen/Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B), files from [unsloth/Qwen3.5-4B-GGUF](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF) | Apache-2.0 |
 | Voice | Silero VAD | [snakers4/silero-vad](https://github.com/snakers4/silero-vad) | MIT |
 | Voice | SenseVoice Small (speech recognition) | [FunAudioLLM/SenseVoice](https://github.com/FunAudioLLM/SenseVoice) | FunASR model license, see its repository |
 | Voice | Kokoro multi-lang v1.1 (Mochi's voice) | [hexgrad/Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) | Apache-2.0 |

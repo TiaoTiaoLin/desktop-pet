@@ -523,6 +523,7 @@ fn notice_action(app: AppHandle, action: String) -> Result<(), String> {
             let _ = app.emit("words-changed", ());
         }
         ["update", "install"] => app.state::<update::Updates>().install(&app),
+        ["upgrade", "start"] => chat_upgrade(app.clone()),
         _ => {}
     }
     Ok(())
@@ -858,6 +859,49 @@ fn open_setup(app: AppHandle) {
     show_setup_window(&app);
 }
 
+/// Downloads the newer chat model, with the setup window showing how it's
+/// going. The old model keeps working until the new one is in place.
+#[tauri::command]
+fn chat_upgrade(app: AppHandle) {
+    show_setup_window(&app);
+    setup_start(app, vec![setup::Part::Chat]);
+}
+
+/// After an update brings a newer model: mentions it once, a couple of
+/// minutes in, and not during a focus session. Settings → Storage and the
+/// setup window offer it any time.
+fn spawn_upgrade_offer(app: AppHandle) {
+    const OFFERED: &str = "model_upgrade_offered";
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(120)).await;
+        loop {
+            let db = app.state::<Arc<Db>>();
+            if db.get_state(OFFERED).is_some() || !llm::upgrade_available(&app) {
+                return;
+            }
+            let busy = app.state::<setup::Setup>().status(&app).busy;
+            if app.state::<Focus>().state().is_none() && !busy {
+                let _ = db.set_state(OFFERED, "1");
+                notice::show(
+                    &app,
+                    Notice::new(
+                        "upgrade",
+                        "✨",
+                        format!(
+                            "Mochi has a smarter brain ready: better at Learn English and at reading your screen. It's a {:.1} GB download, and I keep working while it comes. Once it's in, the old one is removed.",
+                            setup::upgrade_size() as f64 / 1e9
+                        ),
+                    )
+                    .button("upgrade:start", "Upgrade")
+                    .button("dismiss", "Later"),
+                );
+                return;
+            }
+            tokio::time::sleep(Duration::from_secs(300)).await;
+        }
+    });
+}
+
 /// Starting with Windows only makes sense for the installed app: a dev build
 /// would register the debug executable.
 #[tauri::command]
@@ -1105,6 +1149,7 @@ pub fn run() {
                 let _ = store.set(&db, Settings { update_check: true, ..store.get() });
                 show_setup_window(app.handle());
             }
+            spawn_upgrade_offer(app.handle().clone());
             spawn_mood_saver(app.handle().clone(), mood);
 
             // Free the GPU when nobody has chatted for a while.
@@ -1186,6 +1231,7 @@ pub fn run() {
             setup_start,
             setup_cancel,
             open_setup,
+            chat_upgrade,
             autostart_get,
             autostart_set,
             storage_status,

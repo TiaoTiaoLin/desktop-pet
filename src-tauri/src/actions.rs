@@ -45,7 +45,16 @@ pub enum Action {
     Focus { minutes: u32 },
     /// Save an English word to the word book.
     SaveWord(String),
+    /// A made-up gesture ("[nuzzle]"): not shown, and does nothing.
+    Gesture,
 }
+
+/// Gestures a model sometimes writes as tags though it was given only a few:
+/// they're dropped rather than shown as "[nuzzle]".
+const GESTURES: &[&str] = &[
+    "nuzzle", "snuggle", "cuddle", "hug", "purr", "giggle", "smile", "blush", "wiggle", "bounce", "nod", "stretch", "sigh",
+    "munch", "pat", "curl up", "tilt head", "beam", "cheer", "twirl", "peek", "listen", "think", "blink",
+];
 
 fn tag_to_anim(tag: &str) -> Option<Anim> {
     match tag {
@@ -62,6 +71,9 @@ pub fn parse_tag(inner: &str) -> Option<Action> {
     let lower = raw.to_lowercase();
     if let Some(anim) = tag_to_anim(&lower) {
         return Some(Action::Anim(anim));
+    }
+    if GESTURES.contains(&lower.as_str()) || GESTURES.iter().any(|g| lower.strip_suffix('s') == Some(g) || lower.strip_suffix("es") == Some(g)) {
+        return Some(Action::Gesture);
     }
     if lower.starts_with("remind") {
         let rest = &raw["remind".len()..];
@@ -224,6 +236,15 @@ mod tests {
         let (text, acts) = strip_all("[hop] Hi there!");
         assert_eq!(text, " Hi there!");
         assert_eq!(acts, vec![Action::Anim(Anim::Happy)]);
+    }
+
+    #[test]
+    fn drops_made_up_gestures() {
+        let (text, acts) = strip_all("oh hello there. [nuzzle] you did so much today [Giggles]");
+        assert_eq!(text, "oh hello there.  you did so much today ");
+        assert_eq!(acts, vec![Action::Gesture, Action::Gesture]);
+        // Other bracketed words stay.
+        assert_eq!(strip_all("the [sic] spelling").0, "the [sic] spelling");
     }
 
     #[test]

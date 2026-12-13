@@ -29,6 +29,8 @@ pub struct PartInfo {
     download_bytes: u64,
     /// Why it can't be removed here, if it can't.
     keep_reason: Option<&'static str>,
+    /// A newer version can be downloaded (Chat's model), this many bytes.
+    upgrade_bytes: Option<u64>,
 }
 
 #[derive(Clone, Serialize)]
@@ -72,7 +74,7 @@ use crate::files::is_link;
 /// Only the app's own copies may be removed: inside one of its AI folders,
 /// with no link anywhere on the way (a developer's setup links to the
 /// project's files).
-fn keep_reason(roots: &[PathBuf], paths: &[PathBuf]) -> Option<&'static str> {
+pub(crate) fn keep_reason(roots: &[PathBuf], paths: &[PathBuf]) -> Option<&'static str> {
     for p in paths {
         let Some((root, rel)) = roots.iter().find_map(|r| p.strip_prefix(r).ok().map(|rel| (r, rel))) else {
             return Some("These files are outside Mochi's folder (a developer setup), so Mochi leaves them alone.");
@@ -108,6 +110,7 @@ pub fn status(app: &AppHandle) -> StorageStatus {
                 bytes: all.iter().map(|p| size_of(p)).sum(),
                 download_bytes: setup::part_size(part),
                 keep_reason: if installed { keep_reason(&roots, &all) } else { None },
+                upgrade_bytes: (part == Part::Chat && crate::llm::upgrade_available(app)).then(setup::upgrade_size),
             }
         })
         .collect();

@@ -10,6 +10,8 @@ import AiFolderRow from "./AiFolder";
 type Part = "chat" | "voice" | "dict";
 type Status = {
   chat_ready: boolean;
+  /** Chat works on an older model; a newer one can be downloaded. */
+  chat_upgrade: boolean;
   voice_ready: boolean;
   chat_bytes: number;
   voice_bytes: number;
@@ -55,7 +57,9 @@ export default function SetupView() {
   if (!status) return <main className="mem settings">Loading…</main>;
 
   const busy = status.busy || progress?.kind === "downloading" || progress?.kind === "preparing";
-  const missing = (["chat", "voice", "dict"] as Part[]).filter((p) => !status[`${p}_ready`]);
+  // Ready, unless it's Chat on an older model.
+  const ready = (p: Part) => status[`${p}_ready`] && !(p === "chat" && status.chat_upgrade);
+  const missing = (["chat", "voice", "dict"] as Part[]).filter((p) => !ready(p));
   const chosen = missing.filter((p) => want[p]);
   const bytes = chosen.reduce((sum, p) => sum + status[`${p}_bytes`], 0);
 
@@ -84,18 +88,25 @@ export default function SetupView() {
       <h2>AI files</h2>
       <div className="choices">
         {parts.map(({ part, label, hint }) => {
-          const ready = status[`${part}_ready`];
+          const done = ready(part);
+          const upgrade = part === "chat" && status.chat_upgrade;
           return (
-            <label key={part} className={ready || want[part] ? "choice wide on" : "choice wide"}>
+            <label key={part} className={done || want[part] ? "choice wide on" : "choice wide"}>
               <input
                 type="checkbox"
-                checked={ready || want[part]}
-                disabled={ready || busy}
+                checked={done || want[part]}
+                disabled={done || busy}
                 onChange={(e) => setWant({ ...want, [part]: e.target.checked })}
               />
               <span className="choice-label">{label}</span>
-              <span className="meta">{ready ? "✓ installed" : gb(status[`${part}_bytes`])}</span>
-              <span className="meta setup-hint">{hint}</span>
+              <span className="meta">
+                {done ? "✓ installed" : upgrade ? `Upgrade · ${gb(status.chat_bytes)}` : gb(status[`${part}_bytes`])}
+              </span>
+              <span className="meta setup-hint">
+                {upgrade
+                  ? "A smarter model, better at Learn English and reading your screen. The current one keeps working until the new one is in, then it's removed."
+                  : hint}
+              </span>
             </label>
           );
         })}

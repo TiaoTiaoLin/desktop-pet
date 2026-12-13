@@ -34,16 +34,18 @@ $runtimeZips = @(
 
 $models = @(
     @{
-        # Vision-language chat model: chats and can also see images.
-        Name = "Qwen3VL-4B-Instruct-Q4_K_M.gguf"
-        Url = "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/main/Qwen3VL-4B-Instruct-Q4_K_M.gguf"
-        Sha = "66358cb18bb6b3b1b6675aa412c7a88ef01d228f481184d13668e5201c730a0a"
+        # Qwen3.5-4B: chats and can also see images. Unsloth's GGUF of it
+        # (Qwen publishes none), pinned to one commit. Same names as the app's
+        # setup.rs and llm::MODELS.
+        Name = "Qwen3.5-4B-Q4_K_M.gguf"
+        Url = "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf"
+        Sha = "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"
     },
     @{
-        # The model's image encoder ("multimodal projector").
-        Name = "mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf"
-        Url = "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/main/mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf"
-        Sha = "30ba2c7dd3127a4561b6cba9d13d0f711c91bdb38742e2f56d73c8cb596bd06d"
+        # The model's image encoder ("multimodal projector"), saved under the model's name.
+        Name = "mmproj-Qwen3.5-4B-F16.gguf"
+        Url = "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/mmproj-F16.gguf"
+        Sha = "cd88edcf8d031894960bb0c9c5b9b7e1fea6ebee02b9f7ce925a00d12891f864"
     }
 )
 

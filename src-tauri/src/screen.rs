@@ -9,7 +9,7 @@ use base64::Engine;
 use image::{ImageBuffer, Rgba, imageops::FilterType};
 use serde::{Deserialize, Serialize};
 
-/// Longest side of the image sent to the model. Qwen3-VL spends roughly one
+/// Longest side of the image sent to the model. Qwen's vision models spend roughly one
 /// token per 32×32 pixels, so 1280×800 costs about 1,000 tokens.
 const MODEL_IMAGE_MAX: u32 = 1280;
 const THUMB_MAX: u32 = 240;

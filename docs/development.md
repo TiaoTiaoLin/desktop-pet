@@ -3,7 +3,7 @@
 [← Back to the README](../README.md)
 
 Mochi is built with [Tauri 2](https://tauri.app/) (Rust) and React + TypeScript.
-- **Chat:** a local [llama.cpp](https://github.com/ggml-org/llama.cpp) server running Qwen3-VL 4B.
+- **Chat:** a local [llama.cpp](https://github.com/ggml-org/llama.cpp) server running Qwen3.5 4B (Unsloth's GGUF), which also reads the screen.
 - **Speech:** [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), with SenseVoice for listening, Kokoro for Mochi's voice, and a small keyword spotter for "Hi Mochi".
 
 ## Build from source
@@ -12,7 +12,7 @@ You need [Rust](https://rustup.rs/), [Node.js](https://nodejs.org/) 20+ and the 
 
 ```powershell
 npm install
-powershell -ExecutionPolicy Bypass -File scripts/fetch-ai.ps1   # AI runtime and models, ~4.4 GB, resumable
+powershell -ExecutionPolicy Bypass -File scripts/fetch-ai.ps1   # AI runtime and models, ~4.7 GB, resumable
 npm run tauri dev                                                # run Mochi
 ```
 

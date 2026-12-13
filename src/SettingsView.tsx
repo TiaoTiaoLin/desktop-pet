@@ -667,7 +667,15 @@ function StartupSection({ settings, save }: { settings: Settings; save: (change:
 }
 
 type Part = "chat" | "voice" | "dict";
-type PartInfo = { part: Part; installed: boolean; bytes: number; download_bytes: number; keep_reason: string | null };
+type PartInfo = {
+  part: Part;
+  installed: boolean;
+  bytes: number;
+  download_bytes: number;
+  keep_reason: string | null;
+  /** A newer model can be downloaded (Chat). */
+  upgrade_bytes: number | null;
+};
 type StorageStatus = { parts: PartInfo[]; data_bytes: number; folder: string };
 
 const PARTS: Record<Part, { name: string; what: string }> = {
@@ -712,8 +720,11 @@ function StorageSection() {
     const off = listen<{ kind: string }>("setup-progress", (e) => {
       if (e.payload.kind === "finished") invoke<StorageStatus>("storage_status").then(setStatus);
     });
+    // The old model removed, once the new one has started.
+    const offModels = listen("models-changed", () => invoke<StorageStatus>("storage_status").then(setStatus));
     return () => {
       off.then((f) => f());
+      offModels.then((f) => f());
     };
   }, []);
 
@@ -773,6 +784,12 @@ function StorageSection() {
                 {p.installed ? `${formatBytes(p.bytes)} · for ${PARTS[p.part].what}` : `Not downloaded (${formatBytes(p.download_bytes)})`}
               </span>
               {p.installed && p.keep_reason && <span className="meta">{p.keep_reason}</span>}
+              {p.upgrade_bytes !== null && (
+                <span className="meta upgrade-note">
+                  ✨ A smarter model is ready ({formatBytes(p.upgrade_bytes)}). The current one keeps working until it's in, then
+                  it's removed.
+                </span>
+              )}
             </div>
             {confirm === p.part ? (
               <span className="storage-confirm">
@@ -783,11 +800,18 @@ function StorageSection() {
                 <button onClick={() => setConfirm(null)}>Cancel</button>
               </span>
             ) : p.installed ? (
-              !p.keep_reason && (
-                <button disabled={busy} onClick={() => setConfirm(p.part)}>
-                  Remove
-                </button>
-              )
+              <span className="storage-buttons">
+                {p.upgrade_bytes !== null && (
+                  <button className="primary" disabled={busy} onClick={() => invoke("chat_upgrade")}>
+                    Upgrade
+                  </button>
+                )}
+                {!p.keep_reason && (
+                  <button disabled={busy} onClick={() => setConfirm(p.part)}>
+                    Remove
+                  </button>
+                )}
+              </span>
             ) : (
               <button
                 title={`Not on this computer. Opens ${p.part === "dict" ? "Learn English" : "Set up Mochi"} to download it.`}

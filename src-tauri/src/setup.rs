@@ -19,7 +19,7 @@ use tokio::io::AsyncWriteExt;
 #[serde(rename_all = "snake_case")]
 pub enum Part {
     /// Chatting and seeing the screen: llama.cpp (CUDA on NVIDIA cards,
-    /// Vulkan on AMD and Intel ones) and the Qwen3-VL model.
+    /// Vulkan on AMD and Intel ones) and the Qwen3.5 model.
     Chat,
     /// Listening and speaking: SenseVoice, Silero VAD and Kokoro.
     Voice,
@@ -116,22 +116,25 @@ const DOWNLOADS: &[Download] = &[
         size: 38_725_523,
         unpack: Unpack::LlamaZip,
     },
+    // Qwen3.5-4B (Apache 2.0, Qwen), as converted for llama.cpp by Unsloth
+    // (Qwen publishes no GGUF of it), pinned to one commit. The names must
+    // match llm::MODELS[0]; the image encoder gets the model's name.
     Download {
         build: None,
         part: Part::Chat,
-        name: "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
-        url: "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/main/Qwen3VL-4B-Instruct-Q4_K_M.gguf",
-        sha: "66358cb18bb6b3b1b6675aa412c7a88ef01d228f481184d13668e5201c730a0a",
-        size: 2_497_281_664,
+        name: "Qwen3.5-4B-Q4_K_M.gguf",
+        url: "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf",
+        sha: "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+        size: 2_740_937_888,
         unpack: Unpack::Into("models"),
     },
     Download {
         build: None,
         part: Part::Chat,
-        name: "mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf",
-        url: "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/main/mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf",
-        sha: "30ba2c7dd3127a4561b6cba9d13d0f711c91bdb38742e2f56d73c8cb596bd06d",
-        size: 453_974_304,
+        name: "mmproj-Qwen3.5-4B-F16.gguf",
+        url: "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/mmproj-F16.gguf",
+        sha: "cd88edcf8d031894960bb0c9c5b9b7e1fea6ebee02b9f7ce925a00d12891f864",
+        size: 672_423_616,
         unpack: Unpack::Into("models"),
     },
     Download {
@@ -177,6 +180,12 @@ pub fn part_size(part: Part) -> u64 {
     part_size_for(part, build())
 }
 
+/// What upgrading the model downloads: just the model files (the program
+/// that runs it is already there).
+pub fn upgrade_size() -> u64 {
+    DOWNLOADS.iter().filter(|d| d.part == Part::Chat && matches!(d.unpack, Unpack::Into(_))).map(|d| d.size).sum()
+}
+
 fn part_size_for(part: Part, build: Build) -> u64 {
     DOWNLOADS.iter().filter(|d| d.part == part && d.build.is_none_or(|b| b == build)).map(|d| d.size).sum()
 }
@@ -190,6 +199,8 @@ pub fn download_names(part: Part) -> Vec<&'static str> {
 #[derive(Clone, Serialize)]
 pub struct SetupStatus {
     pub chat_ready: bool,
+    /// Chat works, on an older model; a newer one can be downloaded.
+    pub chat_upgrade: bool,
     pub voice_ready: bool,
     pub chat_bytes: u64,
     pub voice_bytes: u64,
@@ -222,10 +233,12 @@ pub struct Setup {
 
 impl Setup {
     pub fn status(&self, app: &AppHandle) -> SetupStatus {
+        let chat_upgrade = crate::llm::upgrade_available(app);
         SetupStatus {
             chat_ready: crate::llm::chat_ready(app),
+            chat_upgrade,
             voice_ready: crate::voice::voice_ready(app),
-            chat_bytes: part_size(Part::Chat),
+            chat_bytes: if chat_upgrade { upgrade_size() } else { part_size(Part::Chat) },
             voice_bytes: part_size(Part::Voice),
             dict_ready: crate::words::dict_ready(app),
             dict_bytes: part_size(Part::Dict),
@@ -276,16 +289,35 @@ impl Setup {
             .iter()
             .filter(|d| parts.contains(&d.part) && d.build.is_none_or(|b| b == build()))
             .filter(|d| match d.part {
-                Part::Chat => !crate::llm::chat_ready(app),
+                Part::Chat => !crate::llm::chat_ready(app) || crate::llm::upgrade_available(app),
                 Part::Voice => !crate::voice::voice_ready(app),
                 Part::Wake => crate::voice::wake_model_dir(app).is_none(),
                 Part::Dict => !crate::words::dict_ready(app),
             })
             .collect();
         let build_dict = wanted.iter().any(|d| d.part == Part::Dict);
+        let new_model = wanted.iter().any(|d| d.part == Part::Chat && !installed(&root, d));
         let total: u64 = wanted.iter().map(|d| d.size).sum();
         let downloads = root.join("downloads");
         tokio::fs::create_dir_all(&downloads).await.map_err(|e| e.to_string())?;
+        // Room for what's left to fetch, plus a little to spare. (While a new
+        // model comes, the old one stays, so Mochi keeps working.)
+        let to_fetch: u64 = wanted
+            .iter()
+            .filter(|d| !installed(&root, d))
+            .map(|d| d.size.saturating_sub(std::fs::metadata(downloads.join(d.name)).map(|m| m.len()).unwrap_or(0)))
+            .sum();
+        if let Some(free) = crate::files::free_space(&root) {
+            let need = to_fetch + 300_000_000;
+            if free < need {
+                return Err(format!(
+                    "This needs about {:.1} GB free in {}, and there's {:.1} GB. Free up some room, or pick another folder.",
+                    need as f64 / 1e9,
+                    root.display(),
+                    free as f64 / 1e9
+                ));
+            }
+        }
         let client = reqwest::Client::builder()
             .user_agent("desktop-pet")
             .connect_timeout(Duration::from_secs(20))
@@ -306,6 +338,13 @@ impl Setup {
             before += d.size;
         }
         let _ = tokio::fs::remove_dir_all(&downloads).await;
+        if new_model {
+            // Start the new model once it's free: when it runs, the old one goes.
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                app.state::<crate::brain::Brain>().llm.switch_model(&app).await;
+            });
+        }
         if build_dict {
             self.report(app, Progress::Preparing { file: "the dictionary (about a minute)".into(), done: total, total });
             let dir = crate::words::dict_dir(app).ok_or("No app data folder")?;
@@ -489,8 +528,13 @@ mod tests {
 
     #[test]
     fn sizes_add_up_to_what_the_window_promises() {
-        assert_eq!(part_size_for(Part::Chat, Build::Cuda), 3_612_961_642);
-        assert_eq!(part_size_for(Part::Chat, Build::Vulkan), 2_989_981_491);
+        assert_eq!(part_size_for(Part::Chat, Build::Cuda), 4_075_067_178);
+        assert_eq!(part_size_for(Part::Chat, Build::Vulkan), 3_452_087_027);
+        // An upgrade fetches only the model and its image encoder.
+        assert_eq!(upgrade_size(), 3_413_361_504);
+        // The files setup fetches are the model Mochi runs first.
+        assert!(DOWNLOADS.iter().any(|d| d.name == crate::llm::MODELS[0].0));
+        assert!(DOWNLOADS.iter().any(|d| d.name == crate::llm::MODELS[0].1));
         assert_eq!(part_size_for(Part::Voice, Build::Vulkan), 531_283_063);
         assert_eq!(part_size_for(Part::Wake, Build::Cuda), 32_885_699);
         assert!(DOWNLOADS.iter().all(|d| d.sha.len() == 64 && d.url.starts_with("https://")));
