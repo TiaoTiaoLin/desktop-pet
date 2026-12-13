@@ -392,9 +392,11 @@ pub(crate) async fn generate(
     judge(ai, found, blank).await
 }
 
-/// A chunk from the AI, if it holds together: a short chunk containing its
-/// gap (a verb or preposition, not the word itself), and a clean sentence
-/// with the word. Its wrong options come later, from `judge`.
+/// A chunk from the AI, if it holds together: a short chunk with the word in
+/// it, a gap that is its verb (the chunk's first word: "MEET a deadline") or
+/// one of the prepositions quizzed ("apply FOR a job"), never the word itself
+/// or an article or noun ("schedule A meeting"), and a clean sentence with
+/// the word. Its wrong options come later, from `judge`.
 fn checked(c: &serde_json::Value, f: &Forms) -> Option<Chunk> {
     let text = |k: &str| c[k].as_str().unwrap_or_default().trim().to_string();
     let chunk = text("chunk").to_lowercase();
@@ -402,9 +404,15 @@ fn checked(c: &serde_json::Value, f: &Forms) -> Option<Chunk> {
     let gap_type = GapType::parse(&text("gap_type")).filter(|t| *t != GapType::Adjective)?;
     let sentence = super::sentences::tidy(&text("sentence"));
     let words = chunk.split_whitespace().count();
-    let in_chunk = chunk.split(|ch: char| !ch.is_ascii_alphabetic() && ch != '-').any(|w| w == gap);
-    let is_word = f.forms.iter().any(|(_, w)| w.eq_ignore_ascii_case(&gap));
-    if !(2..=6).contains(&words) || gap.is_empty() || !in_chunk || is_word || !super::sentences::fits(&sentence, f) {
+    let tokens: Vec<&str> = chunk.split(|ch: char| !ch.is_ascii_alphabetic() && ch != '-').filter(|w| !w.is_empty()).collect();
+    let in_chunk = tokens.contains(&gap.as_str());
+    let is_word = |w: &str| f.forms.iter().any(|(_, form)| form.eq_ignore_ascii_case(w));
+    let has_word = tokens.iter().any(|w| is_word(w));
+    let gap_fits = match gap_type {
+        GapType::Verb => tokens.first() == Some(&gap.as_str()),
+        _ => gap_type.confusables().contains(&gap.as_str()),
+    };
+    if !(2..=6).contains(&words) || gap.is_empty() || !in_chunk || is_word(&gap) || !has_word || !gap_fits || !super::sentences::fits(&sentence, f) {
         return None;
     }
     let scene = text("scene");
@@ -592,6 +600,23 @@ mod tests {
         let mut bad = good.clone();
         bad["gap"] = json!("extend");
         assert!(checked(&bad, &f).is_none(), "the gap must be in the chunk");
+        let mut bad = good.clone();
+        bad["gap"] = json!("a");
+        assert!(checked(&bad, &f).is_none(), "an article is no verb");
+        let mut bad = good.clone();
+        bad["chunk"] = json!("work to a deadline");
+        bad["gap"] = json!("work");
+        bad["sentence"] = json!("I had to work to a tight deadline for my lab report.");
+        assert!(checked(&bad, &f).is_some(), "a verb gap first in the chunk is fine");
+        bad["gap"] = json!("to");
+        bad["gap_type"] = json!("preposition");
+        assert!(checked(&bad, &f).is_some(), "so is a quizzed preposition");
+        bad["gap"] = json!("a");
+        assert!(checked(&bad, &f).is_none(), "an article is no preposition");
+        let mut bad = good.clone();
+        bad["chunk"] = json!("hand in");
+        bad["gap"] = json!("hand");
+        assert!(checked(&bad, &f).is_none(), "the chunk must have the word in it");
         let mut bad = good;
         bad["sentence"] = json!("I worked all weekend to finish my lab report on time.");
         assert!(checked(&bad, &f).is_none(), "the word must be in the sentence");
