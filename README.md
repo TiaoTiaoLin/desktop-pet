@@ -24,7 +24,7 @@ No account, no cloud, nothing sent anywhere unless you choose. And it's light: a
 
 You need Windows 10 or 11 (64-bit) and about 5 GB of disk space for the AI files.
 
-1. Download `Mochi_0.6.0_x64-setup.exe` from [Releases](https://github.com/TiaoTiaoLin/desktop-pet/releases) and run it. It doesn't need admin rights. If SmartScreen warns you, choose **More info → Run anyway** (the installer isn't code-signed).
+1. Download `Mochi_0.7.0_x64-setup.exe` from [Releases](https://github.com/TiaoTiaoLin/desktop-pet/releases) and run it. It doesn't need admin rights. If SmartScreen warns you, choose **More info → Run anyway** (the installer isn't code-signed).
 2. Mochi asks before downloading its AI files:
    - **Chat:** about 4.1 GB on NVIDIA cards, or 3.5 GB on AMD and Intel graphics.
    - **Voice:** about 530 MB.
