@@ -42,10 +42,18 @@ const HoverBar = forwardRef<HTMLDivElement, Props>(function HoverBar(
   /** The button under the cursor, named in a little caption. */
   const [hovered, setHovered] = useState<string | null>(null);
 
+  // "Hi Mochi" is listening too, so its pause button sits by the mic.
+  const wake: Item[] =
+    wakePaused === null
+      ? []
+      : wakePaused
+        ? [{ action: "wake-resume", icon: <EarsIcon perked={false} />, label: "Listen for “Hi Mochi” again" }]
+        : [{ action: "wake-pause", icon: <EarsIcon perked />, label: "Pause “Hi Mochi”" }];
   // The everyday things, in small groups; the rest are one tap away under ⋯.
   const talk: Item[] = [
     { action: "chat", icon: <Icon name="chat" />, label: "Chat" },
     ...(canTalk ? [{ action: "voice" as const, icon: <Icon name="mic" />, label: "Talk out loud" }] : []),
+    ...wake,
     { action: "look", icon: <Icon name="eye" />, label: "Ask about my screen" },
   ];
   const days: Item[] = [
@@ -55,13 +63,7 @@ const HoverBar = forwardRef<HTMLDivElement, Props>(function HoverBar(
     { action: "journal", icon: <Icon name="map" />, label: "Adventure journal" },
     { action: "learn", icon: <Icon name="letters" />, label: "Learn English" },
   ];
-  const wake: Item[] =
-    wakePaused === null
-      ? []
-      : wakePaused
-        ? [{ action: "wake-resume", icon: <EarsIcon perked={false} />, label: "Listen for “Hi Mochi” again" }]
-        : [{ action: "wake-pause", icon: <EarsIcon perked />, label: "Pause “Hi Mochi”" }];
-  const main = [talk, days, wake].filter((g) => g.length > 0);
+  const main = [talk, days];
   const extra: Item[][] = [
     [
       { action: "ball", icon: <Icon name="ball" />, label: "Play ball" },
@@ -126,7 +128,7 @@ const HoverBar = forwardRef<HTMLDivElement, Props>(function HoverBar(
             setHovered(null);
           }}
         >
-          {more ? "‹" : "⋯"}
+          {more ? <Icon name="left" /> : "⋯"}
         </button>
       </div>
       {hovered && <div className="bar-caption">{hovered}</div>}

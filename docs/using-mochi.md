@@ -15,7 +15,7 @@ It's light, too: at rest, with the garden out and "Hi Mochi" listening, it uses 
 ## The hover bar
 
 Hover over Mochi for its menu bar (right-click pins it open):
-- **Main row:** chat, talk out loud, ask about your screen, a focus timer, the journal and Learn English.
+- **Main row:** chat, talk out loud, pause or resume "Hi Mochi" (when it's on), ask about your screen, a focus timer, the journal and Learn English.
 - **Under ⋯:** play ball, give a strawberry, help with copied text, what Mochi remembers, and settings.
 
 The **taskbar icon's menu** (right-click it) has everything else: Bring Mochi back, Forget conversation, Download AI files and Quit.

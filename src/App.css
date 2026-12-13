@@ -852,6 +852,7 @@ body,
 /* The panel above Mochi holds notices and the chat. */
 .panel {
   position: absolute;
+  z-index: 1; /* above Mochi, like the hover bar */
   left: 8px;
   right: 4px;
   bottom: 106px;
@@ -1251,6 +1252,9 @@ body,
   width: max-content;
   transform: translateX(-50%);
   padding: 4px 0 10px;
+  /* Above Mochi: a waving arm or a tall hat reaches past the hitbox, and
+     would otherwise catch a click on the bar and start a drag. */
+  z-index: 1;
 }
 .bar {
   position: relative;

@@ -80,8 +80,9 @@ const STRAWBERRY_ENERGY: f64 = 12.0;
 const BLUEBERRY_HAPPINESS: f64 = 12.0;
 /// Window sizes (logical px): the pet (with room above it for the hover bar,
 /// so showing the bar never resizes the window, which flickers), or the pet
-/// with a chat/notice panel above it.
-const PET_SIZE: (f64, f64) = (220.0, 190.0);
+/// with a chat/notice panel above it. Wide enough for the fullest hover bar
+/// (with the "Hi Mochi" button, about 228 px).
+const PET_SIZE: (f64, f64) = (240.0, 190.0);
 const CHAT_SIZE: (f64, f64) = (300.0, 400.0);
 
 /// A window-relative rectangle in logical pixels where the pet can be clicked.
