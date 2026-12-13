@@ -6,6 +6,8 @@ pub mod ai_written;
 pub mod book;
 pub mod chunks;
 pub mod dict;
+#[cfg(test)]
+mod eval;
 pub mod expansions;
 pub mod polish;
 pub mod quiz;

@@ -89,7 +89,7 @@ pub struct ChunkView {
 const BANK_TSV: &str = include_str!("../../chunks.tsv");
 
 /// The hand-written chunks: (word, chunk).
-fn bank() -> &'static [(String, Chunk)] {
+pub(crate) fn bank() -> &'static [(String, Chunk)] {
     static BANK: OnceLock<Vec<(String, Chunk)>> = OnceLock::new();
     BANK.get_or_init(|| {
         BANK_TSV
@@ -310,6 +310,25 @@ pub async fn write(app: &AppHandle, words: &[Forms]) -> usize {
     if words.is_empty() || !crate::llm::chat_ready(app) {
         return 0;
     }
+    let blank = |chunks: &[Chunk]| app.state::<super::Words>().with_dict(app, |conn| blanks(conn, chunks)).unwrap_or_default();
+    let judged = generate(&crate::llm::Local(app), words, blank).await;
+    let db = app.state::<std::sync::Arc<Db>>();
+    judged.iter().filter(|(w, c)| db.chunk_add(w, c).is_ok()).count()
+}
+
+/// Each chunk's sentence with its gap blanked (see `blank_gap`).
+pub(crate) fn blanks(conn: &Connection, chunks: &[Chunk]) -> Vec<Option<String>> {
+    chunks.iter().map(|c| blank_gap(&c.sentence, &forms_or_plain(conn, &c.gap))).collect()
+}
+
+/// The chunks the AI wrote that pass the checks and kept three judged wrong
+/// options, each with its word. `blank` blanks their sentences (it needs the
+/// dictionary).
+pub(crate) async fn generate(
+    ai: &impl crate::llm::JsonAi,
+    words: &[Forms],
+    blank: impl FnOnce(&[Chunk]) -> Vec<Option<String>>,
+) -> Vec<(String, Chunk)> {
     let list: Vec<String> = words.iter().map(|f| format!("- {} ({})", f.word, f.zh)).collect();
     let task = format!(
         "For each word below, give 2 common English word chunks (collocations) that a learner should know: phrases of 2 to 5 \
@@ -358,9 +377,8 @@ pub async fn write(app: &AppHandle, words: &[Forms]) -> usize {
         Message::new("system", "You teach English collocations to Chinese-speaking learners. Reply with JSON only."),
         Message::new("user", task),
     ];
-    let llm = &app.state::<crate::brain::Brain>().llm;
-    let Ok(reply) = llm.complete_json_with(app, &messages, schema, 0.7, 240 * words.len() as u32 + 100).await else {
-        return 0;
+    let Ok(reply) = ai.json(&messages, schema, 0.7, 240 * words.len() as u32 + 100).await else {
+        return Vec::new();
     };
     let mut found: Vec<(String, Chunk)> = Vec::new();
     for it in reply["items"].as_array().into_iter().flatten() {
@@ -371,9 +389,7 @@ pub async fn write(app: &AppHandle, words: &[Forms]) -> usize {
             }
         }
     }
-    let judged = judge(app, found).await;
-    let db = app.state::<std::sync::Arc<Db>>();
-    judged.iter().filter(|(w, c)| db.chunk_add(w, c).is_ok()).count()
+    judge(ai, found, blank).await
 }
 
 /// A chunk from the AI, if it holds together: a short chunk containing its
@@ -406,16 +422,18 @@ fn candidates(c: &Chunk, rng: &mut impl Rng) -> Vec<String> {
 /// Asks the local AI whether each candidate wrong option would in fact also
 /// be right in the sentence, and keeps the clear misfits as wrong options.
 /// Chunks left with fewer than three are dropped.
-async fn judge(app: &AppHandle, found: Vec<(String, Chunk)>) -> Vec<(String, Chunk)> {
+pub(crate) async fn judge(
+    ai: &impl crate::llm::JsonAi,
+    found: Vec<(String, Chunk)>,
+    blank: impl FnOnce(&[Chunk]) -> Vec<Option<String>>,
+) -> Vec<(String, Chunk)> {
     if found.is_empty() {
         return found;
     }
     // Each sentence with its gap blanked; chunks whose gap isn't in their
     // sentence couldn't make a question, so they go now.
-    let blanked: Vec<Option<String>> = app
-        .state::<super::Words>()
-        .with_dict(app, |conn| found.iter().map(|(_, c)| blank_gap(&c.sentence, &forms_or_plain(conn, &c.gap))).collect())
-        .unwrap_or_default();
+    let chunks: Vec<Chunk> = found.iter().map(|(_, c)| c.clone()).collect();
+    let blanked = blank(&chunks);
     let found: Vec<(String, Chunk, String)> =
         found.into_iter().zip(blanked).filter_map(|((w, c), b)| b.map(|b| (w, c, b))).collect();
     if found.is_empty() {
@@ -435,6 +453,34 @@ async fn judge(app: &AppHandle, found: Vec<(String, Chunk)>) -> Vec<(String, Chu
             lines.push(format!("{}. {}", lines.len() + 1, blanked.replacen("____", &w.to_uppercase(), 1)));
         }
     }
+    let (messages, schema, max_tokens) = judge_request(&lines);
+    let Ok(reply) = ai.json(&messages, schema, 0.0, max_tokens).await else {
+        return Vec::new();
+    };
+    // Only a clear "no" makes a wrong option; anything unanswered is dropped.
+    let mut wrong: Vec<Vec<String>> = vec![Vec::new(); found.len()];
+    let mut seen = vec![false; tried.len()];
+    for a in reply["answers"].as_array().into_iter().flatten() {
+        let Some(n) = a["id"].as_u64().and_then(|n| (n as usize).checked_sub(1)).filter(|n| *n < tried.len()) else { continue };
+        if a["natural"].as_bool() == Some(false) && !seen[n] {
+            let (i, w) = tried[n];
+            wrong[i].push(w.to_string());
+        }
+        seen[n] = true;
+    }
+    found
+        .into_iter()
+        .zip(wrong)
+        .filter_map(|((w, mut c, _), wrong)| {
+            c.wrong = wrong;
+            (c.wrong.len() >= 3).then_some((w, c))
+        })
+        .collect()
+}
+
+/// The judging request for numbered sentences ("1. ... MAKE ..."): the
+/// messages, the schema and a length.
+pub(crate) fn judge_request(lines: &[String]) -> ([Message; 2], serde_json::Value, u32) {
     let task = format!(
         "In each sentence below, one word is in capitals. Ignore verb tense and agreement (\"he make\" is fine). Is the word \
          in capitals a natural choice that a native speaker would use in that sentence, with the same sensible meaning? \
@@ -459,29 +505,7 @@ async fn judge(app: &AppHandle, found: Vec<(String, Chunk)>) -> Vec<(String, Chu
         Message::new("system", "You are a careful English teacher checking quiz answers. Reply with JSON only."),
         Message::new("user", task),
     ];
-    let llm = &app.state::<crate::brain::Brain>().llm;
-    let Ok(reply) = llm.complete_json_with(app, &messages, schema, 0.0, 20 * lines.len() as u32 + 100).await else {
-        return Vec::new();
-    };
-    // Only a clear "no" makes a wrong option; anything unanswered is dropped.
-    let mut wrong: Vec<Vec<String>> = vec![Vec::new(); found.len()];
-    let mut seen = vec![false; tried.len()];
-    for a in reply["answers"].as_array().into_iter().flatten() {
-        let Some(n) = a["id"].as_u64().and_then(|n| (n as usize).checked_sub(1)).filter(|n| *n < tried.len()) else { continue };
-        if a["natural"].as_bool() == Some(false) && !seen[n] {
-            let (i, w) = tried[n];
-            wrong[i].push(w.to_string());
-        }
-        seen[n] = true;
-    }
-    found
-        .into_iter()
-        .zip(wrong)
-        .filter_map(|((w, mut c, _), wrong)| {
-            c.wrong = wrong;
-            (c.wrong.len() >= 3).then_some((w, c))
-        })
-        .collect()
+    (messages, schema, 20 * lines.len() as u32 + 100)
 }
 
 /// The sentence with the gap's word (in whatever form it takes) blanked.

@@ -17,7 +17,7 @@ use rand::seq::SliceRandom;
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 use super::quiz::{Kind, Question};
 use crate::db::{Db, now};
@@ -196,7 +196,7 @@ pub async fn feedback(app: &AppHandle, t: &Task, text: &str) -> Result<Feedback,
          student's meaning and the words to use, in one or two sentences. Make it {tone}. Don't use dashes.",
         t.words.join(", ")
     );
-    ask(app, &head, &text, &rewrite).await
+    ask(&crate::llm::Local(app), &head, &text, &rewrite).await
 }
 
 /// The longest text "Check this" takes: a short message or a paragraph.
@@ -222,6 +222,11 @@ pub async fn check_any(app: &AppHandle, text: &str) -> Result<Feedback, String> 
     if !crate::llm::chat_ready(app) {
         return Err("Checking writing needs Mochi's AI (the Chat part).".into());
     }
+    check_with(&crate::llm::Local(app), &text).await
+}
+
+/// "Check this" on text that passed the checks above.
+pub(crate) async fn check_with(ai: &impl crate::llm::JsonAi, text: &str) -> Result<Feedback, String> {
     let head = format!(
         "A Chinese-speaking student living in Canada wrote this (a message, an email, a post or part of a document).\n\
          Student's text: {text}\n\n"
@@ -229,7 +234,7 @@ pub async fn check_any(app: &AppHandle, text: &str) -> Result<Feedback, String> 
     let rewrite = "rewrite: one natural way a Canadian would write the same thing, keeping the student's meaning and about \
                    the same length. Keep the student's tone: casual stays casual (contractions, no greeting needed), \
                    polite or formal stays polite or formal. Don't use dashes.";
-    ask(app, &head, &text, rewrite).await
+    ask(ai, &head, text, rewrite).await
 }
 
 /// The text with web links, emails and file paths taken out (they aren't
@@ -249,8 +254,7 @@ pub fn without_links(text: &str) -> String {
 }
 
 /// Asks the AI twice: first for the real mistakes, then for a natural rewrite.
-async fn ask(app: &AppHandle, head: &str, text: &str, rewrite_ask: &str) -> Result<Feedback, String> {
-    let llm = &app.state::<crate::brain::Brain>().llm;
+async fn ask(ai: &impl crate::llm::JsonAi, head: &str, text: &str, rewrite_ask: &str) -> Result<Feedback, String> {
     let busy = |_| "Mochi's AI couldn't read it just now. Try again in a moment.".to_string();
 
     let check = format!(
@@ -290,8 +294,8 @@ async fn ask(app: &AppHandle, head: &str, text: &str, rewrite_ask: &str) -> Resu
         "required": ["check", "corrected", "notes"]
     });
     let system = "You are a kind, careful English writing tutor. Reply with JSON only.";
-    let checked = llm
-        .complete_json_with(app, &[Message::new("system", system), Message::new("user", check)], check_schema, 0.0, 1000)
+    let checked = ai
+        .json(&[Message::new("system", system), Message::new("user", check)], check_schema, 0.0, 1000)
         .await
         .map_err(busy)?;
     let notes: Vec<(String, String, String)> = checked["notes"]
@@ -309,8 +313,8 @@ async fn ask(app: &AppHandle, head: &str, text: &str, rewrite_ask: &str) -> Resu
 
     let rewrite = format!("{head}{rewrite_ask}");
     let schema = json!({ "type": "object", "properties": { "rewrite": { "type": "string" } }, "required": ["rewrite"] });
-    let reply = llm
-        .complete_json_with(app, &[Message::new("system", system), Message::new("user", rewrite)], schema, 0.3, 300)
+    let reply = ai
+        .json(&[Message::new("system", system), Message::new("user", rewrite)], schema, 0.3, 300)
         .await
         .map_err(busy)?;
     let rewrite = tidy_rewrite(reply["rewrite"].as_str().unwrap_or_default());

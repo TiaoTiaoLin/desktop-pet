@@ -151,6 +151,12 @@ pub async fn write(app: &AppHandle, words: &[Forms]) -> usize {
     if words.is_empty() || !crate::llm::chat_ready(app) {
         return 0;
     }
+    let db = app.state::<std::sync::Arc<Db>>();
+    generate(&crate::llm::Local(app), words).await.iter().filter(|(w, s)| db.sentence_add(w, s).is_ok()).count()
+}
+
+/// The sentences the AI wrote that pass the checks, each with its word.
+pub(crate) async fn generate(ai: &impl crate::llm::JsonAi, words: &[Forms]) -> Vec<(String, Sentence)> {
     let list: Vec<String> = words.iter().map(|f| format!("- {} ({})", f.word, f.zh)).collect();
     let task = format!(
         "Write practice sentences for an English learner: a university student living in Canada. For each word below, \
@@ -193,12 +199,10 @@ pub async fn write(app: &AppHandle, words: &[Forms]) -> usize {
         Message::new("system", "You write clear example sentences for English learners. Reply with JSON only."),
         Message::new("user", task),
     ];
-    let llm = &app.state::<crate::brain::Brain>().llm;
-    let Ok(reply) = llm.complete_json_with(app, &messages, schema, 0.8, 200 * words.len() as u32 + 100).await else {
-        return 0;
+    let Ok(reply) = ai.json(&messages, schema, 0.8, 200 * words.len() as u32 + 100).await else {
+        return Vec::new();
     };
-    let db = app.state::<std::sync::Arc<Db>>();
-    let mut kept = 0;
+    let mut kept = Vec::new();
     for item in reply["items"].as_array().into_iter().flatten() {
         let Some(f) = item["word"].as_str().and_then(|w| words.iter().find(|f| f.word.eq_ignore_ascii_case(w.trim()))) else { continue };
         for s in item["sentences"].as_array().into_iter().flatten() {
@@ -210,9 +214,7 @@ pub async fn write(app: &AppHandle, words: &[Forms]) -> usize {
             let scene = scene.trim_end_matches('.').chars().take(30).collect::<String>();
             let scene = capitalize(&scene);
             let zh = s["zh"].as_str().unwrap_or_default().trim().to_string();
-            if db.sentence_add(&f.word, &Sentence { text, zh, scene, source: Source::Ai }).is_ok() {
-                kept += 1;
-            }
+            kept.push((f.word.clone(), Sentence { text, zh, scene, source: Source::Ai }));
         }
     }
     kept

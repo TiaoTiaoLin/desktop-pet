@@ -424,6 +424,14 @@ pub async fn write(app: &AppHandle, n: usize, scene: Option<&str>) -> usize {
     if n == 0 || !crate::llm::chat_ready(app) {
         return 0;
     }
+    let written = generate(&crate::llm::Local(app), n, scene).await;
+    let db = app.state::<std::sync::Arc<Db>>();
+    let fresh = unseen(written, &pool(&db));
+    fresh.iter().filter(|d| db.expansion_add(d).unwrap_or(false)).count()
+}
+
+/// The drills the AI wrote that are `sound` (repeats not yet taken out).
+pub(crate) async fn generate(ai: &impl crate::llm::JsonAi, n: usize, scene: Option<&str>) -> Vec<Drill> {
     // Each drill gets a scene, a situation there and a connector; the
     // examples are hand-written drills with the same connectors.
     let (jobs, examples): (Vec<(&str, &str, (&str, &str))>, Vec<&Drill>) = {
@@ -496,14 +504,10 @@ pub async fn write(app: &AppHandle, n: usize, scene: Option<&str>) -> usize {
         Message::new("system", "You write English speaking practice for learners. Reply with JSON only."),
         Message::new("user", task),
     ];
-    let llm = &app.state::<crate::brain::Brain>().llm;
-    let Ok(reply) = llm.complete_json_with(app, &messages, schema, 0.7, 160 * n as u32 + 100).await else {
-        return 0;
+    let Ok(reply) = ai.json(&messages, schema, 0.7, 160 * n as u32 + 100).await else {
+        return Vec::new();
     };
-    let db = app.state::<std::sync::Arc<Db>>();
-    let written: Vec<Drill> = reply["drills"].as_array().into_iter().flatten().filter_map(checked).collect();
-    let fresh = unseen(written, &pool(&db));
-    fresh.iter().filter(|d| db.expansion_add(d).unwrap_or(false)).count()
+    reply["drills"].as_array().into_iter().flatten().filter_map(checked).collect()
 }
 
 /// A sentence as compared for repeats: lower case, single spaces, no closing

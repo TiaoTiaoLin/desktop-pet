@@ -52,6 +52,36 @@ impl Message {
     }
 }
 
+/// Anything that answers a request with JSON matching a schema: Mochi's own
+/// AI, or, when comparing models, any other llama-server.
+pub(crate) trait JsonAi {
+    async fn json(&self, messages: &[Message], schema: Value, temperature: f64, max_tokens: u32) -> Result<Value, String>;
+}
+
+/// Mochi's own AI, started on first use.
+pub(crate) struct Local<'a>(pub &'a AppHandle);
+
+impl JsonAi for Local<'_> {
+    async fn json(&self, messages: &[Message], schema: Value, temperature: f64, max_tokens: u32) -> Result<Value, String> {
+        let llm = &self.0.state::<crate::brain::Brain>().llm;
+        llm.complete_json_with(self.0, messages, schema, temperature, max_tokens).await
+    }
+}
+
+/// The body of a request whose reply is forced to match a JSON schema.
+pub(crate) fn json_request(messages: &[Message], schema: Value, temperature: f64, max_tokens: u32) -> Value {
+    json!({
+        "messages": messages,
+        "stream": false,
+        "temperature": temperature,
+        "max_tokens": max_tokens,
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": { "name": "result", "schema": schema },
+        },
+    })
+}
+
 struct Server {
     child: Child,
     port: u16,
@@ -258,16 +288,7 @@ impl Llm {
         self.busy.fetch_add(1, Ordering::SeqCst);
         let _busy = BusyGuard(&self.busy);
         let port = self.ensure_ready(app).await?;
-        let body = json!({
-            "messages": messages,
-            "stream": false,
-            "temperature": temperature,
-            "max_tokens": max_tokens,
-            "response_format": {
-                "type": "json_schema",
-                "json_schema": { "name": "result", "schema": schema },
-            },
-        });
+        let body = json_request(messages, schema, temperature, max_tokens);
         let resp = self
             .client
             .post(format!("http://127.0.0.1:{port}/v1/chat/completions"))
