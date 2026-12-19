@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { useZoomedPage } from "./petSize";
 import Strawberry from "./Strawberry";
 import "./Toy.css";
 
@@ -10,6 +11,7 @@ type Kind = "ball" | "strawberry";
 export default function ToyView() {
   const [kind, setKind] = useState<Kind>("ball");
   const [angle, setAngle] = useState(0);
+  useZoomedPage();
 
   useEffect(() => {
     const off = listen<[Kind, number]>("toy-state", (e) => {

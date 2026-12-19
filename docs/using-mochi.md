@@ -58,7 +58,7 @@ See [Adventures](adventures.md) and [The garden and home](garden-and-home.md).
 - **Voice:** language, voice, pitch and speed.
 - **Hi Mochi:** the wake word and how easily it hears you.
 - **Weather:** your city for the forecast.
-- **Desktop:** what shows besides Mochi: the garden, its cottage and trips on the taskbar (turn them off for just Mochi), and stepping aside while a fullscreen game, video or presentation is up, and Mochi's tips.
+- **Desktop:** Mochi's size (small, normal or large; its toys, garden, cottage and trips follow, while chat and bubbles stay the same), and what shows besides Mochi: the garden, its cottage and trips on the taskbar (turn them off for just Mochi), and stepping aside while a fullscreen game, video or presentation is up, and Mochi's tips.
 - **Learning:**
   - pop quizzes and the word list
   - meanings shown in lookups

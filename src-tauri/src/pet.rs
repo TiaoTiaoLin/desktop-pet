@@ -90,6 +90,23 @@ const BLUEBERRY_HAPPINESS: f64 = 12.0;
 /// (with the "Hi Mochi" button, about 228 px).
 const PET_SIZE: (f64, f64) = (240.0, 190.0);
 const CHAT_SIZE: (f64, f64) = (300.0, 400.0);
+/// How much of those heights is Mochi itself (logical px).
+const BODY_H: f64 = 100.0;
+
+/// The window (logical px) for Mochi at `size` times normal. Only Mochi's own
+/// part changes size: the hover bar and the panel keep the room they need.
+/// A bigger Mochi also gets more room around it, for hats and waving arms.
+fn window_size(size: f64, expanded: bool, tucked: bool) -> (f64, f64) {
+    let grow = size.max(1.0);
+    let pet_w = PET_SIZE.0 * grow;
+    if !expanded {
+        return (pet_w, (PET_SIZE.1 - BODY_H) * grow + BODY_H * size);
+    }
+    let w = CHAT_SIZE.0.max(pet_w);
+    // Tucked, half the window is past the edge: twice as wide, so the half
+    // on screen still has room for the bubble.
+    (if tucked { w * 2.0 } else { w }, CHAT_SIZE.1 - BODY_H + BODY_H * size)
+}
 
 /// A window-relative rectangle in logical pixels where the pet can be clicked.
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -149,6 +166,8 @@ pub enum Cmd {
     /// The garden shown on the desktop, Mochi's cottage in it, and whether
     /// everything steps aside for a fullscreen game or video.
     Desktop { garden: bool, cottage: bool, hide_fullscreen: bool },
+    /// How big Mochi is: times the normal size.
+    Size(f64),
     /// The word read under Mochi's feet during drag `seq` (None: no word there).
     WordPicked { seq: u64, card: Option<WordCard> },
 }
@@ -470,6 +489,12 @@ struct Pet {
     facing: i8,
     w: f64,
     h: f64,
+    /// Physical px per logical px: the monitor's scale factor.
+    dpi: f64,
+    /// How big you like Mochi: times the normal size.
+    size: f64,
+    /// Physical px per unit of Mochi's world (`dpi * size`): its body, steps,
+    /// jumps, toys, garden art and trips all grow and shrink together.
     scale: f64,
     area: Area,
     mode: Mode,
@@ -585,6 +610,8 @@ pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::R
         facing: -1,
         w: 160.0,
         h: 160.0,
+        dpi: 1.0,
+        size: app.state::<crate::settings::SettingsStore>().get().pet_size.factor(),
         scale: 1.0,
         area: Area { left: 0.0, top: 0.0, right: 1920.0, bottom: 1080.0 },
         mode: Mode::Airborne,
@@ -653,8 +680,10 @@ pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::R
         set_owner(trail, garden);
     }
     // The size Mochi expects, whatever the window was created at.
-    let _ = pet.win.set_size(LogicalSize::new(PET_SIZE.0, PET_SIZE.1));
-    pet.garden.keep_clear = if pet.cottage { COTTAGE_CLEAR } else { 0.0 };
+    let (w, h) = window_size(pet.size, false, false);
+    let _ = pet.win.set_size(LogicalSize::new(w, h));
+    pet.size_toy_window();
+    pet.keep_cottage_clear();
     pet.refresh_metrics();
     pet.place_at_start();
     pet.restore_tuck();
@@ -779,7 +808,8 @@ impl Pet {
     /// Re-reads scale factor, window size and the work area (screen minus taskbar).
     fn refresh_metrics(&mut self) {
         if let Ok(s) = self.win.scale_factor() {
-            self.scale = s;
+            self.dpi = s;
+            self.scale = s * self.size;
         }
         if let Ok(size) = self.win.outer_size() {
             self.w = size.width as f64;
@@ -865,8 +895,40 @@ impl Pet {
     }
 
     /// Mochi's feet in garden coordinates (logical px from the screen's left).
+    /// Plants keep their place on the screen whatever Mochi's size is.
     fn garden_x(&self) -> f64 {
-        (self.feet_x() - self.area.left) / self.scale
+        (self.feet_x() - self.area.left) / self.dpi
+    }
+
+    /// The garden's length, in the same coordinates.
+    fn garden_width(&self) -> f64 {
+        (self.area.right - self.area.left) / self.dpi
+    }
+
+    /// New plants stay clear of the cottage, which grows with Mochi.
+    fn keep_cottage_clear(&mut self) {
+        self.garden.keep_clear = if self.cottage { COTTAGE_CLEAR * self.size } else { 0.0 };
+    }
+
+    fn size_toy_window(&self) {
+        if let Some(w) = &self.toy_win {
+            let side = toy::TOY_WINDOW * self.size;
+            let _ = w.set_size(LogicalSize::new(side, side));
+        }
+    }
+
+    /// You chose another size: everything in Mochi's world follows, with its
+    /// feet staying where they are.
+    fn set_pet_size(&mut self, size: f64) {
+        if self.size == size {
+            return;
+        }
+        self.size = size;
+        self.scale = self.dpi * size;
+        self.resize();
+        self.size_toy_window();
+        self.keep_cottage_clear();
+        self.place_garden();
     }
 
     /// Drops the pet in from near the top right of the screen.
@@ -1129,9 +1191,10 @@ impl Pet {
                 self.hide_fullscreen = hide_fullscreen;
                 self.garden_on = garden;
                 self.cottage = cottage && garden;
-                self.garden.keep_clear = if self.cottage { COTTAGE_CLEAR } else { 0.0 };
+                self.keep_cottage_clear();
                 self.place_garden();
             }
+            Cmd::Size(size) => self.set_pet_size(size),
             Cmd::Cook => {
                 if let (false, Mode::Grounded { .. }) = (self.exploring, &self.mode) {
                     self.task = None;
@@ -1179,13 +1242,8 @@ impl Pet {
 
     /// Sizes the window for what is showing, keeping the pet's feet in place.
     fn resize(&mut self) {
-        let (mut lw, lh) = if self.expanded { CHAT_SIZE } else { PET_SIZE };
-        // Tucked, half the window is past the edge: twice as wide, so the
-        // half on screen still has room for the bubble.
-        if self.expanded && self.tuck.is_some() {
-            lw *= 2.0;
-        }
-        let (nw, nh) = (lw * self.scale, lh * self.scale);
+        let (lw, lh) = window_size(self.size, self.expanded, self.tuck.is_some());
+        let (nw, nh) = (lw * self.dpi, lh * self.dpi);
         self.x += (self.w - nw) / 2.0;
         self.y += self.h - nh;
         self.w = nw;
@@ -1376,7 +1434,7 @@ impl Pet {
             d.read_here = true;
             self.pick_seq += 1;
             d.pick = Pick::Reading(self.pick_seq);
-            let (seq, app, own, scale) = (self.pick_seq, self.app.clone(), self.own_hwnd, self.scale);
+            let (seq, app, own, scale) = (self.pick_seq, self.app.clone(), self.own_hwnd, self.dpi);
             let (fx, fy) = (self.feet_x(), self.y + self.h);
             thread::spawn(move || {
                 let card = crate::screen::word_at(own, fx, fy, scale)
@@ -1913,8 +1971,7 @@ impl Pet {
     /// strawberry plant if the garden is full.
     fn plant_seed(&mut self) -> Option<Mode> {
         let kind = *self.garden.pouch.first()?;
-        let width = (self.area.right - self.area.left) / self.scale;
-        let (x, replace) = self.garden.room_for_seed(self.garden_x(), width, kind, crate::season::current(&self.app))?;
+        let (x, replace) = self.garden.room_for_seed(self.garden_x(), self.garden_width(), kind, crate::season::current(&self.app))?;
         self.garden.pouch.remove(0);
         self.task = Some(Task::Plant { x, kind, replace });
         self.held = Some(kind);
@@ -1939,8 +1996,7 @@ impl Pet {
     /// cooking or eat it.
     fn eat_or_plant(&mut self) -> Mode {
         let on_floor = self.surface == Surface::Floor;
-        let width = (self.area.right - self.area.left) / self.scale;
-        let spot = self.garden.free_spot(self.garden_x(), width);
+        let spot = self.garden.free_spot(self.garden_x(), self.garden_width());
         let plant = self.garden_on && (self.garden.plants.is_empty() || rand::rng().random_bool(0.4));
         match spot {
             Some(x) if on_floor && plant => {
@@ -1975,7 +2031,7 @@ impl Pet {
             // Garden hidden on the way: give up (a strawberry gets eaten, a seed goes back).
             Some(Task::Plant { x, .. }) => self.garden_on.then_some(x),
             Some(Task::Harvest { id }) => self.garden.plants.iter().find(|p| p.id == id).map(|p| p.x).filter(|_| self.garden_on),
-            Some(Task::Nap) => self.cottage.then_some(NAP_BY_COTTAGE),
+            Some(Task::Nap) => self.cottage.then_some(NAP_BY_COTTAGE * self.size),
             None => None,
         };
         let Some(target) = target.filter(|_| Instant::now() < until && self.surface == Surface::Floor) else {
@@ -1984,7 +2040,7 @@ impl Pet {
                 None => self.next_action(anim),
             };
         };
-        let dx = (target - self.garden_x()) * self.scale;
+        let dx = (target - self.garden_x()) * self.dpi;
         if dx.abs() < 4.0 * self.scale {
             return match self.task.take() {
                 Some(Task::Plant { x, kind, replace }) => {
@@ -2204,8 +2260,8 @@ impl Pet {
     /// mouse-leave when the cursor slips off it.
     fn update_click_through(&mut self, cursor: Option<(f64, f64)>) {
         let hovering = cursor.is_some_and(|(cx, cy)| {
-            let lx = (cx - self.x) / self.scale;
-            let ly = (cy - self.y) / self.scale;
+            let lx = (cx - self.x) / self.dpi;
+            let ly = (cy - self.y) / self.dpi;
             self.regions
                 .lock()
                 .map(|r| r.iter().any(|r| lx >= r.x && lx <= r.x + r.w && ly >= r.y && ly <= r.y + r.h))
@@ -2369,6 +2425,23 @@ fn set_owner(win: &WebviewWindow, owner: &WebviewWindow) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_window_fits_mochi_at_every_size() {
+        use crate::settings::PetSize;
+        assert_eq!(window_size(1.0, false, false), PET_SIZE);
+        assert_eq!(window_size(1.0, true, false), CHAT_SIZE);
+        for size in [PetSize::Small, PetSize::Normal, PetSize::Large].map(PetSize::factor) {
+            let (w, h) = window_size(size, false, false);
+            // Room for the hover bar, for Mochi, and for a hat above it.
+            assert!(w >= PET_SIZE.0 && w >= PET_SIZE.0 * size);
+            assert!(h - BODY_H * size >= PET_SIZE.1 - BODY_H);
+            // The panel above Mochi is as tall as ever, and a tucked one as wide.
+            let (cw, ch) = window_size(size, true, false);
+            assert!(cw >= CHAT_SIZE.0 && (ch - BODY_H * size - 300.0).abs() < 1e-9);
+            assert_eq!(window_size(size, true, true), (cw * 2.0, ch));
+        }
+    }
 
     fn rub(p: &mut Petting, xs: &[f64], start: Instant) -> bool {
         xs.iter().enumerate().any(|(i, &x)| p.feed(x, start + Duration::from_millis(i as u64 * 40)))

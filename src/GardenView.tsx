@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { useZoomedPage } from "./petSize";
 import Strawberry from "./Strawberry";
 import type { Kind } from "./HeldItem";
 import { lowFpsAnimations } from "./lowFps";
@@ -21,7 +22,11 @@ const FRUIT_SPOTS = [
 
 /** Mochi's garden: a click-through strip along the bottom of the screen. */
 export default function GardenView() {
-  const [plants, setPlants] = useState<Plant[]>([]);
+  const [planted, setPlants] = useState<Plant[]>([]);
+  const size = useZoomedPage();
+  // Plants keep their place on the screen at every size, so in this zoomed
+  // page their x is divided back.
+  const plants = planted.map((p) => ({ ...p, x: p.x / size }));
   const today = useToday();
   const [width, setWidth] = useState(0);
   const [cottage, setCottage] = useState(false);

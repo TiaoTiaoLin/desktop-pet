@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { useZoomedPage } from "./petSize";
 import { SpriteArt, hillPath, hillY, peaksPath, snowCaps, type Sprite } from "./Scenery";
 import { useToday, type Holiday, type Season } from "./season";
 import "./Trail.css";
@@ -317,6 +318,7 @@ function seedOf(text: string) {
  * mode): a click-through strip behind Mochi, faded into the desktop.
  */
 export default function TrailView() {
+  useZoomedPage();
   const [view, setView] = useState<View | null>(null);
   const today = useToday();
   const [state, setState] = useState<TrailState>({ walking: true, mochi_x: 320 });

@@ -3,6 +3,7 @@ import { EarsIcon, Icon } from "./Icons";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Outfit } from "./Pet";
+import type { PetSize } from "./petSize";
 import { Speaker, type VoiceStatus } from "./voice";
 import MochiPortrait, { type Pose } from "./MochiPortrait";
 import { lowFpsAnimations } from "./lowFps";
@@ -38,6 +39,8 @@ export type Settings = {
   ai_folder: string;
   /** Now and then, a tip about something Mochi can do that you haven't tried. */
   tips: boolean;
+  /** How big Mochi is on the desktop. */
+  pet_size: PetSize;
 };
 type UpdateStatus = {
   current: string;
@@ -93,6 +96,12 @@ const SAMPLE = {
   en: "Hi there! Don't forget to drink some water and take a little break.",
 };
 
+const sizes: { value: PetSize; label: string; hint: string }[] = [
+  { value: "small", label: "Small", hint: "Takes up less room" },
+  { value: "normal", label: "Normal", hint: "Just right" },
+  { value: "large", label: "Large", hint: "Easier to see and grab" },
+];
+
 type Section = "voice" | "wake" | "weather" | "adventures" | "learning" | "startup" | "storage";
 /** What Mochi is doing in each section's header. */
 const POSES: Record<Section, { pose?: Pose; away?: boolean }> = {
@@ -108,7 +117,7 @@ const SECTIONS: { id: Section; icon: ReactNode; label: string; title: string; bl
   { id: "voice", icon: <Icon name="speaker" />, label: "Voice", title: "Language & voice", blurb: "How Mochi listens, talks and sounds." },
   { id: "wake", icon: <EarsIcon perked />, label: "Hi Mochi", title: "Hi Mochi", blurb: "Wake Mochi just by saying hello." },
   { id: "weather", icon: <Icon name="cloud" />, label: "Weather", title: "Weather", blurb: "Mochi dresses for the day outside." },
-  { id: "adventures", icon: <Icon name="plant" />, label: "Desktop", title: "On your desktop", blurb: "What Mochi brings onto your screen, besides itself." },
+  { id: "adventures", icon: <Icon name="plant" />, label: "Desktop", title: "On your desktop", blurb: "How big Mochi is, and what it brings onto your screen." },
   { id: "learning", icon: <Icon name="letters" />, label: "Learning", title: "Learning", blurb: "English words, with Mochi's pop quizzes." },
   { id: "startup", icon: <Icon name="power" />, label: "Startup", title: "Starting up", blurb: "When Mochi wakes up with your PC." },
   { id: "storage", icon: <Icon name="box" />, label: "Storage", title: "Storage", blurb: "What Mochi keeps, and backing it up." },
@@ -287,6 +296,19 @@ export default function SettingsView() {
 
         {section === "adventures" && (
           <>
+            <h2>Mochi's size</h2>
+            <div className="choices">
+              {sizes.map((s) => (
+                <label key={s.value} className={settings.pet_size === s.value ? "choice on" : "choice"}>
+                  <input type="radio" name="pet_size" checked={settings.pet_size === s.value} onChange={() => save({ pet_size: s.value })} />
+                  <span className="choice-label">{s.label}</span>
+                  <span className="meta">{s.hint}</span>
+                </label>
+              ))}
+            </div>
+            <p className="hint">Its toys, garden, cottage and trips change size with it. Chat, bubbles and the menu bar stay as they are.</p>
+
+            <h2>Around Mochi</h2>
             <div className="desktop-choices">
               <div className={settings.garden ? "desktop-group on" : "desktop-group"}>
                 <label className={settings.garden ? "choice wide on" : "choice wide"}>

@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { usePetSize } from "./petSize";
 import Pet, { type Anim, type Feel, type Gaze, type Outfit, type WordCard } from "./Pet";
 import type { Kind } from "./HeldItem";
 import ChatPanel from "./ChatPanel";
@@ -52,6 +53,7 @@ export default function App() {
   const [wakes, setWakes] = useState(0);
   /** Just heard "Hi Mochi": the ears flick for a moment. */
   const [heard, setHeard] = useState(false);
+  const size = usePetSize();
   const chatOpenRef = useRef(false);
   chatOpenRef.current = chatOpen;
   /** Notices that arrived while Mochi was tucked away; they show once it's out. */
@@ -216,7 +218,7 @@ export default function App() {
       observer.disconnect();
       window.removeEventListener("resize", report);
     };
-  }, [expanded, barShown]);
+  }, [expanded, barShown, size]);
 
   function answerNotice(notice: Notice, action: string) {
     setNotices((n) => n.filter((x) => x.id !== notice.id));
@@ -227,6 +229,7 @@ export default function App() {
   return (
     <div
       className={tucked ? `stage tuck-${state.facing < 0 ? "right" : "left"}` : "stage"}
+      style={{ "--size": size } as CSSProperties}
       onContextMenu={(e) => e.preventDefault()}
     >
       {expanded && (

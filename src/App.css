@@ -17,14 +17,17 @@ body,
   height: 100%;
 }
 
-/* The only clickable part of the window; the rest is click-through. */
+/* The only clickable part of the window; the rest is click-through. Mochi
+   grows and shrinks from its feet (--size, from Settings); the bar, bubbles
+   and chat above it keep their size and just move with its head. */
 .hitbox {
   position: absolute;
   left: 50%;
   bottom: 0;
   width: 120px;
   height: 100px;
-  transform: translateX(-50%);
+  transform: translateX(-50%) scale(var(--size, 1));
+  transform-origin: 50% 100%;
   cursor: grab;
 }
 .hitbox:active {
@@ -855,7 +858,7 @@ body,
   z-index: 1; /* above Mochi, like the hover bar */
   left: 8px;
   right: 4px;
-  bottom: 106px;
+  bottom: calc(100px * var(--size, 1) + 6px);
   max-height: 292px;
   /* Room for the chat's close button, which sits over its top-right corner. */
   padding: 12px 4px 0 0;
@@ -1226,7 +1229,9 @@ body,
   position: absolute;
   left: 50%;
   bottom: 8px;
-  transform: translateX(-50%);
+  /* As readable on a small Mochi as on a big one. */
+  transform: translateX(-50%) scale(calc(1 / var(--size, 1)));
+  transform-origin: 50% 100%;
   padding: 1px 7px;
   border: 1.5px solid #3b2f4a;
   border-radius: 999px;
@@ -1246,7 +1251,7 @@ body,
 .bar-zone {
   position: absolute;
   left: 50%;
-  bottom: 92px;
+  bottom: calc(100px * var(--size, 1) - 8px);
   /* Its full width: left: 50% would otherwise squeeze it to half the window,
      and the bar would spill off to the right instead of staying centred. */
   width: max-content;
@@ -1588,13 +1593,13 @@ body,
 
 /* A bubble while tucked: the window is twice as wide with Mochi in the
    middle, half past the edge, so the bubble sits in the half on screen,
-   ending just before the edge (Mochi peeks 26px out of it). */
+   ending just before the edge (Mochi's middle is 26px inside it, times its size). */
 .stage.tuck-right .panel {
   left: 24px;
-  right: calc(50% - 20px);
+  right: calc(50% - 20px * var(--size, 1));
 }
 .stage.tuck-left .panel {
-  left: calc(50% - 20px);
+  left: calc(50% - 20px * var(--size, 1));
   right: 24px;
 }
 
@@ -1602,7 +1607,7 @@ body,
 .tuck-hint {
   position: absolute;
   z-index: 2;
-  bottom: 94px;
+  bottom: calc(100px * var(--size, 1) - 6px);
   padding: 3px 9px;
   border-radius: 10px;
   white-space: nowrap;
@@ -1616,10 +1621,10 @@ body,
 /* The window's centre is on the screen edge, so the hint ends just inside it,
    in the half still on screen, with its tail pointing down at Mochi's head. */
 .tuck-hint.left {
-  left: 122px;
+  left: calc(50% + 2px);
 }
 .tuck-hint.right {
-  right: 122px;
+  right: calc(50% + 2px);
 }
 .tuck-hint::after {
   content: "";
@@ -1747,6 +1752,8 @@ body,
   position: absolute;
   left: 50%;
   bottom: calc(100% + 4px);
+  /* Undoes Mochi's size: always the same, readable size. */
+  zoom: calc(1 / var(--size, 1));
   display: flex;
   flex-direction: column;
   align-items: center;

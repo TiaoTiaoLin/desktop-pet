@@ -18,6 +18,27 @@ pub enum Language {
     En,
 }
 
+/// How big Mochi is on the desktop, with its toys, garden and trips.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PetSize {
+    Small,
+    #[default]
+    Normal,
+    Large,
+}
+
+impl PetSize {
+    /// Times the normal size. The webviews use the same numbers (petSize.ts).
+    pub fn factor(self) -> f64 {
+        match self {
+            PetSize::Small => 0.8,
+            PetSize::Normal => 1.0,
+            PetSize::Large => 1.25,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -66,6 +87,8 @@ pub struct Settings {
     pub ai_folder: String,
     /// Now and then, a tip about something Mochi can do that you haven't tried. On by default.
     pub tips: bool,
+    /// How big Mochi is on the desktop.
+    pub pet_size: PetSize,
 }
 
 /// How Learn English shows a word's meanings.
@@ -91,7 +114,7 @@ pub struct Place {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { language: Language::Auto, voice_zh: 3, voice_en: 0, pitch: 1.3, speed: 1.0, weather: false, place: None, adventure_mode: false, cottage: true, garden: true, hide_fullscreen: true, wake_word: false, wake_sensitivity: crate::wake::DEFAULT_SENSITIVITY, quiz_pops: Default::default(), word_level: String::new(), word_voice: -1, meanings: Meanings::Both, update_check: false, check_shortcut: true, ai_folder: String::new(), tips: true }
+        Self { language: Language::Auto, voice_zh: 3, voice_en: 0, pitch: 1.3, speed: 1.0, weather: false, place: None, adventure_mode: false, cottage: true, garden: true, hide_fullscreen: true, wake_word: false, wake_sensitivity: crate::wake::DEFAULT_SENSITIVITY, quiz_pops: Default::default(), word_level: String::new(), word_voice: -1, meanings: Meanings::Both, update_check: false, check_shortcut: true, ai_folder: String::new(), tips: true, pet_size: PetSize::Normal }
     }
 }
 
