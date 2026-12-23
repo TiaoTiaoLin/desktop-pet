@@ -606,6 +606,7 @@ impl Settings {
                         .aria_label(title)
                         .aria_expanded(open)
                         .tab_index(0)
+                        .focus_visible(|s| s.text_color(colours(cx).cherry))
                         .cursor_pointer()
                         .font_weight(FontWeight::MEDIUM)
                         .child(format!("{} {title}", if open { "▾" } else { "▸" }))

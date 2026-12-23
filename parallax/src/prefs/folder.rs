@@ -148,6 +148,7 @@ impl Render for Folder {
             .role(Role::Button)
             .aria_label(format!("Open {path}"))
             .tab_index(0)
+            .focus_visible(|s| s.text_color(colours(cx).cherry))
             .flex()
             .gap(px(8.))
             .text_size(px(12.5))

@@ -126,7 +126,11 @@ pub fn tabs(seed: &'static str, label: &'static str, items: &[(SharedString, Sha
             .relative()
             .flex_1()
             .h(px(30.))
-            .px(px(8.))
+            .px(px(6.))
+            .border_2()
+            .border_color(transparent_black())
+            .rounded(px(10.))
+            .focus_visible(|s| s.border_color(c.cherry))
             .flex()
             .items_center()
             .justify_center()
@@ -136,7 +140,7 @@ pub fn tabs(seed: &'static str, label: &'static str, items: &[(SharedString, Sha
             .cursor_pointer()
             .on_click(move |_, window, cx| pick(&key, window, cx));
         if i == at {
-            tab = tab.child(Skin::new(seed, c.sweet).depth(0.).radius(10.).line(2.).layer()).font_weight(FontWeight::SEMIBOLD).text_color(c.on_sweet);
+            tab = tab.child(Skin::new(seed, c.sweet).depth(0.).radius(10.).line(2.).layer().size_auto().left(px(-2.)).right(px(-2.)).top(px(-2.)).bottom(px(-2.))).font_weight(FontWeight::SEMIBOLD).text_color(c.on_sweet);
         } else {
             tab = tab.text_color(c.text);
         }
@@ -197,9 +201,13 @@ pub fn toggle_row_with(id: &'static str, on: bool, label: impl Into<SharedString
         .items_center()
         .gap(px(16.))
         .w_full()
-        .py(px(10.))
-        .pr(px(4.))
-        .pl(px(if sub { 24. } else { 4. }))
+        .py(px(8.))
+        .pr(px(2.))
+        .pl(px(if sub { 22. } else { 2. }))
+        .border_2()
+        .border_color(transparent_black())
+        .rounded(px(12.))
+        .focus_visible(|s| s.border_color(c.cherry))
         .child(
             div()
                 .flex_1()
