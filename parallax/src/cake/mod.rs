@@ -67,7 +67,7 @@ pub const FONT: &str = "Fredoka";
 
 pub fn init(cx: &mut App) {
     parallax::app_launch(cx);
-    let fonts: Vec<Cow<'static, [u8]>> = vec![include_bytes!("../../fonts/Fredoka-Medium.ttf").as_slice().into(), include_bytes!("../../fonts/Fredoka-SemiBold.ttf").as_slice().into()];
+    let fonts: Vec<Cow<'static, [u8]>> = vec![include_bytes!("../../fonts/Fredoka-Regular.ttf").as_slice().into(), include_bytes!("../../fonts/Fredoka-Medium.ttf").as_slice().into(), include_bytes!("../../fonts/Fredoka-SemiBold.ttf").as_slice().into()];
     if let Err(e) = cx.text_system().add_fonts(fonts) {
         eprintln!("[cake] fonts: {e}");
     }

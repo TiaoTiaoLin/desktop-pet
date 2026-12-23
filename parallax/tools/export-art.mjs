@@ -23,6 +23,7 @@ import { HatArt } from "${src}/Hat.tsx";
 import * as T from "${src}/Tricks.tsx";
 import { CharmArt } from "${src}/Charm.tsx";
 import * as M from "${src}/Moments.tsx";
+import MochiPortrait from "${src}/MochiPortrait.tsx";
 import { Icon, EarsIcon } from "${src}/Icons.tsx";
 export const out = {};
 const put = (name, C, props = {}) => { try { out[name] = r(h(C, props)); } catch (e) { console.error(name, e.message); } };
@@ -46,6 +47,9 @@ for (const name of ${JSON.stringify(icons())}) put("icon/" + name, Icon, { name 
 out["icon/cross"] = '<svg class="icon" viewBox="0 0 24 24"><path class="line bare" d="M5 5L19 19M19 5L5 19" style="stroke-width:3.6"></path></svg>';
 put("icon/ears", EarsIcon, { perked: true });
 put("icon/ears-rest", EarsIcon, { perked: false });
+// learn
+for (const pose of ["plain", "study", "cheer"]) put("portrait/" + pose, MochiPortrait, { size: 120, pose });
+// /learn
 `;
 
 function read(f) { return require("node:fs").readFileSync(join(src, f), "utf8"); }

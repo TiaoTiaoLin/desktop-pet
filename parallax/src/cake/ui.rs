@@ -1,8 +1,8 @@
 //! Pastel Cake's controls: `ui.tsx`.
 use std::time::Duration;
 
-use parallax::gpui::{Animation, AnimationExt as _, AnyElement, AnyView, App, Context, Div, ElementId, Entity, FontWeight, Hsla, IntoElement, Render, SharedString, Stateful, Window, accesskit::Role, div, prelude::*, px, transparent_black};
-use parallax::widgets::text_field::{TextField, TextFieldPart};
+use parallax::gpui::{Animation, AnimationExt as _, AnyElement, AnyView, App, BoxShadow, Context, Div, ElementId, Entity, FontWeight, Hsla, IntoElement, Render, SharedString, Stateful, Window, accesskit::Role, div, prelude::*, px, transparent_black};
+use parallax::widgets::text_field::{Chord, TextField, TextFieldPart};
 use parallax::widgets::{State, StateStyle};
 
 use super::{Face, Skin, colours};
@@ -230,4 +230,40 @@ pub fn field_box(field: &Entity<TextField>, high: f32, cx: &App) -> Div {
         .items_center()
         .child(Skin::piped('s', colours(cx).card).layer())
         .child(div().relative().flex_1().min_w_0().child(field.clone()))
+}
+
+/// A piped button of any size, with whatever you put on it: `pad` is its
+/// padding across and down, `text` the size of its words.
+pub fn plain(id: impl Into<ElementId>, t: Tone, label: impl Into<SharedString>, content: impl IntoElement, pad: (f32, f32), text: f32, cx: &App) -> Stateful<Div> {
+    let (fill, ink) = tone(t, cx);
+    plain_on(id, fill, ink, label, content, pad, text, cx)
+}
+
+/// The same, in any colour.
+#[allow(clippy::too_many_arguments)]
+pub fn plain_on(id: impl Into<ElementId>, fill: Hsla, ink: Hsla, label: impl Into<SharedString>, content: impl IntoElement, pad: (f32, f32), text: f32, cx: &App) -> Stateful<Div> {
+    let body = div()
+        .px(px(pad.0))
+        .pt(px(pad.1))
+        .pb(px((pad.1 - 3.).max(0.)))
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(px(5.))
+        .text_size(px(text))
+        .line_height(px(text * 1.5))
+        .text_color(ink)
+        .child(content);
+    let ring = BoxShadow { color: colours(cx).cherry, offset: Default::default(), blur_radius: px(0.), spread_radius: px(2.), inset: false };
+    press(id.into(), label.into(), Skin::piped('b', fill), body).rounded(px(11.)).focus_visible(move |s| s.shadow(vec![ring]))
+}
+
+/// A text area with no box of its own, from `rows` lines up; `submit` sends it.
+pub fn area(id: &'static str, hint: impl Into<SharedString>, rows: usize, submit: Chord, text: f32, cx: &mut Context<TextField>) -> TextField {
+    TextField::new(id, cx)
+        .placeholder(hint)
+        .multi_line(rows, None, Some(submit))
+        .part(TextFieldPart::Field, |s| s.border_0().bg(transparent_black()).rounded(px(0.)).px(px(0.)).py(px(0.)).min_h(px(0.)))
+        .part_state(TextFieldPart::Field, State::Focused, |s| s.border_0())
+        .part(TextFieldPart::Input, move |s| s.text_size(px(text)))
 }
