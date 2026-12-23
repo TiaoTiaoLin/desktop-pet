@@ -192,10 +192,20 @@
   border: 0 solid transparent;
   border-image: var(--piped-card-m);
 }
+/* Always in view at the foot of the window, however long the page is. */
+.setup .setup-foot {
+  position: sticky;
+  bottom: -20px;
+  z-index: 2;
+  margin: 14px -22px -20px;
+  padding: 12px 22px;
+  background: var(--tint);
+  border-top: 2.4px solid var(--ink);
+}
 .setup .setup-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
-  margin: 14px 0;
 }
 .setup .setup-actions button {
   height: 38px;
@@ -205,7 +215,7 @@
 .setup .setup-progress {
   display: grid;
   gap: 6px;
-  margin: 14px 0;
+  margin: 0 0 12px;
 }
 .setup .setup-done {
   color: var(--good);
