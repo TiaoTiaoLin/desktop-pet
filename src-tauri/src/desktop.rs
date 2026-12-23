@@ -188,6 +188,7 @@ pub mod linux {
     use std::collections::HashMap;
     use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
     use std::sync::{Mutex, OnceLock};
+    use std::time::{Duration, Instant};
 
     use gtk::cairo::{RectangleInt, Region};
     use gtk::prelude::*;
@@ -385,7 +386,10 @@ pub mod linux {
     /// surface is `height` high (physical px).
     pub fn place(win: &WebviewWindow, at: (f64, f64), height: f64, on: usize, floor: (f64, f64), dpi: f64) {
         static OUTPUT: Mutex<Option<HashMap<String, usize>>> = Mutex::new(None);
-        PLACED.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().insert(win.label().into(), at);
+        let was = PLACED.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().insert(win.label().into(), at);
+        if was != Some(at) {
+            POINTER.lock().unwrap_or_else(|e| e.into_inner()).moved = Some(Instant::now());
+        }
         let moved = OUTPUT.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().insert(win.label().into(), on) != Some(on);
         let l = ((at.0 - floor.0) / dpi).round() as i32;
         let b = ((floor.1 - at.1 - height) / dpi).round() as i32;
@@ -419,10 +423,25 @@ pub mod linux {
         /// Where it is on the screen (physical px).
         at: Option<(f64, f64)>,
         down: bool,
+        /// When a surface was last moved.
+        moved: Option<Instant>,
+        /// Where the surface was, and where in it the pointer was, when pressed.
+        pressed: Option<((f64, f64), (f64, f64))>,
     }
 
-    static POINTER: Mutex<Pointer> = Mutex::new(Pointer { at: None, down: false });
+    /// How long a moved surface takes to show in its new place, and more.
+    const SETTLE: Duration = Duration::from_millis(45);
+
+    static POINTER: Mutex<Pointer> = Mutex::new(Pointer { at: None, down: false, moved: None, pressed: None });
     static INSIDE: AtomicBool = AtomicBool::new(false);
+
+    /// While you hold a surface, some compositors (Sway) keep measuring the
+    /// pointer from where the surface was when you pressed, and others from
+    /// where it is now. The first kind of measure grows as the surface is
+    /// moved along; the second stays near the grip.
+    fn measured_from_press(pointer: (f64, f64), surface: (f64, f64)) -> bool {
+        pointer.0 * surface.0 + pointer.1 * surface.1 > 0.5 * (surface.0 * surface.0 + surface.1 * surface.1)
+    }
 
     pub fn pointer_at(label: &str, at: Option<(f64, f64)>, down: bool) {
         INSIDE.store(at.is_some(), Ordering::Relaxed);
@@ -431,13 +450,22 @@ pub mod linux {
         p.down = down;
         let dpi = crate::input::scale();
         let origin = PLACED.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(label).copied());
-        let seen = at.zip(origin).map(|((x, y), (ox, oy))| (ox + x * dpi, oy + y * dpi));
-        p.at = match (p.at, seen) {
-            // Held, the surface moves under the pointer a frame late, so what
-            // we see overshoots: going half way each time settles instead of shaking.
-            (Some((px, py)), Some((sx, sy))) if dragging => Some((px + (sx - px) * 0.5, py + (sy - py) * 0.5)),
-            (_, seen) => seen,
+        let at = at.map(|(x, y)| (x * dpi, y * dpi));
+        if !dragging {
+            p.pressed = origin.zip(at).filter(|_| down);
+        }
+        let Some(((x, y), now)) = at.zip(origin) else {
+            p.at = None;
+            return;
         };
+        let from = match p.pressed {
+            Some((then, grip)) if measured_from_press((x - grip.0, y - grip.1), (now.0 - then.0, now.1 - then.1)) => then,
+            // The surface is still on its way to where we put it: until it's
+            // there, the pointer's place in it says nothing.
+            _ if dragging && p.moved.is_some_and(|t| t.elapsed() < SETTLE) => return,
+            _ => now,
+        };
+        p.at = Some((from.0 + x, from.1 + y));
     }
 
     /// The X server's pointer: its place and whether the left button is down.
@@ -474,7 +502,7 @@ pub mod linux {
 
     /// Seconds since the last input, where the desktop says (GNOME does).
     pub fn idle_seconds() -> Option<u64> {
-        static CACHE: Mutex<Option<(std::time::Instant, Option<u64>)>> = Mutex::new(None);
+        static CACHE: Mutex<Option<(Instant, Option<u64>)>> = Mutex::new(None);
         static BUS: OnceLock<Option<zbus::blocking::Connection>> = OnceLock::new();
         let mut cache = CACHE.lock().ok()?;
         if let Some((at, idle)) = *cache {
@@ -495,13 +523,22 @@ pub mod linux {
                 .ok()?;
             reply.body().deserialize::<u64>().ok().map(|ms| ms / 1000)
         });
-        *cache = Some((std::time::Instant::now(), idle));
+        *cache = Some((Instant::now(), idle));
         idle
     }
 
     #[cfg(test)]
     mod tests {
-        use super::lacks_layer_shell;
+        use super::{lacks_layer_shell, measured_from_press};
+
+        #[test]
+        fn tells_how_a_held_pointer_is_measured() {
+            // Dragged 200 right and 100 up, the window following.
+            assert!(measured_from_press((200.0, -100.0), (190.0, -95.0)));
+            assert!(!measured_from_press((12.0, -6.0), (190.0, -95.0)));
+            // Not moved yet: both are the same place.
+            assert!(!measured_from_press((0.0, 0.0), (0.0, 0.0)));
+        }
 
         #[test]
         fn gnome_goes_through_xwayland_and_the_rest_dont() {
