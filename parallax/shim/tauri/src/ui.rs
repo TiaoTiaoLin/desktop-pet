@@ -8,7 +8,7 @@ use futures::channel::oneshot;
 use parallax::gpui::{AnyView, App, Window};
 use serde_json::Value;
 
-use crate::AppHandle;
+use crate::{AppHandle, Manager as _};
 use crate::ipc::{Answer, COMMANDS, Call, Reply};
 
 /// Makes the view of window `label`, opened with this query ("view=journal&tab=garden").
@@ -102,4 +102,27 @@ pub fn invoke_with(name: &str, args: Value, channel: Option<Arc<dyn Fn(Value) + 
         start();
     }
     rx.map(|r| r.unwrap_or_else(|_| Err(Value::String("Mochi is closing".into()))))
+}
+
+/// A page's `localStorage`: small things a view remembers, in `web-storage.json`.
+fn storage() -> Option<(std::path::PathBuf, serde_json::Map<String, Value>)> {
+    let file = AppHandle::get().path().app_data_dir().ok()?.join("web-storage.json");
+    let kept = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    Some((file, kept))
+}
+
+pub fn stored(key: &str) -> Option<String> {
+    storage()?.1.get(key)?.as_str().map(String::from)
+}
+
+/// Keeps `value` under `key`, or forgets it.
+pub fn store(key: &str, value: Option<&str>) {
+    let Some((file, mut kept)) = storage() else { return };
+    match value {
+        Some(v) => kept.insert(key.into(), v.into()),
+        None => kept.remove(key),
+    };
+    if let Err(e) = std::fs::write(&file, Value::Object(kept).to_string()) {
+        eprintln!("[ui] {}: {e}", file.display());
+    }
 }

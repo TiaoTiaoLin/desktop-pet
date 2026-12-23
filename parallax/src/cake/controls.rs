@@ -37,12 +37,8 @@ fn css(c: Hsla) -> String {
     format!("#{:02x}{:02x}{:02x}", byte(c.r), byte(c.g), byte(c.b))
 }
 
-pub enum SliderEvent {
-    /// It moved.
-    Change(f32),
-    /// Let go: time to save.
-    Done(f32),
-}
+/// It was let go here: time to save.
+pub struct Slid(pub f32);
 
 /// A baked track with a cherry to drag. Past its ends the cherry pulls back.
 pub struct Slider {
@@ -59,7 +55,7 @@ pub struct Slider {
     offset: f32,
     track: Rc<Cell<Bounds<Pixels>>>,
 }
-impl EventEmitter<SliderEvent> for Slider {}
+impl EventEmitter<Slid> for Slider {}
 
 impl Slider {
     pub fn new(id: &'static str, label: &'static str, value: f32, (min, max, step): (f32, f32, f32), format: fn(f32) -> String) -> Self {
@@ -89,14 +85,13 @@ impl Slider {
         let value = self.snap(self.at);
         if value != self.value {
             self.value = value;
-            cx.emit(SliderEvent::Change(value));
         }
         cx.notify();
     }
 
     fn drop_it(&mut self, cx: &mut Context<Self>) {
         self.drag = false;
-        cx.emit(SliderEvent::Done(self.value));
+        cx.emit(Slid(self.value));
         cx.notify();
     }
 
@@ -112,8 +107,7 @@ impl Slider {
         };
         cx.stop_propagation();
         self.value = self.snap((to - self.min) / (self.max - self.min));
-        cx.emit(SliderEvent::Change(self.value));
-        cx.emit(SliderEvent::Done(self.value));
+        cx.emit(Slid(self.value));
         cx.notify();
     }
 }
@@ -157,7 +151,7 @@ impl Render for Slider {
             .items_center()
             .gap(px(18.))
             .px(px(4.))
-            .child(div().w(px(84.)).flex_none().text_size(px(14.5)).child(self.label))
+            .child(div().w(px(84.)).flex_none().text_size(px(14.5)).font_weight(FontWeight::MEDIUM).child(self.label))
             .child(
                 div()
                     .id(self.id)
@@ -228,6 +222,7 @@ pub fn toast(text: SharedString, cx: &App) -> Div {
                 .items_center()
                 .gap(px(10.))
                 .text_size(px(13.5))
+                .font_weight(FontWeight::MEDIUM)
                 .line_height(px(18.))
                 .text_color(c.on_frost)
                 .child(cherry("cherry", 18. / 24., cx).flex_none().w(px(18.)).h(px(18.)))
@@ -323,5 +318,5 @@ pub fn scroller(id: &'static str, scroll: &ScrollHandle, content: Div) -> Div {
         |_, _, _, _| {},
     );
     let bar = Scrollbar::new((id, 1usize), scroll).mode(ScrollbarMode::Always).part(ScrollbarPart::Track, |s| s.bg(transparent_black()).border_0());
-    div().relative().flex_1().min_w_0().min_h_0().child(area).child(check.absolute().size_0()).child(bar)
+    div().relative().size_full().flex_1().min_w_0().min_h_0().child(area).child(check.absolute().size_0()).child(bar)
 }

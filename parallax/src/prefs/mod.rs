@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use tauri::ui::{invoke, listen};
 
 use crate::art::{Art, FpsClock, Scene, Sheet, Vars, reduced_motion};
-use crate::cake::{FONT, Skin, Slider, SliderEvent, Sprinkles, Tone, button, colours, field, field_box, icon, picker, plain, scroller, tabs, toggle_row};
+use crate::cake::{FONT, Skin, Slid, Slider, Sprinkles, Tone, button, colours, field, field_box, icon, picker, plain, scroller, tabs, toggle_row};
 use crate::pet::art;
 use crate::voice::{Speaker, words};
 use folder::Folder;
@@ -116,7 +116,7 @@ fn trouble(text: impl Into<SharedString>, cx: &App) -> Div {
 }
 
 fn row_label(text: impl Into<SharedString>) -> Div {
-    div().text_size(px(14.5)).line_height(px(19.6)).child(text.into())
+    div().text_size(px(14.5)).line_height(px(19.6)).font_weight(FontWeight::MEDIUM).child(text.into())
 }
 
 /// One piece of fondant, for a few settings.
@@ -241,12 +241,10 @@ impl Settings {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let slider = |id, label, range, format, key: &'static str, cx: &mut Context<Self>| {
             let slider = cx.new(|_| Slider::new(id, label, 1., range, format));
-            cx.subscribe(&slider, move |s, _, e: &SliderEvent, cx| {
-                if let SliderEvent::Done(v) = e {
-                    // The nearest step, without the crumbs.
-                    let v = (*v as f64 * 100.).round() / 100.;
-                    s.save(if key == "wake_sensitivity" { json!({ key: v as i64 }) } else { json!({ key: v }) }, cx);
-                }
+            cx.subscribe(&slider, move |s, _, e: &Slid, cx| {
+                // The nearest step, without the crumbs.
+                let v = (e.0 as f64 * 100.).round() / 100.;
+                s.save(if key == "wake_sensitivity" { json!({ key: v as i64 }) } else { json!({ key: v }) }, cx);
             })
             .detach();
             slider
@@ -609,6 +607,7 @@ impl Settings {
                         .aria_expanded(open)
                         .tab_index(0)
                         .cursor_pointer()
+                        .font_weight(FontWeight::MEDIUM)
                         .child(format!("{} {title}", if open { "▾" } else { "▸" }))
                         .on_click(cx.listener(move |s, _, _, cx| {
                             if !s.open.remove(title) {
@@ -909,6 +908,7 @@ impl Settings {
                     .cursor_pointer()
                     .map(|s| if narrow { s.justify_center() } else { s.px(px(8.)) })
                     .text_color(if on { c.text } else { c.on_frost })
+                    .font_weight(FontWeight::MEDIUM)
                     .when(on, |s| s.font_weight(FontWeight::SEMIBOLD).child(Skin::piped('s', c.card).layer()))
                     .child(div().relative().when(!on, |s| s.group_hover(name, |s| s.top(px(-1.5)))).child(icon(picture, 21., cx)))
                     .when(!narrow, |s| s.child(div().relative().child(name)))

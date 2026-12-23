@@ -1,13 +1,14 @@
 //! What Mochi remembers: `MemoriesView.tsx`. See, add and delete what Mochi keeps.
 use chrono::{DateTime, TimeZone};
-use parallax::gpui::{App, Context, Div, Entity, FontWeight, IntoElement, PromptLevel, Render, SharedString, Subscription, Window, accesskit::Role, div, prelude::*, px, size};
+use parallax::gpui::{App, Context, Div, Entity, FontWeight, IntoElement, PromptLevel, Render, ScrollHandle, SharedString, Subscription, Window, accesskit::Role, div, prelude::*, px, size};
 use parallax::widgets::text_field::{TextField, TextFieldEvent};
 use serde_json::{Value, json};
 use tauri::ui::{invoke, listen};
 
-use crate::cake::{self, FONT, Skin, Tone, colours, field, field_box, ring, sized_chip, tip};
+use crate::cake::{self, FONT, Skin, Tone, colours, field, field_box, ring, scroller, sized_chip, tip};
 
 pub struct Memories {
+    scroll: ScrollHandle,
     data: Value,
     error: Option<String>,
     draft: Entity<TextField>,
@@ -46,7 +47,7 @@ impl Memories {
         if let Some(tall) = test["tall"].as_f64() {
             window.resize(size(px(460.), px(tall as f32)));
         }
-        let mut new = Self { data: test["memories"].clone(), error: None, draft, _typed };
+        let mut new = Self { scroll: ScrollHandle::new(), data: test["memories"].clone(), error: None, draft, _typed };
         if new.data.is_null() {
             new.reload(cx);
         }
@@ -146,12 +147,15 @@ impl Memories {
 
 impl Render for Memories {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let page = self.page(cx);
+        div().size_full().flex().bg(colours(cx).bg).child(scroller("memories", &self.scroll, page))
+    }
+}
+
+impl Memories {
+    fn page(&mut self, cx: &mut Context<Self>) -> Div {
         let c = *colours(cx);
         let page = div()
-            .id("memories")
-            .size_full()
-            .overflow_y_scroll()
-            .bg(c.bg)
             .px(px(22.))
             .py(px(20.))
             .text_color(c.text)

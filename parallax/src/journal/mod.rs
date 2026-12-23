@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use tauri::ui::{invoke, listen};
 
 use crate::art::{Art, FpsClock, Scene, Vars, reduced_motion};
-use crate::cake::{self, FONT, Skin, Tone, colours, icon, ring, tip};
+use crate::cake::{self, FONT, Skin, Tone, colours, icon, ring, scroller, tip};
 use crate::pet::art;
 use parts::*;
 use words::*;
@@ -485,7 +485,7 @@ impl Render for Journal {
             .child(div().mt(px(16.)).h(px(74.)).child(place.size_full()))
             .child(div().relative().min_h(px(200.)).px(px(14.)).pt(px(6.)).pb(px(16.)).child(Skin::piped('m', c.card).layer()).child(div().relative().child(inside)))
             .child(self.tabs(&v, cx).absolute().left_0().w_full().top(px(top)));
-        page.child(div().id("journal").relative().size_full().overflow_y_scroll().track_scroll(&self.scroll).child(sheet))
+        page.child(scroller("journal", &self.scroll, sheet))
     }
 }
 
