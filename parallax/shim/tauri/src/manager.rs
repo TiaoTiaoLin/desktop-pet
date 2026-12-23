@@ -243,7 +243,8 @@ impl App {
             main,
             main_thread: std::thread::current().id(),
             // Its own folder: the two apps must never share a database.
-            identifier: format!("{}.parallax", text("identifier")),
+            // For developers: MOCHI_DATA=learn keeps a second Mochi's things apart.
+            identifier: format!("{}.parallax{}", text("identifier"), std::env::var("MOCHI_DATA").map_or(String::new(), |v| format!(".{v}"))),
             package: PackageInfo { name: text("productName"), version: text("version") },
             icon,
         };

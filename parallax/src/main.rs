@@ -3,6 +3,9 @@ mod art;
 mod cake;
 mod gallery;
 mod home;
+mod journal;
+mod learn;
+mod memories;
 mod pet;
 mod voice;
 
@@ -16,9 +19,12 @@ impl Render for Blank {
     }
 }
 
-fn view(label: &str, _query: &str, window: &mut Window, cx: &mut App) -> AnyView {
+fn view(label: &str, query: &str, window: &mut Window, cx: &mut App) -> AnyView {
     match label {
         "main" => cx.new(|cx| home::Stage::new(window, cx)).into(),
+        "journal" => cx.new(|cx| journal::Journal::new(query, window, cx)).into(),
+        "learn" => cx.new(|cx| learn::Learn::new(query, window, cx)).into(),
+        "memories" => cx.new(|cx| memories::Memories::new(window, cx)).into(),
         _ => cx.new(|_| Blank).into(),
     }
 }
@@ -32,7 +38,6 @@ fn main() {
     }
     tauri::ui::set_views(
         |cx| {
-            parallax::widgets::init(cx);
             cake::init(cx);
         },
         view,

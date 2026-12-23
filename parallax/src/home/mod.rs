@@ -180,7 +180,7 @@ impl Stage {
         ask("voice_status", |s, v, _| s.can_talk = v["listen"] == true, cx);
         ask("platform_info", |s, v, _| s.can_look = v["look"] != false, cx);
         go("pet_ready", json!({}));
-        // For developers: MOCHI_SHOW=menu, bar, notice, quiz or help opens it at the start.
+        // For developers: MOCHI_SHOW=menu, bar, notice, quiz, help or open_journal (any such command) opens it at the start.
         if let Ok(what) = std::env::var("MOCHI_SHOW") {
             Self::after(Duration::from_secs(3), cx, move |s, cx| s.show_off(&what, cx)).detach();
         }
@@ -233,6 +233,7 @@ impl Stage {
         match what {
             "menu" => self.open_menu(cx),
             "chat" => self.act("chat", cx),
+            what if what.starts_with("open_") => go(what, if what == "open_learn" { json!({ "word": null }) } else { json!({}) }),
             "bar" => {
                 self.playing = Some(("Clair de lune".into(), "Debussy".into(), true));
                 self.bar_open = true;
