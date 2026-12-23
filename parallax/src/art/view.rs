@@ -69,6 +69,17 @@ impl Art {
     }
 }
 
+/// Paints a still drawing straight away, inside another element's painting.
+pub fn stamp(scene: &Scene, at: P, scale: f32, opacity: f32, window: &mut Window, cx: &mut App) {
+    let place = Affine::translate(at.0, at.1).then(Affine::scale(scale, scale));
+    window.with_element_opacity(Some(opacity), |window| {
+        let mut brush = Brush { starts: &mut Starts::new(), now: 0. };
+        for i in &scene.items {
+            brush.item(i, place, None, window, cx);
+        }
+    });
+}
+
 struct Brush<'a> {
     starts: &'a mut Starts,
     now: f32,

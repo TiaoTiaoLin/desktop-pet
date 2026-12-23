@@ -8,5 +8,5 @@ mod scene;
 mod view;
 
 pub use css::{Sheet, Vars};
-pub use scene::{Scene, escape};
-pub use view::{Art, FpsClock, reduced_motion};
+pub use scene::{Scene, colour, escape};
+pub use view::{Art, FpsClock, reduced_motion, stamp};

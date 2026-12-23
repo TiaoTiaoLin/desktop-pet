@@ -27,6 +27,7 @@ tauri = { path = "shim/tauri" }
 rand = "0.9"
 serde_json = "1"
 base64 = "0.22"
+chrono = "0.4"
 cpal = "0.18.2"
 raw-window-handle = "0.6"
 

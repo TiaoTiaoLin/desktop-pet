@@ -7,6 +7,7 @@ mod journal;
 mod learn;
 mod memories;
 mod pet;
+mod scenery;
 mod voice;
 
 use parallax::gpui::{AnyView, App, AppContext as _, Context, IntoElement, Render, Window, div, prelude::*};
@@ -25,13 +26,16 @@ fn view(label: &str, query: &str, window: &mut Window, cx: &mut App) -> AnyView 
         "journal" => cx.new(|cx| journal::Journal::new(query, window, cx)).into(),
         "learn" => cx.new(|cx| learn::Learn::new(query, window, cx)).into(),
         "memories" => cx.new(|cx| memories::Memories::new(window, cx)).into(),
+        "garden" => cx.new(scenery::Garden::new).into(),
+        "toy" => cx.new(scenery::Toy::new).into(),
+        "trail" => cx.new(scenery::Trail::new).into(),
         _ => cx.new(|_| Blank).into(),
     }
 }
 
 fn main() {
-    if std::env::var_os("MOCHI_GALLERY").is_some() {
-        if let Err(e) = parallax::run(gallery::show) {
+    if let Ok(which) = std::env::var("MOCHI_GALLERY") {
+        if let Err(e) = parallax::run(if which == "scenery" { gallery::scenery } else { gallery::show }) {
             eprintln!("{e}");
         }
         return;

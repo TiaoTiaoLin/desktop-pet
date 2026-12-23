@@ -11,7 +11,13 @@ const require = createRequire(join(src, "x.js"));
 const { rolldown } = await import(pathToFileURL(require.resolve("rolldown")));
 
 // Small parts that their files keep to themselves.
-const PRIVATE = { "Pet.tsx": ["Eyes", "Mouth", "momentFace", "HeldWord", "Signpost", "CakeSlice"] };
+const PRIVATE = {
+  "Pet.tsx": ["Eyes", "Mouth", "momentFace", "HeldWord", "Signpost", "CakeSlice"],
+  "GardenView.tsx": ["PlantArt", "SeasonTouch", "HolidayTouch", "Shelby", "FriendVisit"],
+  "ToyView.tsx": ["Ball"],
+  "Home.tsx": ["GLOW"],
+  "TrailView.tsx": ["THEMES", "SEASONLESS", "SEASON_LINES", "HOLIDAY_LINES", "seasonal"],
+};
 
 const entry = `
 import { renderToStaticMarkup as r } from "react-dom/server.edge";
@@ -24,12 +30,21 @@ import * as T from "${src}/Tricks.tsx";
 import { CharmArt } from "${src}/Charm.tsx";
 import * as M from "${src}/Moments.tsx";
 import { Icon, EarsIcon } from "${src}/Icons.tsx";
+// scenery
+import * as G from "${src}/GardenView.tsx";
+import { Ball } from "${src}/ToyView.tsx";
+import Strawberry from "${src}/Strawberry.tsx";
+import { SpriteArt, hillY } from "${src}/Scenery.tsx";
+import { CritterArt, DRAWN } from "${src}/Critters.tsx";
+import { THEMES, SEASONLESS, SEASON_LINES, HOLIDAY_LINES, seasonal } from "${src}/TrailView.tsx";
+import { Cottage, GLOW } from "${src}/Home.tsx";
 export const out = {};
 const put = (name, C, props = {}) => { try { out[name] = r(h(C, props)); } catch (e) { console.error(name, e.message); } };
 const ANIMS = ${JSON.stringify(anims())};
 const WEAPONS = ["twig_sword", "wooden_spoon", "bubble_wand", "leaf_shield", "toy_hammer", "dandelion_staff"];
 const HATS = ${JSON.stringify(ids("Hat.tsx"))};
 const CHARMS = ${JSON.stringify(ids("Charm.tsx"))};
+const PLANTS = ${JSON.stringify(kinds())}, SPRITES = ${JSON.stringify(union("Scenery.tsx", "Sprite"))};
 for (const anim of ANIMS) {
   put("eyes/" + anim, Eyes, { anim });
   for (const feel of ["happy", "content", "lonely"]) put("mouth/" + anim + "/" + feel, Mouth, { anim, feel });
@@ -46,6 +61,46 @@ for (const name of ${JSON.stringify(icons())}) put("icon/" + name, Icon, { name 
 out["icon/cross"] = '<svg class="icon" viewBox="0 0 24 24"><path class="line bare" d="M5 5L19 19M19 5L5 19" style="stroke-width:3.6"></path></svg>';
 put("icon/ears", EarsIcon, { perked: true });
 put("icon/ears-rest", EarsIcon, { perked: false });
+// scenery: the garden, the toys and the trail
+for (const kind of PLANTS) for (const stage of ["seed", "sprout", "bush", "flower", "fruit"]) for (const fruits of stage === "fruit" ? [0, 1, 2, 3] : [0])
+  for (const open of kind === "moonflower" && stage === "fruit" ? [false, true] : [false]) for (const dormant of [false, true])
+    put(["plant", kind, stage, fruits, open ? "open" : "shut", dormant ? "rests" : "grows"].join("/"), G.PlantArt, { plant: { id: 0, x: 0, kind, stage, fruits, open, dormant } });
+const SEASONS = ["spring", "summer", "autumn", "winter"], HOLIDAYS = ["new_year", "spring_festival", "halloween", "christmas"];
+for (const season of SEASONS) for (const i of [0, 1]) put("season/" + season + "/" + i, G.SeasonTouch, { season, i });
+for (const holiday of HOLIDAYS) for (const i of [0, 2, 4, 6, 8, 10]) put("holiday/" + holiday + "/" + i, G.HolidayTouch, { holiday, i });
+out["test/hills"] = JSON.stringify([5, 31, 640, 996].flatMap((seed) => [0, 77, 320, 611].map((x) => [seed, x, hillY(seed, 112, 14, 640, x)])));
+put("shelby", G.Shelby, { x: 0 });
+for (const id of DRAWN) { put("friend/" + id, G.FriendVisit, { id, icon: "", x: 0 }); put("critter/" + id, CritterArt, { id }); }
+put("friend/", G.FriendVisit, { id: "", icon: "ICON", x: 0 });
+put("toy/ball", Ball);
+put("toy/strawberry", Strawberry, { y: -1, scale: 1.25 });
+for (const kind of SPRITES) { put("sprite/" + kind, SpriteArt, { kind }); put("sprite/" + kind + "/own", SpriteArt, { kind, color: "var(--own)" }); }
+// Each place as it looks in each season, with its words.
+for (const [place, theme] of Object.entries(THEMES)) for (const season of [undefined, ...SEASONS]) {
+  const t = seasonal(theme, place, season);
+  out["place/" + place + "/" + (season ?? "")] = JSON.stringify({ ...t, lines: [...t.lines, ...(season && !t.cave && !SEASONLESS.has(place) ? [SEASON_LINES[season]] : [])] });
+}
+for (const holiday of HOLIDAYS) out["words/" + holiday] = HOLIDAY_LINES[holiday];
+{
+  // The cottage and what each season, holiday and room adds to it.
+  const look = (o) => r(h(Cottage, { look: null, season: null, holiday: null, night: false, ...o }));
+  const bare = look({});
+  const added = (o) => {
+    const with_ = look(o);
+    let a = 0, z = 0;
+    while (a < bare.length && bare[a] === with_[a]) a++;
+    while (z < bare.length - a && bare[bare.length - 1 - z] === with_[with_.length - 1 - z]) z++;
+    // Back to where that tag opens.
+    const back = a - bare.lastIndexOf("<", a - 1);
+    const open = bare.lastIndexOf("<", a) === a ? 0 : back;
+    return with_.slice(a - open, with_.length - z - open);
+  };
+  out["cottage"] = bare;
+  for (const season of SEASONS) out["cottage/" + season] = added({ season });
+  for (const holiday of HOLIDAYS) out["cottage/" + holiday] = added({ holiday });
+  for (const window of ["lace_curtains", "paper_lanterns", "shell_mobile", "seaside_garland"]) out["cottage/" + window] = added({ look: { placed: { window }, keepsakes: [] } });
+  for (const [lamp, glow] of Object.entries(GLOW)) out["glow/" + lamp] = glow;
+}
 `;
 
 function read(f) { return require("node:fs").readFileSync(join(src, f), "utf8"); }

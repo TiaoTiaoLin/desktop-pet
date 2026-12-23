@@ -206,7 +206,20 @@ pub fn colour(s: &str) -> Option<Hsla> {
     }
 }
 
+impl Item {
+    fn recolour(&mut self, f: &impl Fn(Hsla) -> Hsla) {
+        self.fill = self.fill.map(f);
+        self.stroke = self.stroke.map(|(w, c)| (w, f(c)));
+        self.children.iter_mut().for_each(|c| c.recolour(f));
+    }
+}
+
 impl Scene {
+    /// Changes every colour in it.
+    pub fn recolour(&mut self, f: impl Fn(Hsla) -> Hsla) {
+        self.items.iter_mut().for_each(|i| i.recolour(&f));
+    }
+
     /// Works out a drawing: `outside` are the classes around it (outermost first).
     pub fn new(markup: &str, sheet: &Sheet, outside: &[&str], vars: Vars) -> Self {
         let tags = parse(markup);
