@@ -44,7 +44,18 @@ impl Art {
 
     /// The drawing, one unit to `scale` pixels, its (0, 0) at `origin` in the element.
     pub fn element(&self, origin: P, scale: f32) -> impl IntoElement + Styled + use<> {
-        let (scene, starts, now) = (self.scene.clone(), self.starts.clone(), self.born.elapsed().as_secs_f32());
+        self.frame(origin, scale, self.starts.clone(), self.born.elapsed().as_secs_f32())
+    }
+
+    /// The same, as it is `secs` after it began.
+    pub fn held(&self, origin: P, scale: f32, secs: f32) -> impl IntoElement + Styled + use<> {
+        let starts: Rc<RefCell<Starts>> = Rc::default();
+        self.scene.items.iter().for_each(|i| Brush { starts: &mut starts.borrow_mut(), now: 0. }.keep_time(i));
+        self.frame(origin, scale, starts, secs)
+    }
+
+    fn frame(&self, origin: P, scale: f32, starts: Rc<RefCell<Starts>>, now: f32) -> impl IntoElement + Styled + use<> {
+        let scene = self.scene.clone();
         canvas(
             |_, _, _| (),
             move |b: Bounds<Pixels>, (), window, cx| {
@@ -159,7 +170,7 @@ fn paint(i: &Item, m: Affine, clip: Option<&Vec<P>>, window: &mut Window, cx: &m
         }
     }
     if let (Some(t), Some(fill)) = (&i.text, i.fill) {
-        let mut face = font("system-ui");
+        let mut face = font(".SystemUIFont");
         face.weight = if t.bold { FontWeight::BOLD } else { FontWeight::NORMAL };
         let run = TextRun { len: t.text.len(), font: face, color: fill, background_color: None, underline: None, strikethrough: None };
         let line = window.text_system().shape_line(t.text.clone().into(), px(t.size * size), &[run], None);

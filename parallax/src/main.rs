@@ -1,5 +1,6 @@
 //! Mochi, drawn natively with Parallax over the same backend as the Tauri app.
 mod art;
+mod gallery;
 mod home;
 mod pet;
 
@@ -21,6 +22,12 @@ fn view(label: &str, _query: &str, window: &mut Window, cx: &mut App) -> AnyView
 }
 
 fn main() {
+    if std::env::var_os("MOCHI_GALLERY").is_some() {
+        if let Err(e) = parallax::run(gallery::show) {
+            eprintln!("{e}");
+        }
+        return;
+    }
     tauri::ui::set_views(|cx| parallax::widgets::init(cx), view);
     desktop_pet_lib::run();
 }

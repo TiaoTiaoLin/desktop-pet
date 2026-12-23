@@ -108,10 +108,49 @@ pub struct Text {
     pub anchor: char,
 }
 
+/// One stop: when, how it eases on, and the transform, opacity and
+/// `offset-distance` it says, if any.
+struct Stop {
+    at: f32,
+    ease: Ease,
+    tf: Option<Vec<Tf>>,
+    opacity: Option<f32>,
+    along: Option<f32>,
+}
+
 struct Moving {
     play: Play,
-    /// Each stop's transform and opacity, if it says one.
-    stops: Vec<(f32, Ease, Option<Vec<Tf>>, Option<f32>)>,
+    stops: Vec<Stop>,
+}
+
+/// A line that something moves along (`offset-path`).
+struct Track {
+    points: Vec<P>,
+    /// How far along each point is.
+    far: Vec<f32>,
+    /// It turns to where it's going.
+    turns: bool,
+}
+
+impl Track {
+    fn new(d: &str, turns: bool) -> Option<Self> {
+        let points = geom::flatten(&geom::path(d), 24).into_iter().next()?.0;
+        let mut far = vec![0.];
+        for w in points.windows(2) {
+            far.push(far.last()? + (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1));
+        }
+        Some(Self { points, far, turns })
+    }
+
+    fn at(&self, part: f32) -> Affine {
+        let whole = self.far.last().copied().unwrap_or(0.);
+        let d = part.clamp(0., 1.) * whole;
+        let i = self.far.partition_point(|f| *f < d).clamp(1, self.points.len().max(2) - 1);
+        let (Some(a), Some(b)) = (self.points.get(i - 1), self.points.get(i)) else { return Affine::ID };
+        let k = (d - self.far[i - 1]) / (self.far[i] - self.far[i - 1]).max(0.0001);
+        let spot = Affine::translate(a.0 + (b.0 - a.0) * k, a.1 + (b.1 - a.1) * k);
+        if self.turns { spot.then(Affine::rotate((b.1 - a.1).atan2(b.0 - a.0).to_degrees())) } else { spot }
+    }
 }
 
 pub struct Item {
@@ -131,6 +170,7 @@ pub struct Item {
     css: Option<Vec<Tf>>,
     origin: P,
     moving: Vec<Moving>,
+    track: Option<Track>,
     /// The same for the same part of the next drawing, so its animation goes on.
     key: String,
     pub children: Vec<Item>,
@@ -335,6 +375,7 @@ impl Scene {
             css: get("transform").map(|t| css::transform(&t, whole)),
             origin,
             moving,
+            track: get("offset-path").and_then(|p| Track::new(p.split('"').nth(1)?, get("offset-rotate").is_none_or(|r| r.starts_with("auto")))),
             key,
             shape,
             text,
@@ -439,7 +480,7 @@ fn attribute(s: &str) -> Affine {
     m
 }
 
-fn stops(frames: &[Frame], play: &Play, vars: &Vars, whole: P) -> Vec<(f32, Ease, Option<Vec<Tf>>, Option<f32>)> {
+fn stops(frames: &[Frame], play: &Play, vars: &Vars, whole: P) -> Vec<Stop> {
     frames
         .iter()
         .map(|f| {
@@ -448,27 +489,31 @@ fn stops(frames: &[Frame], play: &Play, vars: &Vars, whole: P) -> Vec<(f32, Ease
                 // `translate: x y`, the property.
                 get("translate").map(|t| css::transform(&format!("translate({})", t.split_whitespace().collect::<Vec<_>>().join(",")), whole))
             });
-            (f.at, f.ease.unwrap_or(play.ease), tf, get("opacity").and_then(|o| number(&o, 1.)))
+            Stop {
+                at: f.at,
+                ease: f.ease.unwrap_or(play.ease),
+                tf,
+                opacity: get("opacity").and_then(|o| number(&o, 1.)),
+                along: get("offset-distance").and_then(|o| number(&o, 1.)),
+            }
         })
         .collect()
 }
 
 /// Between the stops around `k` that say something.
-fn between<T>(stops: &[(f32, Ease, Option<Vec<Tf>>, Option<f32>)], k: f32, get: impl Fn(&(f32, Ease, Option<Vec<Tf>>, Option<f32>)) -> Option<T>, own: impl Fn() -> T, mix: impl Fn(T, T, f32) -> T) -> Option<T> {
-    let says: Vec<(f32, Ease, T)> = stops.iter().filter_map(|s| get(s).map(|v| (s.0, s.1, v))).collect();
-    if says.is_empty() {
+fn between<T>(stops: &[Stop], k: f32, get: impl Fn(&Stop) -> Option<T>, own: impl Fn() -> T, mix: impl Fn(T, T, f32) -> T) -> Option<T> {
+    if stops.iter().all(|s| get(s).is_none()) {
         return None;
     }
-    let after = says.iter().position(|s| s.0 > k).unwrap_or(says.len());
-    let mut says: Vec<Option<(f32, Ease, T)>> = says.into_iter().map(Some).collect();
-    let a = if after == 0 { (0., Ease::EASE, own()) } else { says[after - 1].take()? };
-    let b = match says.get_mut(after) {
-        Some(s) => s.take()?,
-        None if a.0 >= 1. => return Some(a.2),
-        None => (1., Ease::EASE, own()),
-    };
-    let t = if b.0 > a.0 { (k - a.0) / (b.0 - a.0) } else { 1. };
-    Some(mix(a.2, b.2, a.1.at(t)))
+    let before = stops.iter().rfind(|s| s.at <= k && get(s).is_some());
+    let after = stops.iter().find(|s| s.at > k && get(s).is_some());
+    let (from, ease, a) = before.and_then(|s| Some((s.at, s.ease, get(s)?))).unwrap_or_else(|| (0., Ease::EASE, own()));
+    if from >= 1. {
+        return Some(a);
+    }
+    let (to, b) = after.and_then(|s| Some((s.at, get(s)?))).unwrap_or_else(|| (1., own()));
+    let t = if to > from { (k - from) / (to - from) } else { 1. };
+    Some(mix(a, b, ease.at(t)))
 }
 
 impl Item {
@@ -482,19 +527,24 @@ impl Item {
 
     /// Its place and opacity at `now` (seconds), noting when its animations began.
     pub fn pose(&self, now: f32, starts: &mut Starts) -> (Affine, f32) {
-        let (mut place, mut opacity) = (None, self.opacity);
+        let (mut place, mut opacity, mut along) = (None, self.opacity, 0.);
+        let mix = |a: f32, b: f32, k: f32| a + (b - a) * k;
         for m in &self.moving {
             let began = *starts.entry((self.key.clone(), m.play.name.clone())).or_insert(now);
             let Some(k) = m.play.progress(now - began) else { continue };
             let own = || self.css.clone().unwrap_or_default();
-            if let Some(t) = between(&m.stops, k, |s| s.2.clone(), own, |a, b, k| css::blend(&a, &b, k)) {
+            if let Some(t) = between(&m.stops, k, |s| s.tf.clone(), own, |a, b, k| css::blend(&a, &b, k)) {
                 place = Some(t);
             }
-            if let Some(o) = between(&m.stops, k, |s| s.3, || self.opacity, |a, b, k| a + (b - a) * k) {
+            if let Some(o) = between(&m.stops, k, |s| s.opacity, || self.opacity, mix) {
                 opacity = o;
             }
+            if let Some(o) = between(&m.stops, k, |s| s.along, || 0., mix) {
+                along = o;
+            }
         }
-        (place.map_or_else(|| self.still(), |t| css::affine(&t).about(self.origin)), opacity)
+        let own = place.map_or_else(|| self.still(), |t| css::affine(&t).about(self.origin));
+        (self.track.as_ref().map_or(own, |t| t.at(along).then(own)), opacity)
     }
 
     /// Everything moving in it, to forget what's gone.
