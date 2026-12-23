@@ -69,7 +69,7 @@ pub const FONT: &str = "Fredoka";
 
 pub fn init(cx: &mut App) {
     parallax::app_launch(cx);
-    let fonts: Vec<Cow<'static, [u8]>> = vec![include_bytes!("../../fonts/Fredoka-Medium.ttf").as_slice().into(), include_bytes!("../../fonts/Fredoka-SemiBold.ttf").as_slice().into()];
+    let fonts: Vec<Cow<'static, [u8]>> = vec![include_bytes!("../../fonts/Fredoka-Regular.ttf").as_slice().into(), include_bytes!("../../fonts/Fredoka-Medium.ttf").as_slice().into(), include_bytes!("../../fonts/Fredoka-SemiBold.ttf").as_slice().into()];
     if let Err(e) = cx.text_system().add_fonts(fonts) {
         eprintln!("[cake] fonts: {e}");
     }
@@ -156,6 +156,8 @@ pub struct Skin {
     inset: f32,
     /// How much of it shows, from the left.
     part: f32,
+    /// How far it leans, in degrees.
+    tilt: f32,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -174,7 +176,7 @@ struct Shape {
 
 impl Skin {
     pub fn new(seed: &str, fill: Hsla) -> Self {
-        Self { fill, seed: hash(seed), depth: 5., radius: 14., line: 2.4, jitter: 0., frost: 0., inset: 0., part: 1. }.line(2.4)
+        Self { fill, seed: hash(seed), depth: 5., radius: 14., line: 2.4, jitter: 0., frost: 0., inset: 0., part: 1., tilt: 0. }.line(2.4)
     }
     pub fn depth(self, depth: f32) -> Self {
         Self { depth, ..self }
@@ -184,6 +186,9 @@ impl Skin {
     }
     pub fn line(self, line: f32) -> Self {
         Self { line, jitter: (line * 0.38).min(1.1), ..self }
+    }
+    pub fn tilt(self, tilt: f32) -> Self {
+        Self { tilt, ..self }
     }
     /// A band of frosting with a drippy edge, this tall.
     pub fn frost(self, frost: f32) -> Self {
@@ -199,7 +204,7 @@ impl Skin {
             's' => (10., 3., 2.),
             _ => (10., 3., 1.9),
         };
-        Self { fill, seed: 71, depth, radius, line, jitter: 0.7, frost: 0., inset: 2., part: 1. }
+        Self { fill, seed: 71, depth, radius, line, jitter: 0.7, frost: 0., inset: 2., part: 1., tilt: 0. }
     }
 
     fn shape(&self, w: f32, h: f32) -> Rc<Shape> {
@@ -242,7 +247,11 @@ impl Skin {
         let shape = self.shape(w, h);
         let c = colours(cx);
         let (x, y) = (f32::from(b.origin.x), f32::from(b.origin.y));
-        let here = |r: &Vec<P>| r.iter().map(|p| (p.0 + x, p.1 + y)).collect::<Vec<P>>();
+        let here = |r: &Vec<P>| {
+            let (sin, cos) = self.tilt.to_radians().sin_cos();
+            let lean = |p: &P| (p.0 - w / 2., p.1 - h / 2.);
+            r.iter().map(lean).map(|(a, b)| (x + w / 2. + a * cos - b * sin, y + h / 2. + a * sin + b * cos)).collect::<Vec<P>>()
+        };
         let trace = |t: &Traced, window: &mut Window| fill(window, &t.ink.iter().map(here).collect::<Vec<_>>(), c.ink);
         let mask = (self.part < 1.).then(|| ContentMask { bounds: Bounds::new(point(b.origin.x - px(6.), b.origin.y - px(6.)), size(px(w * self.part.max(0.) + 6.), px(h + 12.))), ..Default::default() });
         window.with_content_mask(mask, |window| {

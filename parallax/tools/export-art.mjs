@@ -11,11 +11,12 @@ const require = createRequire(join(src, "x.js"));
 const { rolldown } = await import(pathToFileURL(require.resolve("rolldown")));
 
 // Small parts that their files keep to themselves.
-const PRIVATE = { "ui.tsx": ["BigCherry"],
+const PRIVATE = {
+  "ui.tsx": ["BigCherry"],
   "Pet.tsx": ["Eyes", "Mouth", "momentFace", "HeldWord", "Signpost", "CakeSlice"],
   "GardenView.tsx": ["PlantArt", "SeasonTouch", "HolidayTouch", "Shelby", "FriendVisit"],
   "ToyView.tsx": ["Ball"],
-  "Home.tsx": ["GLOW"],
+  "Home.tsx": ["GLOW", "Window", "WindowDecor", "WallArt", "Rug", "Corner", "Bed", "Lamp", "Table", "Shelf"],
   "TrailView.tsx": ["THEMES", "SEASONLESS", "SEASON_LINES", "HOLIDAY_LINES", "seasonal"],
 };
 
@@ -40,6 +41,8 @@ import { THEMES, SEASONLESS, SEASON_LINES, HOLIDAY_LINES, seasonal } from "${src
 import { Cottage, GLOW } from "${src}/Home.tsx";
 import MochiPortrait from "${src}/MochiPortrait.tsx";
 import { BigCherry, Cherry } from "${src}/cake/ui.tsx";
+// journal
+import * as H from "${src}/Home.tsx";
 export const out = {};
 const put = (name, C, props = {}) => { try { out[name] = r(h(C, props)); } catch (e) { console.error(name, e.message); } };
 const ANIMS = ${JSON.stringify(anims())};
@@ -60,7 +63,7 @@ for (const kind of ${JSON.stringify(kinds())}) { put("held/" + kind, HeldItem, {
 for (const [k, C] of Object.entries({ ...T, Book: M.Book, Ladybug: M.Ladybug, Signpost, CakeSlice })) put("part/" + k, C);
 put("part/HoopBack", T.Hoop, { back: true });
 for (const name of ${JSON.stringify(icons())}) put("icon/" + name, Icon, { name });
-for (const pose of ["voice", "weather", "study", "box", "away"]) for (const talking of [false, true]) put("portrait/" + pose + (talking ? "/talking" : ""), MochiPortrait, pose === "away" ? { away: true, talking } : { pose, talking });
+for (const pose of ["plain", "voice", "weather", "study", "box", "cheer", "away"]) for (const talking of [false, true]) put("portrait/" + pose + (talking ? "/talking" : ""), MochiPortrait, pose === "away" ? { away: true, talking } : { pose, talking });
 put("cherry", Cherry);
 put("cherry/big", BigCherry);
 out["icon/cross"] = '<svg class="icon" viewBox="0 0 24 24"><path class="line bare" d="M5 5L19 19M19 5L5 19" style="stroke-width:3.6"></path></svg>';
@@ -106,8 +109,35 @@ for (const holiday of HOLIDAYS) out["words/" + holiday] = HOLIDAY_LINES[holiday]
   for (const window of ["lace_curtains", "paper_lanterns", "shell_mobile", "seaside_garland"]) out["cottage/" + window] = added({ look: { placed: { window }, keepsakes: [] } });
   for (const [lamp, glow] of Object.entries(GLOW)) out["glow/" + lamp] = glow;
 }
+// journal
+for (const season of [null, ...SEASONS]) for (const night of [false, true]) put("room/view/" + season + (night ? "/night" : ""), H.Window, { season, night });
+for (const [spot, C] of Object.entries({ bed: H.Bed, lamp: H.Lamp, rug: H.Rug, table: H.Table, wall: H.WallArt, window: H.WindowDecor, corner: H.Corner }))
+  for (const id of ${JSON.stringify(pieces())}[spot]) put("room/" + spot + "/" + id, C, { id });
+put("room/shelf", H.Shelf, { keepsakes: [] });
+{
+  // The walls and floor: what comes before the window.
+  const all = r(h(H.Room, { look: { placed: { bed: null, rug: null, table: null }, keepsakes: [] }, season: null, night: false }));
+  out["room/back"] = all.slice(all.indexOf("</defs>") + 7, all.indexOf(out["room/view/null"]));
+  // The cottage for each season and holiday, with what its window can show apart: journal::room::cottage puts them together.
+  const cottage = (season, holiday, window) => r(h(H.Cottage, { look: { placed: { window }, keepsakes: [] }, season, holiday, night: false }));
+  const bare = cottage(null, null, null);
+  for (const season of [null, ...SEASONS]) for (const holiday of [null, ...HOLIDAYS]) out["cottage/" + season + "/" + holiday] = cottage(season, holiday, null);
+  for (const id of ${JSON.stringify(pieces())}.window) {
+    const with_ = cottage(null, null, id);
+    let a = 0;
+    while (with_[a] === bare[a]) a++;
+    a = with_.lastIndexOf("<", a);
+    out["cottage_window/" + id] = with_.slice(a, a + with_.length - bare.length);
+  }
+}
 `;
 
+/** The furniture of each spot, from the room's own switches (the plain one last). */
+function pieces() {
+  const all = read("Home.tsx");
+  const of = (f) => [...all.split("function " + f + "(")[1].split("\n}\n")[0].matchAll(/(?:case |id === )"(\w+)"/g)].map((m) => m[1]);
+  return { bed: [...of("Bed"), "straw_bed"], lamp: [...of("Lamp"), "candle"], rug: [...of("Rug"), "woven_mat"], table: [...of("Table"), "crate_table"], wall: of("WallArt"), window: of("WindowDecor"), corner: of("Corner") };
+}
 function read(f) { return require("node:fs").readFileSync(join(src, f), "utf8"); }
 function union(f, name) { return [...read(f).match(new RegExp(`type ${name} =([^;]*);`))[1].matchAll(/"([\w-]+)"/g)].map((m) => m[1]); }
 function anims() { return union("Pet.tsx", "Anim"); }
