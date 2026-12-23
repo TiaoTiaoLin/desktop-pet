@@ -10,6 +10,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use parallax::gpui::{App, Bounds, ContentMask, FillOptions, FillRule, Global, Hsla, IntoElement, PathBuilder, PathStyle, Pixels, Styled, Window, WindowAppearance, canvas, point, px, rgb, size};
+use parallax::platform::behaviour::device_behaviour;
+use parallax::widgets::theme::{Appearance, Theme};
 use serde_json::Value;
 
 use crate::art::{Art, Scene, Sheet, Vars};
@@ -64,12 +66,14 @@ impl Global for Flavour {}
 pub const FONT: &str = "Fredoka";
 
 pub fn init(cx: &mut App) {
+    parallax::app_launch(cx);
     let fonts: Vec<Cow<'static, [u8]>> = vec![include_bytes!("../../fonts/Fredoka-Medium.ttf").as_slice().into(), include_bytes!("../../fonts/Fredoka-SemiBold.ttf").as_slice().into()];
     if let Err(e) = cx.text_system().add_fonts(fonts) {
         eprintln!("[cake] fonts: {e}");
     }
     cx.set_global(Flavour { dark: false, choice: "auto".into(), light: strawberry(), night: chocolate() });
     follow_system(cx);
+    dress(cx);
 }
 
 /// Takes the flavour from the settings.
@@ -89,8 +93,30 @@ pub fn follow_system(cx: &mut App) {
     };
     if dark != f.dark {
         f.dark = dark;
+        dress(cx);
         cx.refresh_windows();
     }
+}
+
+/// Parallax's own widgets (text fields, pickers) in the cake's colours.
+fn dress(cx: &mut App) {
+    let c = *colours(cx);
+    let appearance = if is_dark(cx) { Appearance::Dark } else { Appearance::Light };
+    let mut theme = match device_behaviour() {
+        Ok(b) => Theme::neutral(appearance, &b),
+        Err(e) => return eprintln!("[cake] theme: {e}"),
+    };
+    let t = &mut theme.colors;
+    (t.background, t.foreground) = (c.bg, c.text);
+    (t.surface, t.surface_foreground) = (c.card, c.text);
+    (t.primary, t.primary_foreground) = (c.cherry, c.on_cherry);
+    (t.secondary, t.secondary_foreground) = (c.sponge, c.text);
+    (t.muted, t.muted_foreground) = (c.tint, c.muted);
+    (t.accent, t.accent_foreground) = (c.sweet, c.on_sweet);
+    (t.border, t.input, t.ring) = (c.ink, c.ink, c.cherry);
+    t.danger = c.bad;
+    t.selection = Hsla { a: 0.45, ..c.sweet };
+    theme.set(cx);
 }
 
 pub fn colours(cx: &App) -> &Colours {

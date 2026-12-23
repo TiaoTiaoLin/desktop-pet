@@ -1,4 +1,5 @@
 //! Mochi's own window: `App.tsx`.
+mod chat;
 mod menu;
 mod notice;
 
@@ -7,13 +8,14 @@ use std::rc::Rc;
 use std::sync::OnceLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use parallax::gpui::{App, Bounds, Context, FocusHandle, FontWeight, IntoElement, MouseButton, Pixels, Render, ScrollHandle, Task, Window, canvas, div, prelude::*, px, rgb};
+use parallax::gpui::{App, Bounds, Context, Entity, FocusHandle, FontWeight, IntoElement, MouseButton, Pixels, Render, ScrollHandle, Task, Window, canvas, div, prelude::*, px, rgb};
 use serde_json::{Value, json};
 use tauri::ui::{invoke, listen};
 
 use crate::art::{Art, FpsClock, Scene, Sheet, reduced_motion};
 use crate::cake::{self, FONT, baking_cake, colours};
 use crate::pet::{Look, RESTING, Turn, Turning};
+use chat::Chat;
 use menu::{Focus, Status};
 use notice::Notice;
 
@@ -75,9 +77,13 @@ pub struct Stage {
     /// Near the top of the screen: the tray and bubbles open under its feet.
     below: bool,
     hover: bool,
+    /// It has the keyboard. (`App::active_window` doesn't count panels like this one.)
+    active: bool,
     bar_open: bool,
     menu_open: bool,
-    chat_open: bool,
+    chat: Option<Entity<Chat>>,
+    /// The chat was asked for: how. It opens at the next drawing, which has the window.
+    chat_wanted: Option<String>,
     notices: Vec<Notice>,
     /// Notices that came while Mochi was tucked away.
     later: Vec<Notice>,
@@ -182,7 +188,8 @@ impl Stage {
         cx.observe_window_appearance(window, |_, _, cx| cake::follow_system(cx)).detach();
         // The menu closes when you click elsewhere.
         cx.observe_window_activation(window, |s, window, cx| {
-            if s.menu_open && !window.is_window_active() {
+            s.active = window.is_window_active();
+            if s.menu_open && !s.active {
                 s.close_menu(cx);
             }
         })
@@ -197,9 +204,11 @@ impl Stage {
             edge: 0,
             below: false,
             hover: false,
+            active: false,
             bar_open: false,
             menu_open: false,
-            chat_open: false,
+            chat: None,
+            chat_wanted: None,
             notices: vec![],
             later: vec![],
             focus: None,
@@ -223,6 +232,7 @@ impl Stage {
         let buttons = |b: &[[&str; 2]]| b.iter().map(|[a, l]| json!({ "action": a, "label": l })).collect::<Vec<_>>();
         match what {
             "menu" => self.open_menu(cx),
+            "chat" => self.act("chat", cx),
             "bar" => {
                 self.playing = Some(("Clair de lune".into(), "Debussy".into(), true));
                 self.bar_open = true;
@@ -302,7 +312,7 @@ impl Stage {
             self.menu_timer = cx.spawn(async move |me, cx| {
                 cx.background_executor().timer(MENU_CLOSE).await;
                 let _ = me.update(cx, |s, cx| {
-                    if !s.hover && cx.active_window().is_none() {
+                    if !s.hover && !s.active {
                         s.close_menu(cx);
                     }
                 });
@@ -315,7 +325,7 @@ impl Stage {
             return;
         }
         self.bar_open = false;
-        self.chat_open = false;
+        self.chat = None;
         self.menu_open = true;
         go("tip_used", json!({ "key": "pin" }));
         self.ask_status(cx);
@@ -377,19 +387,39 @@ impl Stage {
         cx.notify();
     }
 
-    fn open_chat(&mut self, _how: &str, _: &mut Context<Self>) {
+    fn open_chat(&mut self, how: &str, cx: &mut Context<Self>) {
         go("warm_up", json!({}));
+        self.chat_wanted = Some(how.to_owned());
+        cx.notify();
+    }
+
+    /// Opens the chat, or listens again in the open one.
+    fn bring_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(how) = self.chat_wanted.take() else { return };
+        if let Some(chat) = &self.chat {
+            if how == "voice" {
+                chat.update(cx, |c, cx| c.wake(window, cx));
+            }
+            return;
+        }
+        let chat = cx.new(|cx| Chat::new(&how, window, cx));
+        cx.subscribe(&chat, |s, _, _: &chat::Close, cx| {
+            s.chat = None;
+            cx.notify();
+        })
+        .detach();
+        self.chat = Some(chat);
     }
 
     /// Keeps Rust, the timers and the frame rate in step with what shows.
     fn keep_step(&mut self, turning: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let expanded = self.menu_open || self.chat_open || !self.notices.is_empty();
-        let typing = self.chat_open || self.menu_open;
+        let expanded = self.menu_open || self.chat.is_some() || !self.notices.is_empty();
+        let typing = self.chat.is_some() || self.menu_open;
         let bar = self.bar_open && !expanded;
         let (panel, was_bar) = std::mem::replace(&mut self.told, ((expanded, typing), bar));
         if panel != (expanded, typing) {
             go("set_panel", json!({ "open": expanded, "focus": typing }));
-            if typing {
+            if typing && self.chat.is_none() {
                 self.focus_handle.focus(window, cx);
             }
         }
@@ -447,6 +477,7 @@ impl Render for Stage {
             self.art.show(Scene::new(&self.look.markup(turn), sheet(still), &["stage", "hitbox", &classes], self.look.vars()));
             self.drawn = Some((self.look.clone(), turn));
         }
+        self.bring_chat(window, cx);
         let bar_shown = self.keep_step(turning, window, cx);
         let expanded = self.told.0.0;
 
@@ -508,12 +539,15 @@ impl Render for Stage {
                 (true, true) => (24., half),
                 (true, false) => (half, 24.),
             };
-            let mut list = div().id("panel").relative().max_h(px(322.)).pt(px(12.)).px(px(4.)).pb(px(2.)).flex().flex_col().gap(px(6.)).overflow_y_scroll().track_scroll(&self.scroll);
+            let mut list = div().id("panel").relative().max_h(px((high - h - 4.).min(322.))).pt(px(if self.chat.is_some() { 12. } else { 2. })).px(px(4.)).pb(px(2.)).flex().flex_col().gap(px(6.)).overflow_y_scroll().track_scroll(&self.scroll);
             for n in self.notices.clone() {
                 list = list.child(self.notice(&n, cx));
             }
             if self.menu_open {
                 list = list.child(self.menu(cx));
+            }
+            if let Some(chat) = &self.chat {
+                list = list.child(chat.clone());
             }
             stage = stage.child(beside(div().absolute().left(px(left)).right(px(right)), if self.below { 2. } else { 4. }).child(list).child(self.spot()));
         }

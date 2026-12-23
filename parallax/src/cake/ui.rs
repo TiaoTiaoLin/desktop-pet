@@ -1,7 +1,9 @@
 //! Pastel Cake's controls: `ui.tsx`.
 use std::time::Duration;
 
-use parallax::gpui::{Animation, AnimationExt as _, AnyElement, AnyView, App, Context, Div, ElementId, FontWeight, Hsla, IntoElement, Render, SharedString, Stateful, Window, accesskit::Role, div, prelude::*, px};
+use parallax::gpui::{Animation, AnimationExt as _, AnyElement, AnyView, App, Context, Div, ElementId, Entity, FontWeight, Hsla, IntoElement, Render, SharedString, Stateful, Window, accesskit::Role, div, prelude::*, px, transparent_black};
+use parallax::widgets::text_field::{TextField, TextFieldPart};
+use parallax::widgets::{State, StateStyle};
 
 use super::{Face, Skin, colours};
 
@@ -164,4 +166,68 @@ pub fn pop_in(id: impl Into<ElementId>, from: f32, ms: u64, el: Div, cx: &App) -
     el.relative()
         .with_animation(id, Animation::new(Duration::from_millis(ms)).with_easing(|t| 1. - (1. - t).powi(4)), move |el, k| el.opacity(k).top(px(from * (1. - k))))
         .into_any_element()
+}
+
+/// A switch: its name and a note on the left, the switch on the right.
+pub fn toggle_row(id: &'static str, on: bool, label: impl Into<SharedString>, note: Option<SharedString>, disabled: bool, sub: bool, cx: &App, change: impl Fn(bool, &mut Window, &mut App) + 'static) -> Stateful<Div> {
+    let c = colours(cx);
+    let label = label.into();
+    let skin = |fill| Skin::new("tg", fill).depth(3.).radius(14.).line(2.1);
+    let knob = div().relative().w(px(19.)).h(px(19.)).child(Skin::new("knob", c.cream).depth(2.).radius(10.).line(2.).layer());
+    let switch = div()
+        .relative()
+        .flex_none()
+        .w(px(50.))
+        .h(px(28.))
+        .child(skin(if on { c.sweet } else { c.sponge }).layer())
+        .child(knob.absolute().top(px(3.)).left(px(if on { 27. } else { 4. })));
+    let row = div()
+        .id(id)
+        .role(Role::Switch)
+        .aria_label(label.clone())
+        .aria_toggled(on.into())
+        .flex()
+        .items_center()
+        .gap(px(16.))
+        .w_full()
+        .py(px(10.))
+        .pr(px(4.))
+        .pl(px(if sub { 24. } else { 4. }))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap(px(1.))
+                .child(div().text_size(px(14.5)).line_height(px(19.6)).when(disabled, |s| s.opacity(0.5)).child(label))
+                .when_some(note, |s, n| s.child(div().text_size(px(12.5)).line_height(px(17.5)).text_color(c.muted).child(n))),
+        )
+        .child(switch.when(disabled, |s| s.opacity(0.5)));
+    if disabled { row } else { row.tab_index(0).cursor_pointer().on_click(move |_, window, cx| change(!on, window, cx)) }
+}
+
+/// A single-line text field with no box of its own, to lie on a piped frame.
+pub fn field(id: &'static str, hint: impl Into<SharedString>, cx: &mut Context<TextField>) -> TextField {
+    let bare = |s: StateStyle| s.border_0().bg(transparent_black()).rounded(px(0.)).px(px(0.)).py(px(0.)).min_h(px(0.)).h(px(24.));
+    TextField::new(id, cx)
+        .placeholder(hint)
+        .part(TextFieldPart::Field, bare)
+        .part_state(TextFieldPart::Field, State::Focused, |s| s.border_0())
+        .part(TextFieldPart::Input, |s| s.text_size(px(13.5)))
+}
+
+/// A frame for a text field.
+pub fn field_box(field: &Entity<TextField>, high: f32, cx: &App) -> Div {
+    div()
+        .relative()
+        .flex_1()
+        .min_w_0()
+        .h(px(high))
+        .px(px(12.))
+        .pb(px(3.))
+        .flex()
+        .items_center()
+        .child(Skin::piped('s', colours(cx).card).layer())
+        .child(div().relative().flex_1().min_w_0().child(field.clone()))
 }

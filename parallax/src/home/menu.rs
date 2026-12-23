@@ -180,7 +180,7 @@ impl Stage {
             .relative()
             .pb(px(5.))
             .child(Skin::new("menu", c.card).radius(18.).frost(42.).layer())
-            .child(div().relative().px(px(12.)).pb(px(10.)).child(header).child(middle).child(grid));
+            .child(div().relative().px(px(12.)).pb(px(6.)).child(header).child(middle).child(grid));
         div()
             .id("menu")
             .role(Role::Dialog)

@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use parallax::gpui::{
-    AnyView, App as Gpui, AppContext as _, Bounds, Context, IntoElement, Render, Task, TitlebarOptions, Window, WindowBackgroundAppearance,
+    App as Gpui, AppContext as _, Bounds, Task, TitlebarOptions, WindowBackgroundAppearance,
     WindowBounds, WindowHandle, WindowKind, WindowOptions, point, px, size,
 };
 
@@ -106,17 +106,11 @@ pub enum WebviewUrl {
     App(PathBuf),
 }
 
-/// What a window holds: the view made for it.
-struct Holder(AnyView);
-impl Render for Holder {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        self.0.clone()
-    }
-}
+use parallax::widgets::Root;
 
 #[derive(Default)]
 struct Shared {
-    handle: Option<WindowHandle<Holder>>,
+    handle: Option<WindowHandle<Root>>,
     /// The NSWindow.
     native: usize,
     opening: bool,
@@ -368,7 +362,7 @@ impl WebviewWindowBuilder {
             });
             let views = crate::ui::VIEWS.get().expect("ui::set_views comes first");
             let view = views(&label, &query, window, cx);
-            cx.new(|_| Holder(view))
+            cx.new(|cx| Root::new(view, window, cx))
         });
         let visible = self.visible;
         cx.spawn(async move |cx| match opened.await {

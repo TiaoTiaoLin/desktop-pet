@@ -4,6 +4,7 @@ mod cake;
 mod gallery;
 mod home;
 mod pet;
+mod voice;
 
 use parallax::gpui::{AnyView, App, AppContext as _, Context, IntoElement, Render, Window, div, prelude::*};
 
