@@ -3,6 +3,7 @@
 
 mod css;
 mod geom;
+pub use geom::clip_fill;
 mod scene;
 mod view;
 

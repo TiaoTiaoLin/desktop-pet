@@ -43,6 +43,7 @@ for (const kind of ${JSON.stringify(kinds())}) { put("held/" + kind, HeldItem, {
 for (const [k, C] of Object.entries({ ...T, Book: M.Book, Ladybug: M.Ladybug, Signpost, CakeSlice })) put("part/" + k, C);
 put("part/HoopBack", T.Hoop, { back: true });
 for (const name of ${JSON.stringify(icons())}) put("icon/" + name, Icon, { name });
+out["icon/cross"] = '<svg class="icon" viewBox="0 0 24 24"><path class="line bare" d="M5 5L19 19M19 5L5 19" style="stroke-width:3.6"></path></svg>';
 put("icon/ears", EarsIcon, { perked: true });
 put("icon/ears-rest", EarsIcon, { perked: false });
 `;

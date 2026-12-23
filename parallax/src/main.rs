@@ -1,5 +1,6 @@
 //! Mochi, drawn natively with Parallax over the same backend as the Tauri app.
 mod art;
+mod cake;
 mod gallery;
 mod home;
 mod pet;
@@ -28,6 +29,12 @@ fn main() {
         }
         return;
     }
-    tauri::ui::set_views(|cx| parallax::widgets::init(cx), view);
+    tauri::ui::set_views(
+        |cx| {
+            parallax::widgets::init(cx);
+            cake::init(cx);
+        },
+        view,
+    );
     desktop_pet_lib::run();
 }

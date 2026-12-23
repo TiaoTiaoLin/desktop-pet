@@ -240,7 +240,8 @@ impl Scene {
             self.items.extend(items);
             return;
         };
-        let e = Element { tag: "div", classes: first, index: 0, index_of_tag: 0, last: true, parent, before: vec![] };
+        let tag = if first.iter().any(|c| c.starts_with("[data-")) { "html" } else { "div" };
+        let e = Element { tag, classes: first, index: 0, index_of_tag: 0, last: true, parent, before: vec![] };
         let mut props = HashMap::new();
         for set in sheet.matching(&e) {
             props.extend(set.iter().cloned());

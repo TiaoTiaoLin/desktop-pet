@@ -1,0 +1,554 @@
+//! Mochi's own window: `App.tsx`.
+mod menu;
+mod notice;
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::OnceLock;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use parallax::gpui::{App, Bounds, Context, FocusHandle, FontWeight, IntoElement, MouseButton, Pixels, Render, ScrollHandle, Task, Window, canvas, div, prelude::*, px, rgb};
+use serde_json::{Value, json};
+use tauri::ui::{invoke, listen};
+
+use crate::art::{Art, FpsClock, Scene, Sheet, reduced_motion};
+use crate::cake::{self, FONT, baking_cake, colours};
+use crate::pet::{Look, RESTING, Turn, Turning};
+use menu::{Focus, Status};
+use notice::Notice;
+
+/// The web app's own rules, for looks and motion alike.
+pub fn sheet(still: bool) -> &'static Sheet {
+    static MOVING: OnceLock<Sheet> = OnceLock::new();
+    static STILL: OnceLock<Sheet> = OnceLock::new();
+    (if still { &STILL } else { &MOVING }).get_or_init(|| {
+        Sheet::read(
+            &[
+                include_str!("../../../src/App.css"),
+                include_str!("../../../src/HeldItem.css"),
+                include_str!("../../../src/Strawberry.css"),
+                include_str!("../../../src/Moments.css"),
+                include_str!("../../../src/Icons.css"),
+            ],
+            still,
+        )
+    })
+}
+
+/// Quick moments that need more frames than Mochi's usual sleepy pace.
+const LIVELY: [&str; 22] = [
+    "drag", "fall", "jump", "loved", "dizzy", "chase", "kick", "zoomies", "spin", "roll", "sneeze", "stretch", "hide", "peekaboo", "cake", "bubblegum", "juggle", "hula", "tea", "plane", "headstand", "float",
+];
+
+/// Rest the cursor this long on Mochi to show the tray; it hides this long after you leave.
+const BAR_SHOW: Duration = Duration::from_millis(400);
+const BAR_HIDE: Duration = Duration::from_millis(600);
+/// Times the tray and bubbles wait for.
+const MENU_CLOSE: Duration = Duration::from_millis(2500);
+
+/// Seconds since 1970.
+fn now() -> f64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0., |d| d.as_secs_f64())
+}
+
+fn go(name: &str, args: Value) {
+    drop(invoke(name, args));
+}
+
+/// Where Mochi, the tray and the panel are: clicks elsewhere pass through.
+#[derive(Default)]
+struct Places {
+    now: Vec<Bounds<Pixels>>,
+    told: Vec<Bounds<Pixels>>,
+}
+
+pub struct Stage {
+    look: Look,
+    /// What's drawn now.
+    drawn: Option<(Look, Turn)>,
+    turning: Turning,
+    art: Art,
+    clock: FpsClock,
+    size: f32,
+    /// Being dragged past this outer screen edge: let go to tuck in.
+    edge: i64,
+    /// Near the top of the screen: the tray and bubbles open under its feet.
+    below: bool,
+    hover: bool,
+    bar_open: bool,
+    menu_open: bool,
+    chat_open: bool,
+    notices: Vec<Notice>,
+    /// Notices that came while Mochi was tucked away.
+    later: Vec<Notice>,
+    focus: Option<Focus>,
+    focus_minutes: i64,
+    status: Option<Status>,
+    can_talk: bool,
+    can_look: bool,
+    /// "Hi Mochi": None if it's off, else whether it's paused.
+    wake_paused: Option<bool>,
+    playing: Option<(String, String, bool)>,
+    /// What Rust was last told about the panel and the tray.
+    told: ((bool, bool), bool),
+    focus_handle: FocusHandle,
+    scroll: ScrollHandle,
+    places: Rc<RefCell<Places>>,
+    /// The tray's and the menu's timers, and the clock that ticks each second.
+    bar_timer: Task<()>,
+    menu_timer: Task<()>,
+    ticking: Option<Task<()>>,
+}
+
+type Heard = fn(&mut Stage, &Value, &mut Context<Stage>);
+
+impl Stage {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let on = |event: &'static str, f: Heard, cx: &mut Context<Self>| {
+            let me = cx.weak_entity();
+            listen("main", event, move |v, cx: &mut App| {
+                me.update(cx, |s, cx| {
+                    f(s, v, cx);
+                    cx.notify();
+                })
+                .is_ok()
+            });
+        };
+        let ask = |name: &'static str, f: Heard, cx: &mut Context<Self>| {
+            let answer = invoke(name, json!({}));
+            cx.spawn(async move |me, cx| {
+                if let Ok(v) = answer.await {
+                    let _ = me.update(cx, |s, cx| {
+                        f(s, &v, cx);
+                        cx.notify();
+                    });
+                }
+            })
+            .detach();
+        };
+        on("pet-state", Self::state, cx);
+        on("pet-hover", |s, v, cx| s.set_hover(v == true, cx), cx);
+        on("pet-gaze", |s, v, _| s.look.gaze = (v[0].as_f64().unwrap_or(0.) as f32, v[1].as_f64().unwrap_or(0.) as f32), cx);
+        on("pet-word", |s, v, _| s.look.word = v["text"].as_str().map(|t| (t.into(), v["zh"].as_str().unwrap_or("").into())), cx);
+        on("open-chat", |s, _, cx| s.act("chat", cx), cx);
+        on("notice", |s, v, _| s.tell(Notice::read(v)), cx);
+        on(
+            "wake-word",
+            |s, _, cx| {
+                s.look.heard = true;
+                cx.spawn(async move |me, cx| {
+                    cx.background_executor().timer(Duration::from_millis(700)).await;
+                    let _ = me.update(cx, |s, cx| {
+                        s.look.heard = false;
+                        cx.notify();
+                    });
+                })
+                .detach();
+                s.act("voice", cx);
+            },
+            cx,
+        );
+        // Things that are asked for once, and heard of when they change.
+        let both: [(&'static str, &'static str, Heard); 6] = [
+            ("settings-changed", "settings_get", Self::settings),
+            ("outfit", "weather_outfit", |s, v, _| s.look.outfit = v.as_str().map(String::from)),
+            ("adventure-changed", "adventure_view", |s, v, _| {
+                s.look.weapon = v["weapon"].as_str().map(String::from);
+                s.look.hat = v["hat"].as_str().map(String::from);
+                s.look.badge = v["badge"] == true;
+            }),
+            ("now-playing", "media_now", |s, v, _| {
+                let t = |k: &str| v[k].as_str().unwrap_or("").to_owned();
+                s.playing = v.is_object().then(|| (t("title"), t("artist"), v["playing"] == true));
+            }),
+            ("focus-state", "focus_state", |s, v, _| s.focus = Focus::read(v)),
+            ("wake-state", "wake_state", |s, v, _| {
+                s.look.listening = v["on"] == true && v["listening"] == true;
+                s.wake_paused = (v["on"] == true).then(|| v["paused"] == true);
+            }),
+        ];
+        for (event, command, f) in both {
+            on(event, f, cx);
+            ask(command, f, cx);
+        }
+        ask("voice_status", |s, v, _| s.can_talk = v["listen"] == true, cx);
+        ask("platform_info", |s, v, _| s.can_look = v["look"] != false, cx);
+        go("pet_ready", json!({}));
+        // For developers: MOCHI_SHOW=menu, bar, notice, quiz or help opens it at the start.
+        if let Ok(what) = std::env::var("MOCHI_SHOW") {
+            Self::after(Duration::from_secs(3), cx, move |s, cx| s.show_off(&what, cx)).detach();
+        }
+
+        cx.observe_window_appearance(window, |_, _, cx| cake::follow_system(cx)).detach();
+        // The menu closes when you click elsewhere.
+        cx.observe_window_activation(window, |s, window, cx| {
+            if s.menu_open && !window.is_window_active() {
+                s.close_menu(cx);
+            }
+        })
+        .detach();
+        Self {
+            look: Look::default(),
+            drawn: None,
+            turning: Turning::new(),
+            art: Art::new(Scene { items: vec![], endless: false, ends: 0. }),
+            clock: FpsClock::new(),
+            size: 1.,
+            edge: 0,
+            below: false,
+            hover: false,
+            bar_open: false,
+            menu_open: false,
+            chat_open: false,
+            notices: vec![],
+            later: vec![],
+            focus: None,
+            focus_minutes: 25,
+            status: None,
+            can_talk: false,
+            can_look: true,
+            wake_paused: None,
+            playing: None,
+            told: ((false, false), false),
+            focus_handle: cx.focus_handle(),
+            scroll: ScrollHandle::new(),
+            places: Rc::default(),
+            bar_timer: Task::ready(()),
+            menu_timer: Task::ready(()),
+            ticking: None,
+        }
+    }
+
+    fn show_off(&mut self, what: &str, cx: &mut Context<Self>) {
+        let buttons = |b: &[[&str; 2]]| b.iter().map(|[a, l]| json!({ "action": a, "label": l })).collect::<Vec<_>>();
+        match what {
+            "menu" => self.open_menu(cx),
+            "bar" => {
+                self.playing = Some(("Clair de lune".into(), "Debussy".into(), true));
+                self.bar_open = true;
+            }
+            "quiz" => self.tell(Notice::read(&json!({ "id": "quiz", "icon": "📚", "text": "What does “curious” mean?", "style": "quiz",
+                "buttons": buttons(&[["quiz:0", "好奇的"], ["quiz:1", "安静的"], ["quiz:2", "昂贵的"], ["quiz:3", "危险的"], ["dismiss", "Later"]]) }))),
+            "help" => self.tell(Notice::read(&json!({ "id": "check", "icon": "✏️", "text": "Two small fixes:", "buttons": buttons(&[["dismiss", "Thanks"]]),
+                "help": { "kind": "check", "text": "He go to school yesterday and forget bag.", "corrected": "He went to school yesterday and forgot his bag.",
+                    "rewrite": "He went to school yesterday but forgot his bag.", "translation": "", "english": "", "mistakes": [{ "wrong": "go", "right": "went", "why": "past tense" }, { "wrong": "", "right": "his", "why": "whose bag" }] } }))),
+            _ => self.tell(Notice::read(&json!({ "id": "reminder-1", "icon": "⏰", "text": "Time to call the dentist!", "buttons": buttons(&[["dismiss", "Got it"], ["snooze:1", "In 10 minutes"]]) }))),
+        }
+    }
+
+    fn state(&mut self, v: &Value, _: &mut Context<Self>) {
+        self.look.state(v);
+        self.edge = v["edge"].as_i64().unwrap_or(0);
+        self.below = v["below"] == true;
+        if !self.tucked() {
+            for n in std::mem::take(&mut self.later) {
+                self.tell(n);
+            }
+        }
+    }
+
+    fn settings(&mut self, v: &Value, cx: &mut Context<Self>) {
+        self.size = match v["pet_size"].as_str() {
+            Some("small") => 0.8,
+            Some("large") => 1.25,
+            _ => 1.,
+        };
+        self.focus_minutes = v["focus_minutes"].as_i64().unwrap_or(25);
+        cake::set_flavour(v, cx);
+    }
+
+    fn tucked(&self) -> bool {
+        matches!(self.look.anim.as_str(), "tucked" | "tuck_peek")
+    }
+
+    /// Shows a notice, in place of an older one with the same id.
+    fn tell(&mut self, n: Notice) {
+        let list = if self.tucked() && !n.shows_while_tucked() { &mut self.later } else { &mut self.notices };
+        list.retain(|o| o.id != n.id);
+        list.push(n);
+        self.scroll.scroll_to_bottom();
+    }
+
+    fn answer(&mut self, id: &str, action: &str, cx: &mut Context<Self>) {
+        self.notices.retain(|n| n.id != id);
+        match action {
+            "reply" => self.act("chat", cx),
+            "dismiss" => {}
+            _ => go("notice_action", json!({ "action": action })),
+        }
+        cx.notify();
+    }
+
+    fn after(wait: Duration, cx: &mut Context<Self>, f: impl FnOnce(&mut Self, &mut Context<Self>) + 'static) -> Task<()> {
+        cx.spawn(async move |me, cx| {
+            cx.background_executor().timer(wait).await;
+            let _ = me.update(cx, |s, cx| {
+                f(s, cx);
+                cx.notify();
+            });
+        })
+    }
+
+    fn set_hover(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.hover = on;
+        self.bar_timer = Self::after(if on { BAR_SHOW } else { BAR_HIDE }, cx, move |s, _| s.bar_open = on);
+        self.leave_menu(cx);
+    }
+
+    /// A menu that never had the keyboard closes a while after the pointer leaves.
+    fn leave_menu(&mut self, cx: &mut Context<Self>) {
+        self.menu_timer = Task::ready(());
+        if self.menu_open && !self.hover {
+            self.menu_timer = cx.spawn(async move |me, cx| {
+                cx.background_executor().timer(MENU_CLOSE).await;
+                let _ = me.update(cx, |s, cx| {
+                    if !s.hover && cx.active_window().is_none() {
+                        s.close_menu(cx);
+                    }
+                });
+            });
+        }
+    }
+
+    fn open_menu(&mut self, cx: &mut Context<Self>) {
+        if self.tucked() {
+            return;
+        }
+        self.bar_open = false;
+        self.chat_open = false;
+        self.menu_open = true;
+        go("tip_used", json!({ "key": "pin" }));
+        self.ask_status(cx);
+        self.leave_menu(cx);
+        cx.notify();
+    }
+
+    fn close_menu(&mut self, cx: &mut Context<Self>) {
+        self.menu_open = false;
+        cx.notify();
+    }
+
+    fn ask_status(&self, cx: &mut Context<Self>) {
+        let answer = invoke("pet_status", json!({}));
+        cx.spawn(async move |me, cx| {
+            if let Ok(v) = answer.await {
+                let _ = me.update(cx, |s, cx| {
+                    s.status = Some(Status::read(&v));
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// Remembers how long you like to focus, for next time.
+    fn pick_minutes(&mut self, minutes: i64, cx: &mut Context<Self>) {
+        self.focus_minutes = minutes;
+        let settings = invoke("settings_get", json!({}));
+        cx.spawn(async move |_, _| {
+            if let Ok(mut s) = settings.await {
+                s["focus_minutes"] = minutes.into();
+                go("settings_set", json!({ "settings": s }));
+            }
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// Does what a button in the tray or the menu says.
+    fn act(&mut self, action: &str, cx: &mut Context<Self>) {
+        self.bar_open = false;
+        self.menu_open = false;
+        match action {
+            "chat" | "voice" | "look" => self.open_chat(action, cx),
+            "focus" => go("focus_start", json!({ "minutes": self.focus_minutes })),
+            "focus-stop" => go("focus_stop", json!({})),
+            "memories" => go("open_memories", json!({})),
+            "learn" => go("open_learn", json!({ "word": null })),
+            "journal" => go("open_journal", json!({})),
+            "settings" => go("open_settings", json!({})),
+            "wake-pause" => go("wake_pause", json!({ "paused": true })),
+            "wake-resume" => go("wake_pause", json!({ "paused": false })),
+            "check" => go("check_copied", json!({})),
+            "menu" => self.open_menu(cx),
+            "slice" => go("eat_slice", json!({})),
+            _ => go("toy_toggle", json!({ "kind": action })),
+        }
+        cx.notify();
+    }
+
+    fn open_chat(&mut self, _how: &str, _: &mut Context<Self>) {
+        go("warm_up", json!({}));
+    }
+
+    /// Keeps Rust, the timers and the frame rate in step with what shows.
+    fn keep_step(&mut self, turning: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let expanded = self.menu_open || self.chat_open || !self.notices.is_empty();
+        let typing = self.chat_open || self.menu_open;
+        let bar = self.bar_open && !expanded;
+        let (panel, was_bar) = std::mem::replace(&mut self.told, ((expanded, typing), bar));
+        if panel != (expanded, typing) {
+            go("set_panel", json!({ "open": expanded, "focus": typing }));
+            if typing {
+                self.focus_handle.focus(window, cx);
+            }
+        }
+        if was_bar != bar {
+            go("set_bar", json!({ "show": bar }));
+        }
+        // Once a second: the countdown, and how Mochi is.
+        let ticks = self.menu_open || self.focus.is_some();
+        if ticks != self.ticking.is_some() {
+            self.ticking = ticks.then(|| {
+                cx.spawn(async move |me, cx| {
+                    loop {
+                        cx.background_executor().timer(Duration::from_secs(1)).await;
+                        let more = me.update(cx, |s, cx| {
+                            if s.menu_open {
+                                s.ask_status(cx);
+                            }
+                            cx.notify();
+                        });
+                        if more.is_err() {
+                            return;
+                        }
+                    }
+                })
+            });
+        }
+        let anim = self.look.anim.as_str();
+        let fps = if turning || LIVELY.contains(&anim) || self.hover || expanded || self.bar_open {
+            30
+        } else if matches!(anim, "sleep" | "away" | "tucked") {
+            6
+        } else if matches!(anim, "idle" | "sit") {
+            10
+        } else {
+            15
+        };
+        self.clock.set(if turning || self.art.moving() { fps } else { 0 }, cx);
+        bar && !["drag", "fall", "jump", "loved", "peek", "hold_word", "tuck_word", "tucked", "tuck_peek"].contains(&anim)
+    }
+
+    /// Notes where an element is, for the clicks.
+    fn spot(&self) -> impl IntoElement + use<> {
+        let places = self.places.clone();
+        canvas(move |b, _, _| places.borrow_mut().now.push(b), |_, (), _, _| {}).absolute().left_0().top_0().size_full()
+    }
+}
+
+impl Render for Stage {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let still = reduced_motion(cx);
+        let (turn, turning) = self.turning.at(&self.look.anim, self.look.facing, still);
+        let turn = if self.look.anim == "away" { RESTING } else { turn };
+        if self.drawn.as_ref() != Some(&(self.look.clone(), turn)) {
+            let classes = self.look.classes();
+            self.art.show(Scene::new(&self.look.markup(turn), sheet(still), &["stage", "hitbox", &classes], self.look.vars()));
+            self.drawn = Some((self.look.clone(), turn));
+        }
+        let bar_shown = self.keep_step(turning, window, cx);
+        let expanded = self.told.0.0;
+
+        let c = *colours(cx);
+        let view = window.viewport_size();
+        let (wide, high) = (f32::from(view.width), f32::from(view.height));
+        let size = self.size;
+        let (w, h) = (120. * size, 100. * size);
+        let (x, y) = ((wide - w) / 2., if self.below { 24. } else { high - h });
+        // Above its head, or below its feet: how far `gap` is from Mochi's box.
+        let beside = |el: parallax::gpui::Div, gap: f32| if self.below { el.top(px(y + h + gap)) } else { el.bottom(px(h + gap)) };
+
+        self.places.borrow_mut().now.clear();
+        let mut stage = div()
+            .size_full()
+            .relative()
+            .font_family(FONT)
+            .font_weight(FontWeight::MEDIUM)
+            .text_size(px(13.5))
+            .line_height(px(19.5))
+            .text_color(c.text)
+            .child(self.art.element((x, y), size).absolute().size_full())
+            .child(
+                div()
+                    .id("mochi")
+                    .aria_label("Mochi")
+                    .absolute()
+                    .left(px(x))
+                    .top(px(y))
+                    .w(px(w))
+                    .h(px(h))
+                    .cursor_grab()
+                    .on_mouse_down(MouseButton::Left, |_, _, _| go("pointer_down", json!({})))
+                    .on_mouse_up(MouseButton::Left, |_, _, _| go("pointer_up", json!({})))
+                    .on_mouse_up_out(MouseButton::Left, |_, _, _| go("pointer_up", json!({})))
+                    .on_click(cx.listener(|s, e: &parallax::gpui::ClickEvent, _, cx| {
+                        if e.click_count() == 2 {
+                            s.act("chat", cx);
+                        }
+                    }))
+                    .on_mouse_down(MouseButton::Right, cx.listener(|s, _, _, cx| if s.menu_open { s.close_menu(cx) } else { s.open_menu(cx) }))
+                    .child(self.spot()),
+            );
+        if let Some(f) = self.focus {
+            stage = stage
+                .child(div().absolute().left_0().w_full().bottom(px(high - y - h + 8. * size)).flex().justify_center().child(self.timer(&f, cx)))
+                .child(div().absolute().left(px(x + w - 4. * size)).top(px(y + h - 52. * size)).child(baking_cake(f.progress(), 54. * size)));
+        }
+        if bar_shown {
+            let zone = beside(div().absolute().left_0().w_full().flex().justify_center(), if self.below { -6. } else { -8. });
+            let pad = if self.below { div().pt(px(10.)).pb(px(4.)) } else { div().pt(px(4.)).pb(px(10.)) };
+            stage = stage.child(zone.child(pad.relative().child(self.bar(cx)).child(self.spot())));
+        }
+        if expanded {
+            // Tucked, half the window is past the edge: keep to the other half.
+            let half = wide / 2. - 20. * size;
+            let (left, right) = match (self.tucked(), self.look.facing < 0.) {
+                (false, _) => (6., 6.),
+                (true, true) => (24., half),
+                (true, false) => (half, 24.),
+            };
+            let mut list = div().id("panel").relative().max_h(px(322.)).pt(px(12.)).px(px(4.)).pb(px(2.)).flex().flex_col().gap(px(6.)).overflow_y_scroll().track_scroll(&self.scroll);
+            for n in self.notices.clone() {
+                list = list.child(self.notice(&n, cx));
+            }
+            if self.menu_open {
+                list = list.child(self.menu(cx));
+            }
+            stage = stage.child(beside(div().absolute().left(px(left)).right(px(right)), if self.below { 2. } else { 4. }).child(list).child(self.spot()));
+        }
+        if self.edge != 0 {
+            let hint = div()
+                .absolute()
+                .px(px(9.))
+                .py(px(3.))
+                .rounded(px(10.))
+                .bg(c.ink)
+                .text_color(rgb(0xfffdfb))
+                .text_size(px(12.))
+                .line_height(px(15.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .whitespace_nowrap()
+                .child("Let go to tuck in");
+            let hint = beside(hint, if self.below { 2. } else { -6. });
+            stage = stage.child(if self.edge < 0 { hint.left(px(wide / 2. + 2.)) } else { hint.right(px(wide / 2. + 2.)) });
+        }
+        // Last, so everything has been measured.
+        let places = self.places.clone();
+        stage.child(
+            canvas(
+                move |_, _, _| {
+                    let mut p = places.borrow_mut();
+                    if p.now != p.told {
+                        p.told = p.now.clone();
+                        let regions: Vec<Value> = p.told.iter().map(|b| json!({ "x": f32::from(b.origin.x), "y": f32::from(b.origin.y), "w": f32::from(b.size.width), "h": f32::from(b.size.height) })).collect();
+                        go("set_hit_regions", json!({ "regions": regions }));
+                    }
+                },
+                |_, (), _, _| {},
+            )
+            .absolute()
+            .size(px(1.)),
+        )
+    }
+}

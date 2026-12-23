@@ -192,7 +192,17 @@ impl WebviewWindow {
             }
         };
         self.shared().size = size;
-        self.native(move |w| crate::native::resize(w, size))
+        self.native(move |w| crate::native::resize(w, size))?;
+        // The window's own word of its new size is lost when the app is busy,
+        // as it is whenever this is called on the main thread.
+        let me = self.clone();
+        self.app.on_main(move |cx| {
+            let handle = me.shared().handle;
+            if let Some(h) = handle {
+                let _ = h.update(cx, |_, w, cx| w.bounds_changed(cx));
+            }
+        });
+        Ok(())
     }
     pub fn set_ignore_cursor_events(&self, ignore: bool) -> Result<()> {
         self.native(move |w| crate::native::pass_clicks(w, ignore))
