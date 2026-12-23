@@ -119,18 +119,6 @@ export default function SetupView() {
         <p className="setup-done">✓ Everything is installed. Mochi is ready to chat and talk.</p>
       ) : (
         <>
-          {progress && <ProgressLine progress={progress} />}
-          <div className="setup-actions">
-            {busy ? (
-              <button onClick={() => invoke("setup_cancel")}>Pause</button>
-            ) : (
-              <button className="primary" disabled={chosen.length === 0} onClick={() => invoke("setup_start", { parts: chosen })}>
-                {progress?.kind === "cancelled" || progress?.kind === "failed" ? "Resume" : "Download"}{" "}
-                {chosen.length > 0 && gb(bytes)}
-              </button>
-            )}
-            <button onClick={() => getCurrentWindow().close()}>{busy ? "Hide (keeps downloading)" : "Skip for now"}</button>
-          </div>
           <p className="hint">
             Mochi's AI runs only on this computer, so it downloads once. You can skip it: Mochi is a fine pet without it, and
             this stays in the {os === "macos" ? "menu bar" : "tray"} menu.
@@ -139,6 +127,20 @@ export default function SetupView() {
             Files come from github.com (llama.cpp, sherpa-onnx, ECDICT and Open English WordNet) and huggingface.co (the
             Qwen model), and each is checked against a known checksum. Nothing about you is sent.
           </p>
+          <div className="setup-foot">
+            {progress && <ProgressLine progress={progress} />}
+            <div className="setup-actions">
+              {busy ? (
+                <button onClick={() => invoke("setup_cancel")}>Pause</button>
+              ) : (
+                <button className="primary" disabled={chosen.length === 0} onClick={() => invoke("setup_start", { parts: chosen })}>
+                  {progress?.kind === "cancelled" || progress?.kind === "failed" ? "Resume" : "Download"}{" "}
+                  {chosen.length > 0 && gb(bytes)}
+                </button>
+              )}
+              <button onClick={() => getCurrentWindow().close()}>{busy ? "Hide (keeps downloading)" : "Skip for now"}</button>
+            </div>
+          </div>
         </>
       )}
     </main>
