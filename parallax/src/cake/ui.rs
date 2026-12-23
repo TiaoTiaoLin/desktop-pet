@@ -231,3 +231,19 @@ pub fn field_box(field: &Entity<TextField>, high: f32, cx: &App) -> Div {
         .child(Skin::piped('s', colours(cx).card).layer())
         .child(div().relative().flex_1().min_w_0().child(field.clone()))
 }
+
+/// A piped button of any size: `size` of the words, space beside them, and how tall it is.
+pub fn sized_chip(id: impl Into<ElementId>, t: Tone, label: impl Into<SharedString>, (size, pad, high): (f32, f32, f32), cx: &App) -> Stateful<Div> {
+    let (fill, ink) = tone(t, cx);
+    let label = label.into();
+    let weight = if t == Tone::Cherry { FontWeight::SEMIBOLD } else { FontWeight::NORMAL };
+    let body = div().h(px(high - 3.)).px(px(pad)).flex().items_center().justify_center().text_size(px(size)).font_weight(weight).text_color(ink).whitespace_nowrap().child(label.clone());
+    press(id.into(), label, Skin::piped('b', fill), body).focus_visible(ring(cx))
+}
+
+/// The outline of whatever the keyboard is on: `.focus_visible(ring(cx))`.
+pub fn ring(cx: &App) -> impl Fn(parallax::gpui::StyleRefinement) -> parallax::gpui::StyleRefinement + 'static + use<> {
+    let c = *colours(cx);
+    let round = |color, spread_radius| parallax::gpui::BoxShadow { color, offset: parallax::gpui::point(px(0.), px(0.)), blur_radius: px(0.), spread_radius: px(spread_radius), inset: false };
+    move |s| s.rounded(px(10.)).shadow(vec![round(c.cherry, 4.5), round(c.card, 2.)])
+}

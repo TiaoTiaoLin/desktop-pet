@@ -406,8 +406,12 @@ fn find_clips(tags: &[Tag], out: &mut HashMap<String, Rc<Vec<P>>>) {
     for t in tags {
         if t.name == "clipPath" {
             let id = t.attrs.iter().find(|a| a.0 == "id").map(|a| a.1.clone()).unwrap_or_default();
-            let d = t.children.first().and_then(|c| c.attrs.iter().find(|a| a.0 == "d"));
-            if let Some(line) = d.and_then(|d| geom::flatten(&geom::path(&d.1), 10).into_iter().next()) {
+            let shape = t.children.first().map(|c| {
+                let get = |k: &str| c.attrs.iter().find(|a| a.0 == k).map_or("", |a| a.1.as_str());
+                let n = |k: &str| number(get(k), 1.).unwrap_or(0.);
+                if c.name == "rect" { geom::rect(n("x"), n("y"), n("width"), n("height"), n("rx")) } else { geom::path(get("d")) }
+            });
+            if let Some(line) = shape.and_then(|s| geom::flatten(&s, 10).into_iter().next()) {
                 out.insert(id, Rc::new(line.0));
             }
         }
