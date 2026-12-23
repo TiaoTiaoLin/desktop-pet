@@ -129,10 +129,30 @@ impl Stage {
             }
             copy("natural", "Copy natural", s("rewrite"));
         }
-        out = out.child(div().flex().gap(px(6.)).mt(px(7.)).children(tools));
+        let hear = self.can_speak.then(|| {
+            let (label, english) = (if translate { "Read the English aloud" } else { "Read it aloud" }, s("english"));
+            chip(SharedString::from(format!("{}-hear", n.id)), Tone::Sponge, label, icon("speaker", 15., cx), 26., cx)
+                .tooltip(tip(label))
+                .on_click(cx.listener(move |_, _, _, cx| Self::read_aloud(english.clone(), cx)))
+        });
+        out = out.child(div().flex().gap(px(6.)).mt(px(7.)).children(tools).children(hear));
         if let Some(Err(e)) = &n.copied {
             out = out.child(div().mt(px(4.)).text_color(c.bad).child(e.clone()));
         }
         out
+    }
+
+    /// In Mochi's English voice at a natural pitch, like the words in Learn English.
+    fn read_aloud(english: String, cx: &mut Context<Self>) {
+        let settings = tauri::ui::invoke("settings_get", json!({}));
+        cx.spawn(async move |me, cx| {
+            let Ok(mut v) = settings.await else { return };
+            if v["word_voice"].as_i64().unwrap_or(-1) >= 0 {
+                v["voice_en"] = v["word_voice"].clone();
+            }
+            (v["language"], v["pitch"], v["speed"]) = (json!("en"), json!(1), json!(1));
+            let _ = me.update(cx, |s, cx| s.speaker.say(&english, Some(v), cx, |_, _| {}));
+        })
+        .detach();
     }
 }

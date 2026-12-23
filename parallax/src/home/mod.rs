@@ -8,12 +8,13 @@ use std::rc::Rc;
 use std::sync::OnceLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use parallax::gpui::{App, Bounds, Context, Entity, FocusHandle, FontWeight, IntoElement, MouseButton, Pixels, Render, ScrollHandle, Task, Window, canvas, div, prelude::*, px, rgb};
+use parallax::gpui::{Animation, AnimationExt as _, App, Bounds, Context, Entity, FocusHandle, FontWeight, IntoElement, MouseButton, Pixels, Render, ScrollHandle, Task, Window, canvas, div, prelude::*, px, rgb};
 use serde_json::{Value, json};
 use tauri::ui::{invoke, listen};
 
 use crate::art::{Art, FpsClock, Scene, Sheet, reduced_motion};
 use crate::cake::{self, FONT, baking_cake, colours};
+use crate::voice::Speaker;
 use crate::pet::{Look, RESTING, Turn, Turning};
 use chat::Chat;
 use menu::{Focus, Status};
@@ -92,6 +93,9 @@ pub struct Stage {
     status: Option<Status>,
     can_talk: bool,
     can_look: bool,
+    can_speak: bool,
+    /// Reads a help notice's English.
+    speaker: Speaker,
     /// "Hi Mochi": None if it's off, else whether it's paused.
     wake_paused: Option<bool>,
     playing: Option<(String, String, bool)>,
@@ -177,7 +181,7 @@ impl Stage {
             on(event, f, cx);
             ask(command, f, cx);
         }
-        ask("voice_status", |s, v, _| s.can_talk = v["listen"] == true, cx);
+        ask("voice_status", |s, v, _| (s.can_talk, s.can_speak) = (v["listen"] == true, v["speak"] == true), cx);
         ask("platform_info", |s, v, _| s.can_look = v["look"] != false, cx);
         go("pet_ready", json!({}));
         // For developers: MOCHI_SHOW=menu, bar, notice, quiz, help or open_journal (any such command) opens it at the start.
@@ -216,6 +220,8 @@ impl Stage {
             status: None,
             can_talk: false,
             can_look: true,
+            can_speak: false,
+            speaker: Speaker::default(),
             wake_paused: None,
             playing: None,
             told: ((false, false), false),
@@ -240,6 +246,10 @@ impl Stage {
             }
             "quiz" => self.tell(Notice::read(&json!({ "id": "quiz", "icon": "📚", "text": "What does “curious” mean?", "style": "quiz",
                 "buttons": buttons(&[["quiz:0", "好奇的"], ["quiz:1", "安静的"], ["quiz:2", "昂贵的"], ["quiz:3", "危险的"], ["dismiss", "Later"]]) }))),
+            "word" => {
+                self.look.anim = "hold_word".into();
+                self.look.word = Some(("serendipity".into(), "意外发现美好事物的运气".into()));
+            }
             "help" => self.tell(Notice::read(&json!({ "id": "check", "icon": "✏️", "text": "Two small fixes:", "buttons": buttons(&[["dismiss", "Thanks"]]),
                 "help": { "kind": "check", "text": "He go to school yesterday and forget bag.", "corrected": "He went to school yesterday and forgot his bag.",
                     "rewrite": "He went to school yesterday but forgot his bag.", "translation": "", "english": "", "mistakes": [{ "wrong": "go", "right": "went", "why": "past tense" }, { "wrong": "", "right": "his", "why": "whose bag" }] } }))),
@@ -282,6 +292,7 @@ impl Stage {
 
     fn answer(&mut self, id: &str, action: &str, cx: &mut Context<Self>) {
         self.notices.retain(|n| n.id != id);
+        self.speaker.stop();
         match action {
             "reply" => self.act("chat", cx),
             "dismiss" => {}
@@ -527,6 +538,9 @@ impl Render for Stage {
                 .child(div().absolute().left_0().w_full().bottom(px(high - y - h + 8. * size)).flex().justify_center().child(self.timer(&f, cx)))
                 .child(div().absolute().left(px(x + w - 4. * size)).top(px(y + h - 52. * size)).child(baking_cake(f.progress(), 54. * size)));
         }
+        if let (Some(word), "hold_word" | "tuck_word") = (&self.look.word, self.look.anim.as_str()) {
+            stage = stage.child(div().absolute().left_0().w_full().bottom(px(high - y + 4.)).flex().justify_center().child(word_tag(word, self.look.anim == "tuck_word", cx)));
+        }
         if bar_shown {
             let zone = beside(div().absolute().left_0().w_full().flex().justify_center(), if self.below { -6. } else { -8. });
             let pad = if self.below { div().pt(px(10.)).pb(px(4.)) } else { div().pt(px(4.)).pb(px(10.)) };
@@ -586,4 +600,48 @@ impl Render for Stage {
             .size(px(1.)),
         )
     }
+}
+
+/// The word Mochi holds, big enough to read and above its head, where the
+/// pointer never covers it.
+fn word_tag((text, zh): &(String, String), leaving: bool, cx: &App) -> impl IntoElement + use<> {
+    let (ink, paper) = (rgb(0x3b2f4a), rgb(0xfffdf6));
+    let line = |words: &String| div().max_w(px(194.)).overflow_hidden().whitespace_nowrap().text_ellipsis().child(words.clone());
+    let tag = div()
+        .relative()
+        .flex()
+        .flex_col()
+        .items_center()
+        .max_w(px(210.))
+        .px(px(8.))
+        .pt(px(4.))
+        .pb(px(4.))
+        .bg(paper)
+        .border(px(1.5))
+        .border_color(ink)
+        .rounded(px(8.))
+        .child(div().absolute().left(px(4.)).right(px(4.)).top_0().h(px(2.5)).rounded(px(2.)).bg(rgb(0xe0607e)))
+        .child(line(text).text_size(px(13.)).line_height(px(15.)).font_weight(FontWeight::BOLD).text_color(ink))
+        .child(line(zh).text_size(px(11.)).line_height(px(13.)).text_color(rgb(0x8a7d99)));
+    // Its little point, down to Mochi's head.
+    let tip = canvas(
+        |_, _, _| (),
+        move |b, (), window, _| {
+            let (x, y) = (f32::from(b.center().x), f32::from(b.origin.y));
+            cake::fill(window, &[vec![(x - 5.5, y - 1.5), (x + 5.5, y - 1.5), (x, y + 4.5)]], ink.into());
+            cake::fill(window, &[vec![(x - 3.5, y - 2.), (x + 3.5, y - 2.), (x, y + 2.)]], paper.into());
+        },
+    );
+    let whole = div().relative().child(tag).child(tip.absolute().left_0().bottom_0().w_full().h(px(0.)));
+    if cx.reduce_motion() {
+        return whole.into_any_element();
+    }
+    let way = if leaving { Animation::new(Duration::from_millis(400)) } else { Animation::new(Duration::from_millis(550)) };
+    whole
+        .with_animation(if leaving { "word-out" } else { "word-in" }, way, move |el, t| {
+            // In after a breath, up from Mochi's head; out the same way.
+            let k = if leaving { t * t } else { let t = ((t * 0.55 - 0.2) / 0.35).clamp(0., 1.); 1. - (1. - t) * (1. - t) };
+            if leaving { el.opacity(1. - k).top(px(-6. * k)) } else { el.opacity(k).top(px(6. * (1. - k))) }
+        })
+        .into_any_element()
 }
