@@ -71,6 +71,7 @@ fn process_name(pid: u32) -> Option<String> {
 }
 
 /// An app's path → a short name: its file name without ".exe", capitalised.
+#[cfg_attr(not(windows), allow(dead_code))]
 fn readable(path: &str) -> String {
     let file = path.rsplit(['\\', '/']).next().unwrap_or(path);
     let stem = file.strip_suffix(".exe").or_else(|| file.strip_suffix(".EXE")).unwrap_or(file);

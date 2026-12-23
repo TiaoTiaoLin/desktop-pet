@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Icon } from "./Icons";
+import BakingCake from "./cake/BakingCake";
 
 export type FocusSession = {
   phase: "focus" | "break";
@@ -8,7 +8,13 @@ export type FocusSession = {
   focus_minutes: number;
 };
 
-/** A small countdown Mochi holds during a focus session or break. */
+/** How far along the focus session is (and so its cake), from 0 to 1. */
+export function focusProgress(s: FocusSession, now: number) {
+  if (s.phase === "break") return 1;
+  return Math.max(0, Math.min(1, 1 - (s.ends_at - now) / (s.focus_minutes * 60)));
+}
+
+/** A small countdown on Mochi's belly, and beside it the slice of cake this session is baking. */
 export default function FocusTimer({ session }: { session: FocusSession }) {
   const [now, setNow] = useState(() => Date.now() / 1000);
   useEffect(() => {
@@ -17,11 +23,13 @@ export default function FocusTimer({ session }: { session: FocusSession }) {
   }, []);
 
   const left = Math.max(0, Math.round(session.ends_at - now));
-  const mm = String(Math.floor(left / 60)).padStart(2, "0");
-  const ss = String(left % 60).padStart(2, "0");
+  const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
   return (
-    <div className={`focus-timer ${session.phase}`} title={session.phase === "focus" ? "Focus time" : "Break"}>
-      <Icon name={session.phase === "focus" ? "tomato" : "cup"} /> {mm}:{ss}
-    </div>
+    <>
+      <div className={`focus-timer ${session.phase}`} title={session.phase === "focus" ? "Focus time" : "Break"}>
+        {clock}
+      </div>
+      <BakingCake className="focus-cake" progress={focusProgress(session, now)} size={54} />
+    </>
   );
 }

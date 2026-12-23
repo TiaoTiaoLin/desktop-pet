@@ -1,5 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
+import { useFlavour } from "./cake/flavour";
 
 // One bundle, nine windows: the pet itself, its toy, its garden, "What Mochi
 // remembers", the adventure journal, the trail scenery, learning English,
@@ -25,10 +26,22 @@ const load =
                   ? import("./LearnView")
                   : import("./App");
 
+/** Keeps the window's colours in the flavour you picked. */
+function Flavoured({ children }: { children: React.ReactNode }) {
+  useFlavour();
+  return children;
+}
+
 load.then(({ default: Root }) => {
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>
-      <Root />
+      {["toy", "garden", "trail"].includes(view ?? "") ? (
+        <Root />
+      ) : (
+        <Flavoured>
+          <Root />
+        </Flavoured>
+      )}
     </React.StrictMode>,
   );
 });

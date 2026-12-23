@@ -7,9 +7,11 @@ import type { Kind } from "./HeldItem";
 import ChatPanel from "./ChatPanel";
 import NoticeCard, { type Notice } from "./NoticeCard";
 import FocusTimer, { type FocusSession } from "./FocusTimer";
+import MenuCard from "./MenuCard";
+import { usePlatform, useReportPointer } from "./platform";
 import HoverBar, { type BarAction, type NowPlaying } from "./HoverBar";
 import type { VoiceStatus } from "./voice";
-import type { WakeState } from "./SettingsView";
+import type { Settings, WakeState } from "./SettingsView";
 import { lowFpsAnimations } from "./lowFps";
 import "./App.css";
 
@@ -23,6 +25,8 @@ type PetState = {
   item?: string | null;
   /** Being dragged past this outer screen edge (-1 left, 1 right): let go to tuck in. */
   edge?: number;
+  /** Near the top of the screen: the tray and bubbles open under its feet. */
+  below?: boolean;
 };
 
 /** Notices that show even while Mochi is tucked into an edge: reminders, the
@@ -32,6 +36,8 @@ const showsWhileTucked = (id: string) => id.startsWith("reminder-") || ["focus",
 /** Rest the cursor this long on Mochi to show the bar; it hides this long after you leave. */
 const BAR_SHOW_MS = 400;
 const BAR_HIDE_MS = 600;
+/** Quick moments that need more frames than Mochi's usual sleepy pace. */
+const LIVELY = new Set<Anim>(["drag", "fall", "jump", "loved", "dizzy", "chase", "kick", "zoomies", "spin", "roll", "sneeze", "stretch", "hide", "peekaboo", "cake", "bubblegum", "juggle", "hula", "tea", "plane", "headstand", "float"]);
 
 export default function App() {
   const [state, setState] = useState<PetState>({ anim: "fall", facing: -1, feel: "content", tired: false, held: null });
@@ -63,7 +69,10 @@ export default function App() {
   tuckedRef.current = tucked;
   const [hover, setHover] = useState(false);
   const [barOpen, setBarOpen] = useState(false);
-  const [pinned, setPinned] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [focusMinutes, setFocusMinutes] = useState(25);
+  const platform = usePlatform();
+  useReportPointer(platform.pointer);
   const hitRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
@@ -92,6 +101,7 @@ export default function App() {
         else setNotices(add);
       }),
       listen<FocusSession | null>("focus-state", (e) => setFocus(e.payload)),
+      listen<Settings>("settings-changed", (e) => setFocusMinutes(e.payload.focus_minutes)),
       listen<WakeState>("wake-state", (e) => setWake(e.payload)),
       // "Hi Mochi": open the chat listening, or listen in the open one.
       listen("wake-word", () => {
@@ -107,6 +117,7 @@ export default function App() {
       }),
     ];
     offs[0].then(() => invoke("pet_ready"));
+    invoke<Settings>("settings_get").then((s) => setFocusMinutes(s.focus_minutes));
     invoke<FocusSession | null>("focus_state").then(setFocus);
     invoke<Outfit | null>("weather_outfit").then(setOutfit);
     invoke<NowPlaying | null>("media_now").then(setNowPlaying);
@@ -126,21 +137,34 @@ export default function App() {
     if (panel) panel.scrollTop = panel.scrollHeight;
   }, [notices]);
 
-  // Grow the window while the chat or a notice is showing. Only the chat
-  // takes keyboard focus, so a reminder never interrupts your typing.
-  const expanded = chatOpen || notices.length > 0;
+  // Grow the window while the menu, the chat or a notice is showing. Only the
+  // ones you opened take keyboard focus, so a reminder never interrupts your typing.
+  const expanded = menuOpen || chatOpen || notices.length > 0;
+  const typing = chatOpen || menuOpen;
   useEffect(() => {
-    invoke("set_panel", { open: expanded, focus: chatOpen });
-  }, [expanded, chatOpen]);
+    invoke("set_panel", { open: expanded, focus: typing });
+  }, [expanded, typing]);
+
+  // The menu closes when you click elsewhere, or, if it never had the
+  // keyboard, a little after the cursor leaves it.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = () => setMenuOpen(false);
+    window.addEventListener("blur", close);
+    const t = hover || document.hasFocus() ? undefined : setTimeout(close, 2500);
+    return () => {
+      window.removeEventListener("blur", close);
+      clearTimeout(t);
+    };
+  }, [menuOpen, hover]);
 
   // The hover bar: show it once the cursor has rested on Mochi for a moment,
-  // hide it a little after the cursor leaves, unless it was pinned open with
-  // a right-click.
+  // hide it a little after the cursor leaves.
   useEffect(() => {
     const t = setTimeout(() => setBarOpen(hover), hover ? BAR_SHOW_MS : BAR_HIDE_MS);
     return () => clearTimeout(t);
   }, [hover]);
-  const barWanted = (barOpen || pinned) && !expanded;
+  const barWanted = barOpen && !expanded;
   useEffect(() => {
     invoke("set_bar", { show: barWanted });
   }, [barWanted]);
@@ -155,18 +179,30 @@ export default function App() {
     barWanted && !["drag", "fall", "jump", "loved", "peek", "hold_word", "tuck_word", "tucked", "tuck_peek"].includes(state.anim);
 
   // Mochi moves slowly, so a few frames a second is plenty and far cheaper:
-  // fewer still while it naps or sits about with nothing open.
-  const busy = hover || chatOpen || barOpen || notices.length > 0;
-  const fps = busy ? 15 : ["sleep", "away", "tucked"].includes(state.anim) ? 6 : ["idle", "sit"].includes(state.anim) ? 10 : 15;
+  // fewer still while it naps or sits about with nothing open. Whatever you
+  // set off yourself (a drag, a throw, petting, the menu) runs smoothly.
+  const lively = LIVELY.has(state.anim) || hover || expanded || barOpen;
+  const fps = lively ? 30 : ["sleep", "away", "tucked"].includes(state.anim) ? 6 : ["idle", "sit"].includes(state.anim) ? 10 : 15;
   useEffect(() => lowFpsAnimations(fps), [fps]);
 
-  function closeBar() {
+  function openMenu() {
+    if (tucked) return;
     setBarOpen(false);
-    setPinned(false);
+    setChatOpen(false);
+    setMenuOpen(true);
+    invoke("tip_used", { key: "pin" });
+  }
+
+  /** Remembers how long you like to focus, for next time. */
+  async function pickMinutes(minutes: number) {
+    setFocusMinutes(minutes);
+    const settings = await invoke<Settings>("settings_get");
+    invoke("settings_set", { settings: { ...settings, focus_minutes: minutes } });
   }
 
   function barAction(action: BarAction) {
-    closeBar();
+    setBarOpen(false);
+    setMenuOpen(false);
     switch (action) {
       case "chat":
         return openChat();
@@ -175,7 +211,7 @@ export default function App() {
       case "look":
         return openChat("look");
       case "focus":
-        return invoke("focus_start", { minutes: 25 });
+        return invoke("focus_start", { minutes: focusMinutes });
       case "focus-stop":
         return invoke("focus_stop");
       case "memories":
@@ -192,6 +228,10 @@ export default function App() {
         return invoke("wake_pause", { paused: false });
       case "check":
         return invoke("check_copied");
+      case "menu":
+        return openMenu();
+      case "slice":
+        return invoke("eat_slice");
       case "ball":
       case "strawberry":
         return invoke("toy_toggle", { kind: action });
@@ -218,7 +258,7 @@ export default function App() {
       observer.disconnect();
       window.removeEventListener("resize", report);
     };
-  }, [expanded, barShown, size]);
+  }, [expanded, barShown, size, state.below]);
 
   function answerNotice(notice: Notice, action: string) {
     setNotices((n) => n.filter((x) => x.id !== notice.id));
@@ -228,7 +268,7 @@ export default function App() {
 
   return (
     <div
-      className={tucked ? `stage tuck-${state.facing < 0 ? "right" : "left"}` : "stage"}
+      className={`stage${tucked ? ` tuck-${state.facing < 0 ? "right" : "left"}` : ""}${state.below ? " below" : ""}`}
       style={{ "--size": size } as CSSProperties}
       onContextMenu={(e) => e.preventDefault()}
     >
@@ -237,11 +277,23 @@ export default function App() {
           {notices.map((n) => (
             <NoticeCard key={n.id} notice={n} onAction={(a) => answerNotice(n, a)} />
           ))}
+          {menuOpen && (
+            <MenuCard
+              canTalk={canTalk}
+              canLook={platform.look}
+              focus={focus}
+              focusMinutes={focusMinutes}
+              onFocusMinutes={pickMinutes}
+              wakePaused={wake?.on ? wake.paused : null}
+              onAction={barAction}
+              onClose={() => setMenuOpen(false)}
+            />
+          )}
           {chatOpen && <ChatPanel lookFirst={chatStart === "look"} listenFirst={chatStart === "listen"} wakes={wakes} onClose={() => setChatOpen(false)} />}
         </div>
       )}
       {barShown && (
-        <HoverBar ref={barRef} canTalk={canTalk} focusing={focus !== null} wakePaused={wake?.on ? wake.paused : null} nowPlaying={nowPlaying} onAction={barAction} />
+        <HoverBar ref={barRef} focusing={focus !== null} focusMinutes={focusMinutes} nowPlaying={nowPlaying} onAction={barAction} />
       )}
       <div
         ref={hitRef}
@@ -249,13 +301,7 @@ export default function App() {
         onPointerDown={(e) => e.button === 0 && invoke("pointer_down")}
         onPointerUp={(e) => e.button === 0 && invoke("pointer_up")}
         onDoubleClick={() => openChat()}
-        onContextMenu={() => {
-          if (pinned) closeBar();
-          else {
-            setPinned(true);
-            invoke("tip_used", { key: "pin" });
-          }
-        }}
+        onContextMenu={() => (menuOpen ? setMenuOpen(false) : openMenu())}
       >
         <Pet anim={state.anim} facing={state.facing} feel={state.feel} tired={state.tired} gaze={gaze} outfit={outfit} weapon={weapon} hat={hat} item={state.item ?? null} held={state.held} word={word} badge={badge} listening={!!wake?.on && wake.listening} heard={heard} />
         {focus && <FocusTimer session={focus} />}

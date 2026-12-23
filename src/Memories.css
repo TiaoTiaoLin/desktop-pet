@@ -1,50 +1,46 @@
-/* Thin, soft scrollbars everywhere, like the chat's. Every window with
-   scrolling content (Learn, Settings, Setup, Journal, Memories) loads this file. */
+/* What every ordinary window shares (Settings, Setup, Journal, Learn, Memories):
+   Pastel Cake's page, headings, lists, fields and buttons. */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #cbbfdd transparent;
-}
-
-:root {
-  color-scheme: light;
+  scrollbar-color: var(--line) transparent;
 }
 html,
 body,
 #root {
   margin: 0;
   height: 100%;
-  background: #faf7fd;
+  background: var(--bg);
 }
 .mem {
   box-sizing: border-box;
   height: 100%;
   overflow-y: auto;
   padding: 20px 22px;
-  font: 14px/1.5 system-ui, "Microsoft YaHei UI", sans-serif;
-  color: #2d2438;
+  font: 14px/1.5 var(--font);
+  color: var(--text);
 }
 .mem h1 {
   margin: 0;
-  font-size: 20px;
+  font-size: 24px;
+  line-height: 1.2;
+  font-weight: 600;
 }
 .mem h2 {
-  margin: 22px 0 8px;
-  font-size: 13px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: #6b5a86;
+  margin: 24px 0 8px;
+  font-size: 15px;
+  font-weight: 600;
 }
 .mem .hint,
 .mem .empty,
 .mem .meta {
-  color: #8a7f99;
-  font-size: 12px;
+  color: var(--muted);
+  font-size: 12.5px;
 }
 .mem .hint {
   margin: 4px 0 0;
 }
 .mem .error {
-  color: #b3261e;
+  color: var(--bad);
 }
 .mem ul {
   list-style: none;
@@ -55,11 +51,10 @@ body,
   display: flex;
   align-items: baseline;
   gap: 10px;
-  padding: 8px 10px;
-  margin-bottom: 6px;
-  background: #fff;
-  border: 1px solid #e4dcef;
-  border-radius: 10px;
+  padding: 10px 12px 13px;
+  margin-bottom: 7px;
+  border: 0 solid transparent;
+  border-image: var(--piped-card-s);
 }
 .mem li .text {
   flex: 1;
@@ -72,51 +67,97 @@ body,
   flex: none;
   border: none;
   background: none;
-  color: #8a7f99;
-  font-size: 16px;
+  color: var(--muted);
+  font-size: 17px;
   line-height: 1;
   cursor: pointer;
 }
 .mem li button:hover {
-  color: #b3261e;
+  color: var(--bad);
 }
 .mem .add {
   display: flex;
+  align-items: center;
   gap: 8px;
-  margin-top: 8px;
+  margin-top: 10px;
 }
-.mem input {
+.mem input:not([type]),
+.mem input[type="text"] {
   flex: 1;
   min-width: 0;
-  padding: 7px 10px;
-  border: 1px solid #cbbfdd;
-  border-radius: 8px;
+  height: 37px;
+  box-sizing: border-box;
+  padding: 0 12px 3px;
+  border: 0 solid transparent;
+  border-image: var(--piped-card-s);
+  background: none;
+  color: var(--text);
   font: inherit;
+  outline-color: var(--cherry);
+}
+.mem input::placeholder {
+  color: var(--muted);
 }
 .mem button {
+  color: inherit;
   font: inherit;
 }
-.mem .add button,
-.mem footer button {
-  padding: 6px 14px;
-  border: 1px solid #3b2f4a;
-  border-radius: 8px;
-  background: #fff;
-  cursor: pointer;
-}
-.mem .add button:disabled {
-  opacity: 0.5;
-  cursor: default;
+.mem :focus-visible {
+  outline: 2.5px solid var(--cherry);
+  outline-offset: 2px;
+  border-radius: 10px;
 }
 .mem footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin-top: 26px;
-  padding-top: 14px;
-  border-top: 1px solid #e4dcef;
 }
-.mem footer .danger {
-  border-color: #b3261e;
-  color: #b3261e;
+
+/* ---------- Plain buttons (Storage, Setup): piped, sinking when pressed ---------- */
+.settings .storage-buttons button,
+.settings .storage-actions button,
+.settings .storage-confirm button,
+.settings .storage li > button,
+.settings .setup-actions button,
+.mem .add button,
+.mem footer button {
+  flex: none;
+  height: 32px;
+  padding: 0 13px 3px;
+  border: 0 solid transparent;
+  border-image: var(--piped-sponge-b);
+  background: none;
+  color: var(--text);
+  font: 600 13px/1 var(--font);
+  cursor: pointer;
+}
+.settings .storage-buttons button:active,
+.settings .storage-actions button:active,
+.settings .storage-confirm button:active,
+.settings .storage li > button:active,
+.settings .setup-actions button:active,
+.mem .add button:active,
+.mem footer button:active {
+  border-image: var(--piped-sponge-b-down);
+  padding: 2px 13px 0;
+}
+.settings .storage-buttons button.primary,
+.settings .setup-actions button.primary,
+.settings .storage-confirm button.danger,
+.mem .add button,
+.mem footer button.danger {
+  border-image: var(--piped-cherry-b);
+  color: var(--on-cherry);
+}
+.settings .storage-buttons button.primary:active,
+.settings .setup-actions button.primary:active,
+.settings .storage-confirm button.danger:active,
+.mem .add button:active,
+.mem footer button.danger:active {
+  border-image: var(--piped-cherry-b-down);
+}
+.mem button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }

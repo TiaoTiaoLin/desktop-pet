@@ -26,7 +26,10 @@ use crate::notice::Notice;
 use crate::settings::SettingsStore;
 use crate::words::polish::{self, Mistake};
 
-pub const SHORTCUT_LABEL: &str = "Ctrl+Alt+M";
+/// The shortcut as this computer writes it; empty where apps can't have one.
+fn shortcut_label() -> &'static str {
+    crate::desktop::platform_info().shortcut
+}
 
 /// What the bubble shows: a check of your writing, or a translation.
 #[derive(Clone, Debug, Serialize)]
@@ -60,6 +63,9 @@ pub enum Help {
 /// Why there's nothing to help with.
 #[derive(Debug, PartialEq)]
 pub enum ReadError {
+    /// macOS hasn't allowed Mochi to read other apps' text (it has now been asked).
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    NotAllowed,
     Password,
     Nothing,
     TooLong,
@@ -69,12 +75,14 @@ pub enum ReadError {
 impl ReadError {
     fn message(&self, from: From) -> String {
         match (self, from) {
+            (ReadError::NotAllowed, _) => "macOS needs your OK first: turn Mochi on in System Settings, Privacy & Security, Accessibility. Or copy the text and pick “Fix a text” from my menu.".into(),
             (ReadError::Password, _) => "That's a password box, so I didn't read it.".into(),
             (ReadError::TooLong, _) => "That's a lot! Select a paragraph or less and I'll help with that.".into(),
             (ReadError::Nothing, From::Clipboard) => "There's no text on your clipboard. Copy some, then ask me again.".into(),
             (ReadError::Nothing | ReadError::Failed, From::Selection) => format!(
-                "I couldn't see any selected text. Select some and press {SHORTCUT_LABEL}. \
-                 Some apps (like WeChat) don't share it with me: copy it instead and pick “Help with copied text” from my menu."
+                "I couldn't see any selected text. Select some and press {}. \
+                 Some apps (like WeChat) don't share it with me: copy it instead and pick “Fix a text” from my menu.",
+                shortcut_label()
             ),
             (ReadError::Failed, From::Clipboard) => "I couldn't read your clipboard just now.".into(),
         }
@@ -300,7 +308,7 @@ pub fn shortcut_ok() -> bool {
 /// Starts listening for the shortcut.
 pub fn spawn(app: &AppHandle) {
     let app2 = app.clone();
-    platform::spawn_hotkey(move || start(&app2, From::Selection));
+    platform::spawn_hotkey(app, move || start(&app2, From::Selection));
     apply_settings(app);
 }
 
@@ -329,7 +337,7 @@ mod platform {
 
     /// A thread with a message queue that owns the hotkey (Windows sends
     /// WM_HOTKEY to the thread that registered it).
-    pub fn spawn_hotkey(on_press: impl Fn() + Send + 'static) {
+    pub fn spawn_hotkey(_: &tauri::AppHandle, on_press: impl Fn() + Send + Sync + 'static) {
         std::thread::spawn(move || unsafe {
             let mut msg: MSG = std::mem::zeroed();
             // Make the queue exist before anyone posts to it.
@@ -488,20 +496,130 @@ mod platform {
 
 #[cfg(not(windows))]
 mod platform {
-    pub fn copy(_: &str) -> Result<(), String> {
-        Err("Copying is only supported on Windows for now.".into())
+    use std::sync::OnceLock;
+
+    use tauri::AppHandle;
+    use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+
+    use super::{ReadError, choose};
+
+    static APP: OnceLock<AppHandle> = OnceLock::new();
+    static ON_PRESS: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
+
+    fn keys() -> Shortcut {
+        Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyM)
     }
-    use super::ReadError;
-    pub fn spawn_hotkey(_: impl Fn() + Send + 'static) {}
-    pub fn set_hotkey(_: bool) {}
+
+    pub fn spawn_hotkey(app: &AppHandle, on_press: impl Fn() + Send + Sync + 'static) {
+        let _ = ON_PRESS.set(Box::new(on_press));
+        let _ = APP.set(app.clone());
+    }
+
+    pub fn set_hotkey(on: bool) {
+        // Wayland gives no app a shortcut of its own.
+        let Some(app) = APP.get().filter(|_| !super::shortcut_label().is_empty()) else { return };
+        let shortcuts = app.global_shortcut();
+        let now = shortcuts.is_registered(keys());
+        let done = match (on, now) {
+            (true, false) => shortcuts.on_shortcut(keys(), |_, _, event| {
+                if let (ShortcutState::Pressed, Some(press)) = (event.state, ON_PRESS.get()) {
+                    press();
+                }
+            }),
+            (false, true) => shortcuts.unregister(keys()),
+            _ => Ok(()),
+        };
+        if let Err(e) = done {
+            eprintln!("[check] the shortcut isn't available: {e}");
+        }
+    }
+
     pub fn hotkey_ok() -> bool {
-        false
+        APP.get().is_some_and(|app| !super::shortcut_label().is_empty() && app.global_shortcut().is_registered(keys()))
     }
-    pub fn selection() -> Result<(String, bool), ReadError> {
-        Err(ReadError::Failed)
+
+    pub fn copy(text: &str) -> Result<(), String> {
+        let mut board = arboard::Clipboard::new().map_err(|e| e.to_string())?;
+        #[cfg(target_os = "linux")]
+        {
+            // On Linux the app that copied has to keep the text until it's pasted.
+            use arboard::SetExtLinux;
+            let text = text.to_string();
+            std::thread::spawn(move || board.set().wait().text(text));
+            Ok(())
+        }
+        #[cfg(not(target_os = "linux"))]
+        board.set_text(text).map_err(|_| "Couldn't copy it.".to_string())
     }
+
     pub fn clipboard() -> Result<String, ReadError> {
-        Err(ReadError::Failed)
+        let text = arboard::Clipboard::new().map_err(|_| ReadError::Failed)?.get_text().map_err(|_| ReadError::Nothing)?;
+        let text = choose(&text, None)?;
+        if text.chars().count() > super::polish::CHECK_MAX_CHARS { Err(ReadError::TooLong) } else { Ok(text) }
+    }
+
+    /// On Linux, what's selected anywhere is on the "primary" clipboard (the
+    /// one the middle button pastes). It doesn't say whether it's your writing.
+    #[cfg(target_os = "linux")]
+    pub fn selection() -> Result<(String, bool), ReadError> {
+        use arboard::{GetExtLinux, LinuxClipboardKind};
+        let text = arboard::Clipboard::new()
+            .map_err(|_| ReadError::Failed)?
+            .get()
+            .clipboard(LinuxClipboardKind::Primary)
+            .text()
+            .map_err(|_| ReadError::Nothing)?;
+        choose(&text, None).map(|t| (t, false))
+    }
+
+    /// Asks the focused element through the accessibility interface, as
+    /// screen readers do. macOS asks you to allow that the first time.
+    #[cfg(target_os = "macos")]
+    pub fn selection() -> Result<(String, bool), ReadError> {
+        use core_foundation::base::{CFType, CFTypeRef, TCFType};
+        use core_foundation::boolean::CFBoolean;
+        use core_foundation::dictionary::{CFDictionary, CFDictionaryRef};
+        use core_foundation::string::{CFString, CFStringRef};
+
+        #[link(name = "ApplicationServices", kind = "framework")]
+        unsafe extern "C" {
+            fn AXIsProcessTrustedWithOptions(options: CFDictionaryRef) -> bool;
+            fn AXUIElementCreateSystemWide() -> CFTypeRef;
+            fn AXUIElementCopyAttributeValue(el: CFTypeRef, name: CFStringRef, value: *mut CFTypeRef) -> i32;
+            fn AXUIElementIsAttributeSettable(el: CFTypeRef, name: CFStringRef, out: *mut u8) -> i32;
+        }
+        let get = |el: &CFType, name: &'static str| -> Option<CFType> {
+            let mut out: CFTypeRef = std::ptr::null();
+            let name = CFString::from_static_string(name);
+            // SAFETY: a live element, and a value we own once it's returned.
+            unsafe {
+                let ok = AXUIElementCopyAttributeValue(el.as_CFTypeRef(), name.as_concrete_TypeRef(), &mut out) == 0;
+                (ok && !out.is_null()).then(|| CFType::wrap_under_create_rule(out))
+            }
+        };
+        let text = |el: &CFType, name| get(el, name).and_then(|v| v.downcast::<CFString>()).map(|s| s.to_string());
+
+        let ask = CFDictionary::from_CFType_pairs(&[(
+            CFString::from_static_string("AXTrustedCheckOptionPrompt").as_CFType(),
+            CFBoolean::true_value().as_CFType(),
+        )]);
+        // SAFETY: plain calls with objects that live through them.
+        unsafe {
+            if !AXIsProcessTrustedWithOptions(ask.as_concrete_TypeRef()) {
+                return Err(ReadError::NotAllowed);
+            }
+            let system = CFType::wrap_under_create_rule(AXUIElementCreateSystemWide());
+            let el = get(&system, "AXFocusedUIElement").ok_or(ReadError::Failed)?;
+            if text(&el, "AXSubrole").as_deref() == Some("AXSecureTextField") {
+                return Err(ReadError::Password);
+            }
+            let mut settable = 0u8;
+            let value = CFString::from_static_string("AXValue");
+            let editable = AXUIElementIsAttributeSettable(el.as_CFTypeRef(), value.as_concrete_TypeRef(), &mut settable) == 0 && settable != 0;
+            let selected = text(&el, "AXSelectedText").unwrap_or_default();
+            let whole = if selected.trim().is_empty() && editable { text(&el, "AXValue") } else { None };
+            choose(&selected, whole.as_deref()).map(|t| (t, editable))
+        }
     }
 }
 

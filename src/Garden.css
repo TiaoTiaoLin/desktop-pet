@@ -442,3 +442,15 @@ body,
   80% { opacity: 1; transform: translateY(0); }
   96%, 100% { opacity: 0; transform: translateY(-8px); }
 }
+
+.soil,
+.grass {
+  fill: none;
+  stroke: #6f4930;
+  stroke-width: 1.3;
+  stroke-linecap: round;
+}
+.grass {
+  stroke: #5f9c57;
+  stroke-width: 1.6;
+}

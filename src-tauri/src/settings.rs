@@ -65,6 +65,9 @@ pub struct Settings {
     /// Mochi and everything it puts on the desktop step aside while a
     /// fullscreen game, video or presentation is up. On by default.
     pub hide_fullscreen: bool,
+    /// With more than one screen, Mochi strolls between them. Off: it stays on
+    /// the one you put it on. On by default.
+    pub roam: bool,
     /// "Hi Mochi": keeps the microphone open for the wake word. Off by default.
     pub wake_word: bool,
     /// How easily the wake word is heard: 1 (strict) to 5 (eager).
@@ -89,6 +92,42 @@ pub struct Settings {
     pub tips: bool,
     /// How big Mochi is on the desktop.
     pub pet_size: PetSize,
+    /// The colours of Mochi's windows and bubbles.
+    pub flavour: Flavour,
+    /// How often Mochi shows off: spins, zoomies, hide and seek.
+    pub playful: Playful,
+    /// How long a focus session is.
+    pub focus_minutes: u32,
+}
+
+/// Strawberry is light, Chocolate is dark; Auto follows the system.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Flavour {
+    #[default]
+    Auto,
+    Strawberry,
+    Chocolate,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Playful {
+    Calm,
+    #[default]
+    Normal,
+    Lively,
+}
+
+impl Playful {
+    /// The chance that Mochi's next move is a playful one.
+    pub fn chance(self) -> f64 {
+        match self {
+            Playful::Calm => 0.0,
+            Playful::Normal => 0.1,
+            Playful::Lively => 0.28,
+        }
+    }
 }
 
 /// How Learn English shows a word's meanings.
@@ -114,7 +153,7 @@ pub struct Place {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { language: Language::Auto, voice_zh: 3, voice_en: 0, pitch: 1.3, speed: 1.0, weather: false, place: None, adventure_mode: false, cottage: true, garden: true, hide_fullscreen: true, wake_word: false, wake_sensitivity: crate::wake::DEFAULT_SENSITIVITY, quiz_pops: Default::default(), word_level: String::new(), word_voice: -1, meanings: Meanings::Both, update_check: false, check_shortcut: true, ai_folder: String::new(), tips: true, pet_size: PetSize::Normal }
+        Self { language: Language::Auto, voice_zh: 3, voice_en: 0, pitch: 1.3, speed: 1.0, weather: false, place: None, adventure_mode: false, cottage: true, garden: true, hide_fullscreen: true, roam: true, wake_word: false, wake_sensitivity: crate::wake::DEFAULT_SENSITIVITY, quiz_pops: Default::default(), word_level: String::new(), word_voice: -1, meanings: Meanings::Both, update_check: false, check_shortcut: true, ai_folder: String::new(), tips: true, pet_size: PetSize::Normal, flavour: Flavour::Auto, playful: Playful::Normal, focus_minutes: 25 }
     }
 }
 
@@ -133,6 +172,7 @@ impl Settings {
         }
         self.pitch = if self.pitch.is_finite() { self.pitch.clamp(1.0, 1.6) } else { 1.3 };
         self.speed = if self.speed.is_finite() { self.speed.clamp(0.7, 1.4) } else { 1.0 };
+        self.focus_minutes = self.focus_minutes.clamp(5, 120);
         self.wake_sensitivity = self.wake_sensitivity.clamp(1, 5);
         if self.word_voice != -1 && !EN_VOICES.contains(&self.word_voice) {
             self.word_voice = -1;

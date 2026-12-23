@@ -150,12 +150,16 @@ mod win {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub use crate::mac_windows::{rect, scan};
+
+/// Wayland keeps where windows are to itself, so on Linux Mochi stays on the floor.
+#[cfg(target_os = "linux")]
 pub fn scan() -> Vec<WinRect> {
     Vec::new()
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 pub fn rect(_: isize) -> Option<WinRect> {
     None
 }

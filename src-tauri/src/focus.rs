@@ -130,13 +130,14 @@ impl Focus {
                                 focus_minutes: session.focus_minutes,
                             }),
                         );
+                        add_slices(&app.state::<std::sync::Arc<db::Db>>(), 1);
                         let text = format!(
-                            "Focus done! That's {rounds_done} round{} today. Take a {BREAK_MINUTES}-minute break, stretch a little~",
+                            "Focus done, and the cake's ready! That's {rounds_done} round{} today. Take a {BREAK_MINUTES}-minute break. (There's a slice in my menu to share.)",
                             if rounds_done == 1 { "" } else { "s" }
                         );
                         notice::show(
                             app,
-                            Notice::new("focus", "🍅", text).button("dismiss", "OK").button("focus:stop", "Stop timer"),
+                            Notice::new("focus", "🍰", text).button("dismiss", "OK").button("focus:stop", "Stop timer"),
                         );
                         app.state::<Adventure>().finish(app, TripKind::Focus);
                     }
@@ -155,7 +156,9 @@ impl Focus {
         }
 
         // Break nudges (not during a focus session: the timer already plans breaks).
-        let idle = input::idle_seconds();
+        // Some Linux desktops don't say when you're away: no nudges there,
+        // rather than one for hours you spent elsewhere.
+        let Some(idle) = input::idle_seconds() else { return };
         let mut a = match self.activity.lock() {
             Ok(a) => a,
             Err(_) => return,
@@ -184,6 +187,17 @@ impl Focus {
     }
 }
 
+/// Slices of cake baked by finished focus sessions, still to be eaten.
+pub fn slices(db: &db::Db) -> u32 {
+    db.get_state("cake_slices").and_then(|s| s.parse().ok()).unwrap_or(0)
+}
+
+/// Bakes (or eats) slices. False if there aren't that many to eat.
+pub fn add_slices(db: &db::Db, n: i32) -> bool {
+    let Some(left) = slices(db).checked_add_signed(n) else { return false };
+    db.set_state("cake_slices", &left.min(99).to_string()).is_ok()
+}
+
 /// Runs the focus/activity clock for the life of the app.
 pub fn spawn(app: AppHandle, mood: SharedMood) {
     tauri::async_runtime::spawn(async move {
@@ -192,4 +206,17 @@ pub fn spawn(app: AppHandle, mood: SharedMood) {
             app.state::<Focus>().tick(&app, &mood);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slices_are_counted_and_never_go_below_none() {
+        let db = db::Db::in_memory();
+        assert!(!add_slices(&db, -1), "nothing baked yet");
+        assert!(add_slices(&db, 1) && add_slices(&db, 1) && add_slices(&db, -1));
+        assert_eq!(slices(&db), 1);
+    }
 }

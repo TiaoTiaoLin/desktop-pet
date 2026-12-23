@@ -420,7 +420,7 @@ fn vad_config(model: &Path) -> VadModelConfig {
 pub(crate) fn open_microphone() -> Result<(cpal::Stream, u32, mpsc::Receiver<Vec<f32>>), String> {
     let device = cpal::default_host()
         .default_input_device()
-        .ok_or("No microphone found. Check that one is plugged in and enabled in Windows sound settings.")?;
+        .ok_or("No microphone found. Check that one is plugged in and turned on in your sound settings.")?;
     let supported = device.default_input_config().map_err(|e| format!("Couldn't use the microphone: {e}"))?;
     let format = supported.sample_format();
     let config = supported.config();
@@ -458,7 +458,7 @@ pub(crate) fn open_microphone() -> Result<(cpal::Stream, u32, mpsc::Receiver<Vec
         ),
         other => return Err(format!("Unsupported microphone format: {other:?}")),
     }
-    .map_err(|e| format!("Couldn't open the microphone (is access allowed in Windows privacy settings?): {e}"))?;
+    .map_err(|e| format!("Couldn't open the microphone (is Mochi allowed to use it in your privacy settings?): {e}"))?;
     stream.play().map_err(|e| format!("Couldn't start the microphone: {e}"))?;
     Ok((stream, config.sample_rate, rx))
 }

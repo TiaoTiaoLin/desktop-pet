@@ -150,7 +150,7 @@ fn check_target(to: &Path, moves: &[(PathBuf, PathBuf)], need: u64) -> Result<()
     std::fs::write(&probe, b"ok").map_err(|e| format!("Mochi can't write to that folder: {e}"))?;
     let _ = std::fs::remove_file(&probe);
     // Moving within one drive needs no room; to another drive, the files' size.
-    let same_drive = |a: &Path, b: &Path| a.components().next() == b.components().next();
+    let same_drive = platform::same_drive;
     let across: u64 = moves.iter().filter(|(from, _)| !same_drive(from, to)).map(|(from, _)| size_of(from)).sum();
     if let Some(free) = free_space(to) {
         if across.min(need) > free {
@@ -298,12 +298,11 @@ fn copy_file(from: &Path, to: &Path, report: &mut impl FnMut(u64)) -> Result<(),
     std::fs::rename(&part, to).map_err(|e| e.to_string())
 }
 
-/// Opens the AI folder in File Explorer.
+/// Opens the AI folder in the file manager.
 pub fn open(app: &AppHandle) -> Result<(), String> {
     let root = ai_root(app).ok_or("No folder for Mochi's files")?;
     std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
-    std::process::Command::new("explorer").arg(&root).spawn().map_err(|e| e.to_string())?;
-    Ok(())
+    crate::desktop::open(root.as_os_str())
 }
 
 /// Asks you for a folder. None if you cancelled.
@@ -322,6 +321,10 @@ pub async fn pick(app: &AppHandle) -> Result<Option<AiFolder>, String> {
 mod platform {
     use std::path::Path;
 
+    pub fn same_drive(a: &Path, b: &Path) -> bool {
+        a.components().next() == b.components().next()
+    }
+
     pub fn free_space(path: &Path) -> Option<u64> {
         use std::os::windows::ffi::OsStrExt;
         use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
@@ -334,8 +337,26 @@ mod platform {
 
 #[cfg(not(windows))]
 mod platform {
-    pub fn free_space(_: &std::path::Path) -> Option<u64> {
-        None
+    use std::path::Path;
+
+    /// On the same filesystem (each mounted drive has its own device number).
+    pub fn same_drive(a: &Path, b: &Path) -> bool {
+        use std::os::unix::fs::MetadataExt;
+        match (std::fs::metadata(a), std::fs::metadata(b)) {
+            (Ok(a), Ok(b)) => a.dev() == b.dev(),
+            _ => false,
+        }
+    }
+
+    pub fn free_space(path: &Path) -> Option<u64> {
+        use std::os::unix::ffi::OsStrExt;
+        let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+        // SAFETY: a valid path, and a struct the call fills in.
+        unsafe {
+            let mut s: libc::statvfs = std::mem::zeroed();
+            #[allow(clippy::unnecessary_cast)]
+            (libc::statvfs(path.as_ptr(), &mut s) == 0).then(|| s.f_bavail as u64 * s.f_frsize as u64)
+        }
     }
 }
 
@@ -352,9 +373,10 @@ mod tests {
 
     #[test]
     fn a_picked_folder_gets_its_own_mochi_folder() {
-        assert_eq!(folder_for(Path::new("D:\\")), PathBuf::from("D:\\Mochi"));
-        assert_eq!(folder_for(Path::new("D:\\AI\\mochi")), PathBuf::from("D:\\AI\\mochi"));
-        assert_eq!(folder_for(Path::new("D:\\AI")), PathBuf::from("D:\\AI\\Mochi"));
+        let root = Path::new(if cfg!(windows) { "D:\\" } else { "/data" });
+        assert_eq!(folder_for(root), root.join("Mochi"));
+        assert_eq!(folder_for(&root.join("AI").join("mochi")), root.join("AI").join("mochi"));
+        assert_eq!(folder_for(&root.join("AI")), root.join("AI").join("Mochi"));
     }
 
     #[test]

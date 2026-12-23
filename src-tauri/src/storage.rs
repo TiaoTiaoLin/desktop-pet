@@ -152,11 +152,10 @@ pub fn remove(app: &AppHandle, part: Part) -> Result<(), String> {
     Ok(())
 }
 
-/// Opens Mochi's folder in File Explorer.
+/// Opens Mochi's folder in the file manager.
 pub fn open_folder(app: &AppHandle) -> Result<(), String> {
     let root = data_dir(app)?;
-    std::process::Command::new("explorer").arg(&root).spawn().map_err(|e| e.to_string())?;
-    Ok(())
+    crate::desktop::open(root.as_os_str())
 }
 
 /// Asks where to save a backup, and writes one there. None if you cancelled.

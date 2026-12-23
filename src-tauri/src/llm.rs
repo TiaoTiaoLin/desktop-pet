@@ -183,7 +183,7 @@ impl Llm {
                 }
             }
         }
-        let message = first_error.unwrap_or_else(|| "No .gguf model found. Run scripts/fetch-ai.ps1 first.".into());
+        let message = first_error.unwrap_or_else(|| "No chat model found. Open Settings, System to download it.".into());
         self.set_status(app, Status::Error { message: message.clone() });
         Err(message)
     }
@@ -198,7 +198,7 @@ impl Llm {
     }
 
     async fn start(&self, app: &AppHandle, choice: &Choice) -> Result<Server, String> {
-        let exe = find_server(app).ok_or("llama-server.exe not found. Run scripts/fetch-ai.ps1 first.")?;
+        let exe = find_server(app).ok_or("Mochi's AI isn't downloaded yet. Open Settings, System to get it.")?;
         let model = &choice.model;
         let mmproj = &choice.mmproj;
         let port = free_port()?;
@@ -390,8 +390,7 @@ fn find_server(app: &AppHandle) -> Option<PathBuf> {
     if let Ok(p) = std::env::var("PET_LLAMA_SERVER") {
         return Some(PathBuf::from(p));
     }
-    let name = if cfg!(windows) { "llama-server.exe" } else { "llama-server" };
-    search_dirs(app, "llama", "runtime/llama").into_iter().map(|d| d.join(name)).find(|p| p.is_file())
+    search_dirs(app, "llama", "runtime/llama").into_iter().map(|d| d.join(crate::setup::LLAMA_SERVER)).find(|p| p.is_file())
 }
 
 /// GGUF files directly in a models folder, split into (models, image encoders).
@@ -598,10 +597,30 @@ mod job {
 
 #[cfg(not(windows))]
 mod job {
-    pub struct Job;
+    use std::process::{Child, Command, Stdio};
+
+    /// A tiny shell that waits for this app to be gone, however it went, and
+    /// then stops the server, so it never outlives the pet.
+    pub struct Job(Child);
+
     impl Job {
-        pub fn kill_on_close(_: &std::process::Child) -> Option<Job> {
-            None
+        pub fn kill_on_close(child: &Child) -> Option<Job> {
+            const WATCH: &str = "while kill -0 $1 2>/dev/null; do kill -0 $2 2>/dev/null || exit; sleep 2; done; kill $2";
+            Command::new("/bin/sh")
+                .args(["-c", WATCH, "sh", &std::process::id().to_string(), &child.id().to_string()])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .ok()
+                .map(Job)
+        }
+    }
+
+    impl Drop for Job {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
         }
     }
 }

@@ -37,9 +37,9 @@ pub struct Tip {
 /// In the order Mochi shares them.
 pub const TIPS: &[Tip] = &[
     Tip { key: "chat", text: "Double-click me any time to chat. I remember what you tell me!", try_it: Some(("reply", "Chat now")) },
-    Tip { key: "pin", text: "Hover over me for my menu bar. Right-click me to keep it open while you look around.", try_it: None },
+    Tip { key: "pin", text: "Right-click me for my whole menu: everything I can do is in there.", try_it: None },
     Tip { key: "pet", text: "Rub me with your cursor to pet me. You can pick me up and toss me too… gently!", try_it: None },
-    Tip { key: "voice", text: "Press the mic in my menu bar to talk out loud, and I'll answer in my own voice.", try_it: None },
+    Tip { key: "voice", text: "Pick Talk in my menu to talk out loud, and I'll answer in my own voice.", try_it: None },
     Tip {
         key: "wake",
         text: "Want to talk hands-free? Turn on “Hi Mochi” in Settings, then just say it and I'll listen.",
@@ -49,7 +49,7 @@ pub const TIPS: &[Tip] = &[
     Tip { key: "focus", text: "Got work to do? Start a focus timer and I'll keep you company, then remind you to take a break.", try_it: Some(("focus:start:25", "Focus 25 min")) },
     Tip {
         key: "screen",
-        text: "Stuck on something on screen? Press the eye in my menu bar and I'll read it: translate, summarise or explain.",
+        text: "Stuck on something on screen? Pick My screen in my menu and I'll read it: translate, summarise or explain.",
         try_it: None,
     },
     Tip { key: "check", text: "Select some English anywhere and press Ctrl+Alt+M. I'll check it, or translate it for you.", try_it: None },
@@ -58,7 +58,7 @@ pub const TIPS: &[Tip] = &[
         text: "My journal keeps the stories of my trips, a sticker album of my finds, my garden and Shelby's shop.",
         try_it: Some(("journal:open", "Open journal")),
     },
-    Tip { key: "learn", text: "Learning English? Learn English in my menu bar has your words, practice and dictation.", try_it: Some(("tip:learn", "Open Learn")) },
+    Tip { key: "learn", text: "Learning English? English in my menu has your words, practice and dictation.", try_it: Some(("tip:learn", "Open Learn")) },
     Tip {
         key: "tuck",
         text: "Watching a film? Drag me past the left or right edge of the screen and everything else hides until you bring me back.",
@@ -128,7 +128,7 @@ fn maybe_tip(app: &AppHandle, started: Instant) {
     }
     let busy = app.state::<Focus>().state().is_some()
         // Away from the computer, or busy typing.
-        || !(5..=300).contains(&crate::input::idle_seconds())
+        || !(5..=300).contains(&crate::input::idle_seconds().unwrap_or(10))
         || db::now() - LAST_CHAT.load(Ordering::Relaxed) < AFTER_CHAT
         || crate::fullscreen::active()
         // Tucked into a screen edge: you asked for quiet.
@@ -143,7 +143,7 @@ fn maybe_tip(app: &AppHandle, started: Instant) {
     let mut all = shown.clone();
     all.push(tip.key);
     let _ = db.set_state(SHOWN_KEY, &all.join(","));
-    let mut n = Notice::new("tip", "💡", tip.text);
+    let mut n = Notice::new("tip", "💡", tip.text.replace("Ctrl+Alt+M", crate::desktop::platform_info().shortcut));
     if let Some((action, label)) = tip.try_it {
         n = n.button(action, label);
     }

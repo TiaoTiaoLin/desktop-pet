@@ -12,15 +12,18 @@ use std::time::{Duration, Instant};
 
 use rand::Rng;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
 
+use crate::desktop;
 use crate::input;
 use crate::mood::SharedMood;
 use crate::platforms::{self, Platform};
+use crate::screens::{self, Area, Screen, Way};
 use crate::db::Db;
 use crate::garden::{self, Garden, Kind, PlantView};
 use crate::toy::{self, Bounds, Toy, ToyKind};
 use crate::notice::Notice;
+use crate::settings::Playful;
 use crate::weather::Outfit;
 use crate::words::WordCard;
 
@@ -69,10 +72,23 @@ const MIN_PLATFORM: f64 = 90.0;
 /// How high Mochi can jump onto a window, and how far sideways (logical px).
 const JUMP_UP: (f64, f64) = (40.0, 230.0);
 const JUMP_REACH: f64 = 260.0;
+/// How fast it comes down under a leaf.
+const FLOAT_SPEED: f64 = 190.0;
+/// A floor on the next screen this much higher or lower is just a step.
+const STEP: f64 = 26.0;
+/// The cursor on another screen this long: that's where you are, so Mochi
+/// may come over. And how long it stays on a visit of its own.
+const FOLLOW_AFTER: Duration = Duration::from_secs(90);
+const VISIT: Duration = Duration::from_secs(4 * 60);
+/// Remembers which screen Mochi lives on.
+const SCREEN_KEY: &str = "pet_screen";
 /// Climbing speed up a screen edge (logical px/s).
 const CLIMB_SPEED: f64 = 45.0;
 /// Chasing a toy (logical px/s).
 const RUN_SPEED: f64 = 110.0;
+/// Tearing about, and rolling (logical px/s).
+const ZOOM_SPEED: f64 = 330.0;
+const ROLL_SPEED: f64 = 75.0;
 /// The garden strip along the bottom of the screen (logical px).
 pub const GARDEN_HEIGHT: f64 = 60.0;
 /// Mochi's cottage sits at the garden's left end; plants keep right of this,
@@ -106,6 +122,26 @@ fn window_size(size: f64, expanded: bool, tucked: bool) -> (f64, f64) {
     // Tucked, half the window is past the edge: twice as wide, so the half
     // on screen still has room for the bubble.
     (if tucked { w * 2.0 } else { w }, CHAT_SIZE.1 - BODY_H + BODY_H * size)
+}
+
+/// Room kept above Mochi's head when its window hangs below it (logical px):
+/// for its leaf, its ears, a hop. The window grows by a little more, so the
+/// tray has as much room under its feet as it had over its head.
+const BELOW_PAD: f64 = 24.0;
+const BELOW_GROW: f64 = 34.0;
+
+/// Clicks go straight through this window. On Linux it's been so since it was
+/// made (see desktop::overlay), and Tauri crashes there on a hidden window.
+fn pass_clicks(win: &WebviewWindow) {
+    if !cfg!(target_os = "linux") {
+        let _ = win.set_ignore_cursor_events(true);
+    }
+}
+
+/// Whether the tray, the menu and the bubbles go under Mochi's feet: with its
+/// feet here there isn't `above` over them, and there's more room below.
+fn opens_below(feet: f64, above: f64, area: Area) -> bool {
+    feet - above < area.top - 1.0 && feet < (area.top + area.bottom) / 2.0
 }
 
 /// A window-relative rectangle in logical pixels where the pet can be clicked.
@@ -165,9 +201,13 @@ pub enum Cmd {
     AdventureMode(bool),
     /// The garden shown on the desktop, Mochi's cottage in it, and whether
     /// everything steps aside for a fullscreen game or video.
-    Desktop { garden: bool, cottage: bool, hide_fullscreen: bool },
+    Desktop { garden: bool, cottage: bool, hide_fullscreen: bool, roam: bool },
     /// How big Mochi is: times the normal size.
     Size(f64),
+    /// How often Mochi shows off.
+    Playful(Playful),
+    /// Share a slice of cake, if there's one baked.
+    Slice,
     /// The word read under Mochi's feet during drag `seq` (None: no word there).
     WordPicked { seq: u64, card: Option<WordCard> },
 }
@@ -226,6 +266,19 @@ pub enum Anim {
     Dizzy,
     /// Being petted.
     Loved,
+    /// Blowing a bubble until it pops.
+    Bubblegum,
+    /// Juggling three strawberries.
+    Juggle,
+    /// Spinning a hula hoop.
+    Hula,
+    /// A quiet cup of tea.
+    Tea,
+    /// Throwing a paper plane that comes back.
+    Plane,
+    Headstand,
+    /// Dropping in on another screen, under a leaf.
+    Float,
     /// Climbing up a screen edge.
     Climb,
     /// Hanging on a screen edge.
@@ -295,9 +348,31 @@ pub enum Anim {
     HatPlay,
     /// Playing with the equipped charm (each has its own moment, see Moments.tsx).
     CharmPlay,
+    // Showing off (how often is the "playful" setting).
+    /// A long stretch, often after a nap.
+    Stretch,
+    /// A twirl on the spot.
+    Spin,
+    /// Rolling along like a mochi ball.
+    Roll,
+    /// Ah… choo!
+    Sneeze,
+    /// Tearing back and forth across the floor.
+    Zoomies,
+    /// Paws over its eyes, then ta-da.
+    Peekaboo,
+    /// Peeking in from behind the screen's edge until you find it.
+    Hide,
+    /// Eating a slice of cake you baked with the focus timer.
+    Cake,
 }
 
 impl Anim {
+    fn is_trick(self) -> bool {
+        use Anim::*;
+        matches!(self, Stretch | Spin | Roll | Sneeze | Zoomies | Peekaboo | Hide | Cake | Bubblegum | Juggle | Hula | Tea | Plane | Headstand)
+    }
+
     /// The little things Mochi does in this weather, and how long each lasts.
     fn weather_moments(outfit: Outfit) -> &'static [(Anim, u64)] {
         match outfit {
@@ -334,6 +409,29 @@ fn life_moments(hour: u32, on_floor: bool, weapon: bool, charm: Option<&str>, ha
     out
 }
 
+/// The showing off Mochi might do now, with how keen it is on each and how
+/// long it lasts (ms). Running about takes energy, and room on the floor.
+fn tricks(energy: f64, happiness: f64, on_floor: bool, outer: bool) -> Vec<(Anim, f64, u64)> {
+    let mut out = vec![(Anim::Stretch, 1.0, 2800), (Anim::Sneeze, 0.7, 2200), (Anim::Bubblegum, 0.9, 4200), (Anim::Tea, 0.9, 5500), (Anim::Plane, 0.9, 4600)];
+    if happiness > 55.0 {
+        out.push((Anim::Spin, 1.2, 1800));
+        out.push((Anim::Peekaboo, 1.0, 3000));
+        out.push((Anim::Juggle, 1.0, 4800));
+    }
+    if on_floor && energy > 0.35 {
+        out.push((Anim::Roll, 1.2, 2200));
+        out.push((Anim::Hula, 1.0, 4900));
+        out.push((Anim::Headstand, 0.9, 4000));
+    }
+    if on_floor && energy > 0.6 {
+        out.push((Anim::Zoomies, 1.5, 4500));
+    }
+    if on_floor && outer && energy > 0.3 && happiness > 45.0 {
+        out.push((Anim::Hide, 1.0, 30_000));
+    }
+    out
+}
+
 /// How Mochi feels, shown on its face.
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Debug)]
 #[serde(rename_all = "snake_case")]
@@ -356,6 +454,8 @@ struct PetState {
     /// Being dragged past this outer screen edge (-1 left, 1 right): let go
     /// to tuck in. 0 otherwise.
     edge: i8,
+    /// The tray and bubbles go under its feet (see Pet::below).
+    below: bool,
 }
 
 /// Tracks the cursor rubbing back and forth over Mochi.
@@ -465,14 +565,6 @@ enum Surface {
     Window { hwnd: isize, left: f64, top: f64 },
 }
 
-#[derive(Clone, Copy)]
-struct Area {
-    left: f64,
-    top: f64,
-    right: f64,
-    bottom: f64,
-}
-
 struct Pet {
     app: AppHandle,
     win: WebviewWindow,
@@ -493,6 +585,9 @@ struct Pet {
     dpi: f64,
     /// How big you like Mochi: times the normal size.
     size: f64,
+    playful: Playful,
+    /// Where the cursor was when Mochi last went over to see it.
+    looked_at: Option<(f64, f64)>,
     /// Physical px per unit of Mochi's world (`dpi * size`): its body, steps,
     /// jumps, toys, garden art and trips all grow and shrink together.
     scale: f64,
@@ -522,6 +617,11 @@ struct Pet {
     platforms: Vec<Platform>,
     /// In the air on purpose (a jump), not falling.
     jumping: bool,
+    /// Coming down slowly under a leaf.
+    floating: bool,
+    /// Too near the top of the screen for anything over its head: the window
+    /// hangs from Mochi's head down instead of standing on its feet.
+    below: bool,
     weather: Option<Outfit>,
     music: bool,
     toy: Option<Toy>,
@@ -554,9 +654,22 @@ struct Pet {
     /// Dragged into a screen edge: Mochi peeks out from it, and the garden,
     /// its visitors and trips are put away until it's dragged back out.
     tuck: Option<Tuck>,
-    /// Whether the work area's left and right edges are the desktop's outer
-    /// edges (no other monitor beyond): only those take a tuck.
-    outer: (bool, bool),
+    /// Every screen, the one Mochi is on (`area` is its floor space), and the
+    /// one it lives on: where you put it, with its garden.
+    screens: Vec<Screen>,
+    screen: usize,
+    home: usize,
+    /// Mochi may walk to other screens by itself.
+    roam: bool,
+    /// Screens with a game or video filling them (only while Mochi hides from those).
+    filled: Vec<bool>,
+    /// On its way over an edge to the next screen, that way, until then.
+    crossing: Option<(i8, Instant)>,
+    /// The screen it's walking to.
+    heading: Option<usize>,
+    /// The screen the cursor is on, and since when; when Mochi last left home.
+    cursor_screen: Option<(usize, Instant)>,
+    left_home: Instant,
     /// Being dragged past an outer edge (see PetState::edge).
     edge: i8,
     /// The gear picked for the current gear moment (see life_moment).
@@ -612,6 +725,8 @@ pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::R
         h: 160.0,
         dpi: 1.0,
         size: app.state::<crate::settings::SettingsStore>().get().pet_size.factor(),
+        playful: app.state::<crate::settings::SettingsStore>().get().playful,
+        looked_at: None,
         scale: 1.0,
         area: Area { left: 0.0, top: 0.0, right: 1920.0, bottom: 1080.0 },
         mode: Mode::Airborne,
@@ -631,10 +746,12 @@ pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::R
         surface: Surface::Floor,
         platforms: Vec::new(),
         jumping: false,
+        floating: false,
+        below: false,
         weather: None,
         music: false,
         toy: None,
-        toy_win: app.get_webview_window("toy"),
+        toy_win: None,
         toy_ignoring: None,
         toy_last_pos: None,
         toy_sent: None,
@@ -642,7 +759,7 @@ pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::R
         bored_until: None,
         toy_size: (toy::TOY_WINDOW, toy::TOY_WINDOW),
         garden: Garden::load(&app.state::<Arc<Db>>()),
-        garden_win: app.get_webview_window("garden"),
+        garden_win: None,
         garden_sent: None,
         garden_geometry: None,
         garden_shown: None,
@@ -655,7 +772,15 @@ pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::R
         hide_fullscreen: app.state::<crate::settings::SettingsStore>().get().hide_fullscreen,
         stepped_aside: false,
         tuck: None,
-        outer: (true, true),
+        screens: Vec::new(),
+        screen: 0,
+        home: 0,
+        roam: app.state::<crate::settings::SettingsStore>().get().roam,
+        filled: Vec::new(),
+        crossing: None,
+        heading: None,
+        cursor_screen: None,
+        left_home: Instant::now(),
         edge: 0,
         fullscreen_checked: Instant::now(),
         moment_item: None,
@@ -664,7 +789,7 @@ pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::R
         berries: 0,
         held: None,
         live: app.state::<crate::settings::SettingsStore>().get().adventure_mode,
-        trail_win: app.get_webview_window("trail"),
+        trail_win: None,
         trail_geometry: None,
         trail_shown: None,
         trail_sent: None,
@@ -673,20 +798,46 @@ pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::R
         tucking: None,
         card_sent: None,
     };
-    // Front to back: Mochi, the trail scenery, the garden. Each owns the one
-    // in front of it, so Windows keeps that order without help.
-    if let (Some(trail), Some(garden)) = (&pet.trail_win, &pet.garden_win) {
-        set_owner(&pet.win, trail);
-        set_owner(trail, garden);
-    }
     // The size Mochi expects, whatever the window was created at.
     let (w, h) = window_size(pet.size, false, false);
-    let _ = pet.win.set_size(LogicalSize::new(w, h));
+    pet.dpi = pet.win.scale_factor().unwrap_or(1.0);
+    #[cfg(not(windows))]
+    if let Ok(Some(m)) = pet.win.primary_monitor() {
+        pet.dpi = m.scale_factor();
+    }
+    (pet.w, pet.h) = (w * pet.dpi, h * pet.dpi);
+    pet.size_window(&pet.win, pet.w, pet.h);
+    pet.screens = pet.read_screens();
+    let saved = app.state::<Arc<Db>>().get_state(SCREEN_KEY);
+    let primary = pet.win.primary_monitor().ok().flatten().and_then(|m| m.name().cloned()).unwrap_or_default();
+    pet.screen = [saved.unwrap_or_default(), primary].iter().find_map(|n| pet.screens.iter().position(|s| s.name == *n && !n.is_empty())).unwrap_or(0);
+    // For developers: PET_START="x,y" (logical px) starts Mochi on the monitor there.
+    if let Some((x, y)) = std::env::var("PET_START").ok().and_then(|v| {
+        let (x, y) = v.split_once(',')?;
+        Some((x.trim().parse::<f64>().ok()?, y.trim().parse::<f64>().ok()?))
+    }) {
+        pet.screen = screens::at(&pet.screens, x * pet.dpi, y * pet.dpi, pet.screen);
+    }
     pet.size_toy_window();
     pet.keep_cottage_clear();
+    pet.home = pet.screen;
+    pet.enter_screen(pet.screen);
     pet.refresh_metrics();
     pet.place_at_start();
     pet.restore_tuck();
+    // For developers: PET_HANG=1 starts Mochi hanging at the very top of the
+    // screen's edge, PET_HANG=tuck tucked in up there.
+    match std::env::var("PET_HANG").as_deref() {
+        Ok("tuck") => {
+            pet.tuck = Some(Tuck { side: 1, feet: pet.area.top });
+            pet.mode = Mode::Tucked;
+        }
+        Ok(_) => {
+            pet.y = pet.ceiling();
+            pet.mode = Mode::Climbing { side: 1, target: pet.y, hang_until: Some(Instant::now() + Duration::from_secs(20)) };
+        }
+        Err(_) => {}
+    }
     pet.apply_position();
     pet.win.show()?;
 
@@ -732,8 +883,20 @@ impl Pet {
             return self.stepped_aside;
         }
         self.fullscreen_checked = Instant::now();
+        self.filled = if self.hide_fullscreen { crate::fullscreen::screens(&self.screens) } else { Vec::new() };
         // Never while you're holding Mochi.
-        let aside = self.hide_fullscreen && !matches!(self.mode, Mode::Dragging(_)) && crate::fullscreen::active();
+        let mut aside = self.is_filled(self.screen) && !matches!(self.mode, Mode::Dragging(_));
+        // With another screen free, it goes there instead of hiding.
+        if aside && self.roam && self.tuck.is_none() && !self.exploring {
+            if let Some(free) = (0..self.screens.len()).find(|&i| !self.is_filled(i)) {
+                self.put_toy_away();
+                self.drop_in(free);
+                aside = false;
+            }
+        }
+        if self.garden_shown == Some(self.is_filled(self.home)) {
+            self.place_garden();
+        }
         if aside != self.stepped_aside {
             self.stepped_aside = aside;
             show_quietly(&self.win, !aside);
@@ -753,8 +916,57 @@ impl Pet {
         self.stepped_aside
     }
 
+    /// Sizes one of Mochi's floating windows (physical px).
+    fn size_window(&self, win: &WebviewWindow, w: f64, h: f64) {
+        // Tauri's own way leaves a window at least 200 px high on Linux.
+        #[cfg(target_os = "linux")]
+        desktop::linux::resize(win, w / self.dpi, h / self.dpi);
+        #[cfg(target_os = "macos")]
+        let _ = win.set_size(tauri::LogicalSize::new((w / self.dpi).round(), (h / self.dpi).round()));
+        #[cfg(windows)]
+        let _ = win.set_size(PhysicalSize::new(w.round() as u32, h.round() as u32));
+    }
+
+    /// Moves one of Mochi's floating windows, `h` high, on screen `on` (physical px).
+    fn move_window(&self, win: &WebviewWindow, x: f64, y: f64, h: f64, on: usize) -> bool {
+        #[cfg(target_os = "linux")]
+        if desktop::linux::kind() == desktop::linux::Kind::Layer {
+            let floor = self.screens.get(on).map_or((self.area.left, self.area.bottom), |s| (s.work.left, s.work.bottom));
+            desktop::linux::place(win, (x, y), h, on, floor, self.dpi);
+            return true;
+        }
+        let _ = (h, on);
+        // Off Windows, windows are placed in logical px whatever screen they're on.
+        #[cfg(not(windows))]
+        return win.set_position(tauri::LogicalPosition::new(x / self.dpi, y / self.dpi)).is_ok();
+        #[cfg(windows)]
+        win.set_position(PhysicalPosition::new(x.round() as i32, y.round() as i32)).is_ok()
+    }
+
     fn cursor(&self) -> Option<(f64, f64)> {
         input::cursor_position()
+    }
+
+    /// The y at which Mochi's head is at the very top of the screen. (Its `y`
+    /// is that of a window standing on its feet, with empty room over it.)
+    fn ceiling(&self) -> f64 {
+        self.area.top + self.body_h() - self.h
+    }
+
+    /// The top of Mochi's real window.
+    fn window_top(&self) -> f64 {
+        if self.below { self.y + self.h - self.body_h() - BELOW_PAD * self.dpi } else { self.y }
+    }
+
+    /// Turns the window over when Mochi settles near the top of the screen, and
+    /// back once there's room again. Not in the air or your hand, where nothing
+    /// is open and it would only flicker.
+    fn turn_window(&mut self) {
+        let (_, h) = window_size(self.size, self.expanded, self.tuck.is_some());
+        let below = opens_below(self.y + self.h, h * self.dpi, self.area);
+        if below != self.below && (!below || matches!(self.mode, Mode::Grounded { .. } | Mode::Tucked)) {
+            self.resize();
+        }
     }
 
     /// The window y at which Mochi stands on the floor.
@@ -776,8 +988,8 @@ impl Pet {
     /// stands on is gone or now covered.
     fn refresh_platforms(&mut self) {
         let min = MIN_PLATFORM * self.scale;
-        // Tops too close to the screen's top would push Mochi off screen.
-        let lowest = self.area.top + self.h;
+        // Tops too close to the screen's top would push Mochi's head off screen.
+        let lowest = self.area.top + self.body_h();
         self.platforms = platforms::visible_tops(&platforms::scan(), min)
             .into_iter()
             .filter(|p| p.y >= lowest && p.y < self.area.bottom - 20.0 * self.scale)
@@ -805,74 +1017,338 @@ impl Pet {
         self.mode = Mode::Airborne;
     }
 
-    /// Re-reads scale factor, window size and the work area (screen minus taskbar).
+    /// The screens as they are now, in the loop's pixels (see screens.rs).
+    fn read_screens(&self) -> Vec<Screen> {
+        let list = self.win.available_monitors().unwrap_or_default();
+        list.iter()
+            .map(|m| {
+                let own = m.scale_factor();
+                let k = if cfg!(windows) { 1.0 } else { self.dpi / own };
+                let area = |p: &PhysicalPosition<i32>, s: &PhysicalSize<u32>| {
+                    let (left, top) = (p.x as f64 * k, p.y as f64 * k);
+                    Area { left, top, right: left + s.width as f64 * k, bottom: top + s.height as f64 * k }
+                };
+                let wa = m.work_area();
+                Screen {
+                    name: m.name().cloned().unwrap_or_default(),
+                    full: area(m.position(), m.size()),
+                    work: area(&wa.position, &wa.size),
+                    scale: if cfg!(windows) { own } else { self.dpi },
+                }
+            })
+            .collect()
+    }
+
+    /// Re-reads the screens and window sizes. Screens come and go: Mochi and
+    /// its home keep the one they were on, or go to what's left.
     fn refresh_metrics(&mut self) {
-        if let Ok(s) = self.win.scale_factor() {
-            self.dpi = s;
-            self.scale = s * self.size;
+        let now = self.read_screens();
+        if !now.is_empty() && now != self.screens {
+            let find = |i: usize| self.screens.get(i).map_or(0, |s| screens::same(s, &now));
+            let (screen, home) = (find(self.screen), find(self.home));
+            self.screens = now;
+            self.home = home;
+            self.filled.clear();
+            self.crossing = None;
+            self.heading = None;
+            self.cursor_screen = None;
+            self.enter_screen(screen);
+            // The edge it's tucked in may have a neighbour now, or be gone.
+            if let Some(t) = self.tuck {
+                let y = t.feet - self.body_h() / 2.0;
+                if screens::beside(&self.screens, self.screen, t.side, y).is_some() {
+                    if screens::beside(&self.screens, self.screen, -t.side, y).is_none() {
+                        self.tuck = Some(Tuck { side: -t.side, ..t });
+                    } else {
+                        self.untuck();
+                        self.mode = Mode::Airborne;
+                    }
+                }
+            }
         }
-        if let Ok(size) = self.win.outer_size() {
-            self.w = size.width as f64;
-            self.h = size.height as f64;
-        }
-        let monitor = self
-            .win
-            .current_monitor()
-            .ok()
-            .flatten()
-            .or_else(|| self.win.primary_monitor().ok().flatten());
-        if let Some(m) = monitor {
-            let wa = m.work_area();
-            self.area = Area {
-                left: wa.position.x as f64,
-                top: wa.position.y as f64,
-                right: wa.position.x as f64 + wa.size.width as f64,
-                bottom: wa.position.y as f64 + wa.size.height as f64,
-            };
-            // An edge with another monitor right beyond it isn't an outer
-            // edge: dragging across it goes to that monitor, not into a tuck.
-            let bounds = |m: &tauri::Monitor| {
-                let (p, s) = (m.position(), m.size());
-                (p.x as f64, p.y as f64, p.x as f64 + s.width as f64, p.y as f64 + s.height as f64)
-            };
-            let (left, top, right, bottom) = bounds(&m);
-            let others: Vec<_> = self.win.available_monitors().unwrap_or_default().iter().map(bounds).collect();
-            let beyond = |edge: f64, on_left: bool| {
-                others.iter().any(|&(l, t, r, b)| {
-                    let touches = if on_left { (r - edge).abs() < 2.0 } else { (l - edge).abs() < 2.0 };
-                    touches && t < bottom && b > top
-                })
-            };
-            self.outer = (!beyond(left, true), !beyond(right, false));
-        }
-        if let Some(size) = self.toy_win.as_ref().and_then(|w| w.outer_size().ok()) {
-            self.toy_size = (size.width as f64, size.height as f64);
+        #[cfg(windows)]
+        {
+            if let Ok(size) = self.win.outer_size() {
+                self.w = size.width as f64;
+                self.h = size.height as f64;
+            }
+            if let Some(size) = self.toy_win.as_ref().and_then(|w| w.outer_size().ok()) {
+                self.toy_size = (size.width as f64, size.height as f64);
+            }
         }
         self.place_garden();
+    }
+
+    /// Mochi is on this screen now: its floor, its walls and, on Windows, its
+    /// scale, with everything Mochi is in the middle of kept in proportion.
+    fn enter_screen(&mut self, i: usize) {
+        let Some(s) = self.screens.get(i) else { return };
+        let (work, dpi) = (s.work, s.scale);
+        self.screen = i;
+        self.area = work;
+        let k = dpi / self.dpi;
+        self.dpi = dpi;
+        self.scale = dpi * self.size;
+        input::set_scale(dpi);
+        if k != 1.0 {
+            let (fx, feet) = (self.feet_x(), self.y + self.h);
+            self.w *= k;
+            self.h *= k;
+            (self.x, self.y) = (fx - self.w / 2.0, feet - self.h);
+            self.vx *= k;
+            self.vy *= k;
+            if let Mode::Dragging(d) = &mut self.mode {
+                d.offset = (d.offset.0 * k, d.offset.1 * k);
+            }
+            self.size_window(&self.win, self.w, self.h);
+            self.size_toy_window();
+            self.last_pos = None;
+        }
+        if !cfg!(windows) {
+            let side = toy::TOY_WINDOW * self.scale;
+            self.toy_size = (side, side);
+        }
+    }
+
+    /// Notices Mochi has come onto another screen: its feet decide. Tucked,
+    /// it's half off the desktop, so it stays where it is.
+    fn settle_screen(&mut self) {
+        if self.tuck.is_some() {
+            return;
+        }
+        // A Wayland surface that changed screens under the pointer would lose
+        // hold of it, so there Mochi changes screens when you let go.
+        #[cfg(target_os = "linux")]
+        if desktop::linux::kind() == desktop::linux::Kind::Layer && matches!(self.mode, Mode::Dragging(_)) {
+            return;
+        }
+        let i = screens::at(&self.screens, self.feet_x(), self.middle_y(), self.screen);
+        if i != self.screen {
+            if self.screen == self.home {
+                self.left_home = Instant::now();
+            }
+            if self.heading == Some(i) {
+                self.heading = None;
+                // Here: a few steps in from the edge will do.
+                if let Mode::Grounded { anim: Anim::Walk, until } = &mut self.mode {
+                    *until = Instant::now() + Duration::from_secs(5);
+                }
+            }
+            self.enter_screen(i);
+            self.refresh_platforms();
+        }
+        // All the way over: the edges are walls again.
+        let clear = (self.feet_x() - self.area.left).min(self.area.right - self.feet_x()) > BODY_W / 2.0 * self.scale;
+        if self.crossing.is_some_and(|(_, until)| Instant::now() >= until) || (clear && i == self.screen && self.crossed()) {
+            self.crossing = None;
+        }
+    }
+
+    /// Whether the edge it set out over is behind it.
+    fn crossed(&self) -> bool {
+        // Going right, it's past the edge once it's in the left half of a screen.
+        self.crossing.is_some_and(|(side, _)| (self.feet_x() < self.area.middle()) == (side > 0))
+    }
+
+    fn body_h(&self) -> f64 {
+        BODY_H * self.scale
+    }
+
+    /// Mochi's middle, a little above its feet.
+    fn middle_y(&self) -> f64 {
+        self.y + self.h - self.body_h() / 2.0
+    }
+
+    fn is_filled(&self, i: usize) -> bool {
+        self.filled.get(i).copied().unwrap_or(false)
+    }
+
+    fn at_home(&self) -> bool {
+        self.screen == self.home
+    }
+
+    /// Whether this edge is the desktop's own at Mochi's height, with no
+    /// other screen beyond: only there it can tuck in or hide.
+    fn outer(&self, side: i8) -> bool {
+        screens::beside(&self.screens, self.screen, side, self.middle_y()).is_none()
+    }
+
+    /// Whether a flying Mochi goes through this edge onto the next screen:
+    /// it's there at this height, and its floor isn't above Mochi's feet.
+    fn open(&self, side: i8) -> bool {
+        let Some(i) = screens::beside(&self.screens, self.screen, side, self.middle_y()) else { return false };
+        (self.roam || self.thrown) && !self.is_filled(i) && self.y + self.h <= self.screens[i].work.bottom + STEP * self.scale
+    }
+
+    /// At a screen's edge on the floor: sets off onto the next screen, if
+    /// there's a way. `Some(mode)` is a leap, `None` within it means walk on.
+    fn cross(&mut self, side: i8) -> Option<Option<Mode>> {
+        if !self.roam || self.surface != Surface::Floor {
+            return None;
+        }
+        let s = self.scale;
+        let (to, way) = screens::way(&self.screens, self.screen, side, self.body_h(), STEP * s, JUMP_UP.1 * s)?;
+        if self.is_filled(to) {
+            return None;
+        }
+        self.crossing = Some((side, Instant::now() + Duration::from_secs(12)));
+        self.facing = side;
+        let rise = match way {
+            Way::Step => return Some(None),
+            Way::Hop(rise) => rise,
+            Way::Drop => 0.0,
+        };
+        // Up over the edge and well clear of it, landing on the way down.
+        let (g, clear) = (GRAVITY * s, 40.0 * s);
+        self.vy = -(2.0 * g * (rise + clear)).sqrt();
+        self.vx = side as f64 * 330.0 * s;
+        self.jumping = true;
+        Some(Some(Mode::Airborne))
+    }
+
+    /// Drops in from the top of another screen, where walking doesn't lead.
+    fn drop_in(&mut self, i: usize) {
+        self.drop_task();
+        self.crossing = None;
+        self.heading = None;
+        if self.at_home() {
+            self.left_home = Instant::now();
+        }
+        self.enter_screen(i);
+        self.platforms.clear();
+        self.place_at_start();
+        self.floating = true;
+        self.jumping = true;
+        self.last_pos = None;
+    }
+
+    /// You put Mochi here: it lives here now, garden and all.
+    fn settle_home(&mut self) {
+        if self.home != self.screen {
+            self.home = self.screen;
+            self.garden_shown = None;
+            self.place_garden();
+        }
+        if let Some(s) = self.screens.get(self.home) {
+            let _ = self.app.state::<Arc<Db>>().set_state(SCREEN_KEY, &s.name);
+        }
+    }
+
+    /// Notes which screen you're on, by the cursor.
+    fn watch_cursor_screen(&mut self, cursor: Option<(f64, f64)>) {
+        let Some((x, y)) = cursor else { return };
+        let was = self.cursor_screen.map_or(self.screen, |c| c.0);
+        let i = screens::at(&self.screens, x, y, was);
+        if self.cursor_screen.map(|c| c.0) != Some(i) {
+            self.cursor_screen = Some((i, Instant::now()));
+        }
+    }
+
+    /// A reason to be on another screen: you've been there a while, or a
+    /// visit has lasted long enough and home (with its garden) is calling.
+    fn wants_screen(&self) -> Option<usize> {
+        if !self.roam || self.screens.len() < 2 || self.toy.is_some() {
+            return None;
+        }
+        // For developers: PET_TOUR=1 keeps Mochi going from screen to screen.
+        if std::env::var_os("PET_TOUR").is_some() {
+            return Some((self.screen + 1) % self.screens.len());
+        }
+        let you = self.cursor_screen.filter(|(_, since)| since.elapsed() > FOLLOW_AFTER).map(|c| c.0);
+        let to = match you {
+            Some(i) if i != self.screen => i,
+            Some(_) => return None,
+            None if !self.at_home() && self.left_home.elapsed() > VISIT => self.home,
+            None => return None,
+        };
+        (!self.is_filled(to)).then_some(to)
+    }
+
+    /// Sets off for another screen: on foot when it's to one side, else it
+    /// drops in from the top.
+    fn go_to_screen(&mut self, to: usize) -> Mode {
+        let (here, there) = (self.screens[self.screen].full, self.screens[to].full);
+        let side = if there.middle() > here.middle() { 1 } else { -1 };
+        let level = there.left >= here.right - 4.0 || there.right <= here.left + 4.0;
+        let s = self.scale;
+        if !level || screens::way(&self.screens, self.screen, side, self.body_h(), STEP * s, JUMP_UP.1 * s).is_none() {
+            self.drop_in(to);
+            return Mode::Airborne;
+        }
+        self.heading = Some(to);
+        self.facing = side;
+        Mode::Grounded { anim: Anim::Walk, until: Instant::now() + Duration::from_secs(120) }
+    }
+
+    /// Keeps Mochi between two x's. True when it's at either. Pushed in from
+    /// far outside, it glides rather than jumps.
+    fn fence(&mut self, min_x: f64, max_x: f64, dt: f64) -> bool {
+        let to = self.x.clamp(min_x, max_x.max(min_x));
+        let (gap, step) = (to - self.x, 420.0 * self.scale * dt);
+        self.x += if gap.abs() < 8.0 * self.scale { gap } else { gap.clamp(-step, step) };
+        self.x <= min_x || self.x >= max_x
+    }
+
+    /// Front to back: Mochi, the trail scenery, the garden. Each owns the one
+    /// in front of it, so Windows keeps that order without help.
+    fn stack_windows(&self) {
+        let behind = [Some(&self.win), self.trail_win.as_ref(), self.garden_win.as_ref()];
+        let shown: Vec<_> = behind.into_iter().flatten().collect();
+        for pair in shown.windows(2) {
+            set_owner(pair[0], pair[1]);
+        }
+    }
+
+    /// Lets go of the garden's or the trail's window, and its memory. Not on
+    /// Windows, where closing a window takes the ones it owns (Mochi) with it.
+    fn close_scenery(win: &mut Option<WebviewWindow>) {
+        if cfg!(windows) {
+            if let Some(w) = win {
+                let _ = w.hide();
+            }
+        } else if let Some(w) = win.take() {
+            let _ = w.destroy();
+        }
     }
 
     /// Stretches the garden window along the bottom of the work area, shown
     /// only while there's something planted.
     fn place_garden(&mut self) {
-        let Some(win) = &self.garden_win else { return };
-        let h = (GARDEN_HEIGHT * self.scale).round() as u32;
-        let geo = (self.area.left as i32, (self.area.bottom - h as f64) as i32, (self.area.right - self.area.left) as u32, h);
-        if self.garden_geometry != Some(geo) {
-            let _ = win.set_size(PhysicalSize::new(geo.2, geo.3));
-            let _ = win.set_position(PhysicalPosition::new(geo.0, geo.1));
-            let _ = win.set_ignore_cursor_events(true);
-            self.garden_geometry = Some(geo);
-        }
         let show = self.garden_on
             && !self.stepped_aside
+            && !self.is_filled(self.home)
             && self.tuck.is_none()
             && (!self.garden.plants.is_empty() || self.visitor || self.cottage);
+        // Just stepped aside: only hidden, so it's back in a moment.
+        if !show && !self.stepped_aside && !self.is_filled(self.home) && self.garden_win.is_some() {
+            Self::close_scenery(&mut self.garden_win);
+            self.garden_shown = None;
+            self.garden_geometry = None;
+            return;
+        }
+        if show && self.garden_win.is_none() {
+            self.garden_win = desktop::overlay(&self.app, "garden", "Mochi's garden", (400.0, GARDEN_HEIGHT), desktop::Layer::Scenery);
+            self.garden_shown = None;
+            self.garden_geometry = None;
+            self.garden_sent = None;
+            self.stack_windows();
+        }
+        let Some(win) = &self.garden_win else { return };
+        let (area, dpi) = self.screens.get(self.home).map_or((self.area, self.dpi), |s| (s.work, s.scale));
+        let h = (GARDEN_HEIGHT * dpi * self.size).round() as u32;
+        let geo = (area.left as i32, (area.bottom - h as f64) as i32, (area.right - area.left) as u32, h);
+        if self.garden_geometry != Some(geo) {
+            self.size_window(win, geo.2 as f64, geo.3 as f64);
+            self.move_window(win, geo.0 as f64, geo.1 as f64, geo.3 as f64, self.home);
+            pass_clicks(win);
+            self.garden_geometry = Some(geo);
+        }
         if self.garden_shown != Some(show) {
             let _ = if show { win.show() } else { win.hide() };
             self.garden_shown = Some(show);
             // Mochi stays in front of the plants by ownership (see spawn); the
             // toy isn't owned, so bring it forward.
-            if show {
+            if show && !cfg!(target_os = "macos") {
                 if let Some(t) = self.toy.as_ref().and(self.toy_win.as_ref()) {
                     let _ = t.set_always_on_top(true);
                 }
@@ -894,7 +1370,8 @@ impl Pet {
         }
     }
 
-    /// Mochi's feet in garden coordinates (logical px from the screen's left).
+    /// Mochi's feet in garden coordinates (logical px from the left of the
+    /// screen it's on, so only meaningful at home).
     /// Plants keep their place on the screen whatever Mochi's size is.
     fn garden_x(&self) -> f64 {
         (self.feet_x() - self.area.left) / self.dpi
@@ -913,7 +1390,7 @@ impl Pet {
     fn size_toy_window(&self) {
         if let Some(w) = &self.toy_win {
             let side = toy::TOY_WINDOW * self.size;
-            let _ = w.set_size(LogicalSize::new(side, side));
+            self.size_window(w, side * self.dpi, side * self.dpi);
         }
     }
 
@@ -938,7 +1415,7 @@ impl Pet {
         let Some((side, frac)) = saved.as_deref().and_then(|s| s.split_once(' ')) else { return };
         let (Ok(side), Ok(frac)) = (side.parse::<i8>(), frac.parse::<f64>()) else { return };
         if side == -1 || side == 1 {
-            let y = self.area.top + frac.clamp(0.0, 1.0) * (self.ground() - self.area.top);
+            let y = self.ceiling() + frac.clamp(0.0, 1.0) * (self.ground() - self.ceiling());
             self.tuck = Some(Tuck { side, feet: y + self.h });
             self.mode = Mode::Tucked;
             self.step_tucked(1.0);
@@ -948,9 +1425,9 @@ impl Pet {
     /// Whether Mochi, held, is more than half past an outer screen edge.
     fn past_edge(&self) -> Option<i8> {
         let fx = self.feet_x();
-        if self.outer.0 && fx < self.area.left {
+        if fx < self.area.left && self.outer(-1) {
             Some(-1)
-        } else if self.outer.1 && fx > self.area.right {
+        } else if fx > self.area.right && self.outer(1) {
             Some(1)
         } else {
             None
@@ -959,9 +1436,10 @@ impl Pet {
 
     /// Tucks Mochi into an edge and puts everything else away.
     fn tuck_in(&mut self, side: i8) -> Mode {
-        let y = self.y.clamp(self.area.top, self.ground().max(self.area.top));
+        let top = self.ceiling();
+        let y = self.y.clamp(top, self.ground().max(top));
         self.tuck = Some(Tuck { side, feet: y + self.h });
-        let frac = if self.ground() > self.area.top { (y - self.area.top) / (self.ground() - self.area.top) } else { 1.0 };
+        let frac = if self.ground() > top { (y - top) / (self.ground() - top) } else { 1.0 };
         let _ = self.app.state::<Arc<Db>>().set_state(TUCK_KEY, &format!("{side} {frac:.3}"));
         self.put_toy_away();
         self.task = None;
@@ -1002,7 +1480,8 @@ impl Pet {
         if (target - self.x).abs() < 0.5 {
             self.x = target;
         }
-        self.y = (t.feet - self.h).clamp(self.area.top, self.ground().max(self.area.top));
+        let top = self.ceiling();
+        self.y = (t.feet - self.h).clamp(top, self.ground().max(top));
         self.facing = -t.side;
         Mode::Tucked
     }
@@ -1042,6 +1521,7 @@ impl Pet {
                     let from_tuck = matches!(self.mode, Mode::Tucked);
                     self.hard_landing = false;
                     self.jumping = false;
+                    self.floating = false;
                     self.surface = Surface::Floor;
                     // Caught mid-fall with a card: it's saved all the same.
                     if let Some((card, added)) = self.carrying.take() {
@@ -1085,6 +1565,8 @@ impl Pet {
             }
             Cmd::Resync => {
                 self.garden_sent = None;
+                self.toy_sent = None;
+                self.trail_sent = None;
                 self.last_sent = None;
                 self.card_sent = None;
                 self.hovering = None;
@@ -1187,7 +1669,8 @@ impl Pet {
                 self.visitor = here;
                 self.place_garden();
             }
-            Cmd::Desktop { garden, cottage, hide_fullscreen } => {
+            Cmd::Desktop { garden, cottage, hide_fullscreen, roam } => {
+                self.roam = roam;
                 self.hide_fullscreen = hide_fullscreen;
                 self.garden_on = garden;
                 self.cottage = cottage && garden;
@@ -1195,6 +1678,18 @@ impl Pet {
                 self.place_garden();
             }
             Cmd::Size(size) => self.set_pet_size(size),
+            Cmd::Playful(p) => self.playful = p,
+            Cmd::Slice => {
+                if let (false, Mode::Grounded { .. }) = (self.exploring, &self.mode) {
+                    if crate::focus::add_slices(&self.app.state::<Arc<Db>>(), -1) {
+                        if let Ok(mut mood) = self.mood.lock() {
+                            mood.cake();
+                        }
+                        self.task = None;
+                        self.mode = Mode::Grounded { anim: Anim::Cake, until: Instant::now() + Duration::from_millis(3400) };
+                    }
+                }
+            }
             Cmd::Cook => {
                 if let (false, Mode::Grounded { .. }) = (self.exploring, &self.mode) {
                     self.task = None;
@@ -1212,6 +1707,7 @@ impl Pet {
                         Anim::Wave => Mode::Grounded { anim, until: Instant::now() + Duration::from_millis(2400) },
                         Anim::Sit => Mode::Grounded { anim, until: Instant::now() + Duration::from_secs(5) },
                         Anim::Sleep => Mode::Grounded { anim, until: Instant::now() + Duration::from_secs(40) },
+                        Anim::Spin => Mode::Grounded { anim, until: Instant::now() + Duration::from_millis(1800) },
                         _ => return,
                     };
                 }
@@ -1222,6 +1718,8 @@ impl Pet {
     /// Grows the window to make room for the panel, keeping the pet's feet
     /// where they are, and holds the pet still while it is open.
     fn set_expanded(&mut self, open: bool, focus: bool) {
+        #[cfg(target_os = "linux")]
+        desktop::linux::take_keyboard(&self.win, open && focus);
         if open && focus {
             let _ = self.win.set_focus();
         }
@@ -1242,7 +1740,11 @@ impl Pet {
 
     /// Sizes the window for what is showing, keeping the pet's feet in place.
     fn resize(&mut self) {
-        let (lw, lh) = window_size(self.size, self.expanded, self.tuck.is_some());
+        let (lw, mut lh) = window_size(self.size, self.expanded, self.tuck.is_some());
+        self.below = opens_below(self.y + self.h, lh * self.dpi, self.area);
+        if self.below {
+            lh += BELOW_GROW;
+        }
         let (nw, nh) = (lw * self.dpi, lh * self.dpi);
         self.x += (self.w - nw) / 2.0;
         self.y += self.h - nh;
@@ -1251,8 +1753,8 @@ impl Pet {
         if self.tuck.is_none() {
             self.x = self.x.clamp(self.area.left, (self.area.right - nw).max(self.area.left));
         }
-        self.y = self.y.max(self.area.top);
-        let _ = self.win.set_size(LogicalSize::new(lw, lh));
+        self.y = self.y.max(self.ceiling());
+        self.size_window(&self.win, nw, nh);
         self.apply_position();
     }
 
@@ -1285,6 +1787,7 @@ impl Pet {
         crate::screen::note_foreground(self.own_hwnd);
         if every(30) {
             self.watch_presence();
+            self.watch_cursor_screen(cursor);
         }
         if every(15) {
             self.refresh_platforms();
@@ -1306,6 +1809,8 @@ impl Pet {
             Mode::Tucked => self.step_tucked(dt),
         };
 
+        self.settle_screen();
+        self.turn_window();
         self.step_toy(dt, cursor);
         self.update_click_through(cursor);
         self.apply_position();
@@ -1317,7 +1822,7 @@ impl Pet {
 
     /// Notices you leaving and coming back. Called twice a second.
     fn watch_presence(&mut self) {
-        let idle = input::idle_seconds();
+        let Some(idle) = input::idle_seconds() else { return };
         let Mode::Grounded { anim, .. } = self.mode else {
             return;
         };
@@ -1429,6 +1934,7 @@ impl Pet {
             && !d.read_here
             && matches!(d.pick, Pick::None)
             && now.duration_since(d.still.0) >= Duration::from_millis(PICK_AFTER_MS)
+            && cfg!(windows)
             && crate::words::dict_ready(&self.app)
         {
             d.read_here = true;
@@ -1473,9 +1979,18 @@ impl Pet {
         if d.moved {
             // Let go past an outer edge: tuck in there. Anywhere else, out of a tuck.
             if let Some(side) = self.past_edge() {
+                self.settle_home();
                 return self.tuck_in(side);
             }
             self.untuck();
+            self.heading = None;
+            self.crossing = None;
+            // Where you let go is where it lives (on Wayland it changes screens now).
+            let i = screens::at(&self.screens, self.feet_x(), self.middle_y(), self.screen);
+            if i != self.screen {
+                self.enter_screen(i);
+            }
+            self.settle_home();
         } else if d.from_tuck {
             // A click on the tucked Mochi: it hops back out, and everything returns.
             let Some(t) = self.tuck else { return Mode::Airborne };
@@ -1516,6 +2031,9 @@ impl Pet {
     fn step_air(&mut self, dt: f64) -> Mode {
         let prev_feet = self.y + self.h;
         self.vy += GRAVITY * self.scale * dt;
+        if self.floating {
+            self.vy = self.vy.min(FLOAT_SPEED * self.scale);
+        }
         self.vx *= (1.0 - 0.3 * dt).max(0.0);
         self.x += self.vx * dt;
         self.y += self.vy * dt;
@@ -1524,17 +2042,21 @@ impl Pet {
         }
 
         // Walls: Mochi's body, not its wider window, touches the screen edge.
+        // Where another screen is right there, it flies on to it.
         let m = self.side_margin();
-        if self.x < self.area.left - m {
-            self.x = self.area.left - m;
-            self.vx = -self.vx * 0.5;
+        let min_x = if self.open(-1) { f64::MIN } else { self.area.left - m };
+        let max_x = if self.open(1) { f64::MAX } else { self.area.right + m - self.w };
+        if self.x < min_x || self.x > max_x {
+            let out = if self.x < min_x { -1.0 } else { 1.0 };
+            self.fence(min_x, max_x, dt);
+            // Leaping up to the next screen it keeps pushing till it's over the edge.
+            if self.vx * out > 0.0 && self.crossing.is_none() {
+                self.vx = -self.vx * 0.5;
+            }
         }
-        if self.x + self.w > self.area.right + m {
-            self.x = self.area.right + m - self.w;
-            self.vx = -self.vx * 0.5;
-        }
-        if self.y < self.area.top {
-            self.y = self.area.top;
+        // Its head stops at the top of the screen, not the empty room over it.
+        if self.y < self.ceiling() {
+            self.y = self.ceiling();
             if self.vy < 0.0 {
                 self.vy = -self.vy * 0.4;
             }
@@ -1573,6 +2095,7 @@ impl Pet {
         self.vx = 0.0;
         self.vy = 0.0;
         self.thrown = false;
+        self.floating = false;
         if let Some((card, added)) = self.carrying.take() {
             self.jumping = false;
             self.hard_landing = false;
@@ -1601,12 +2124,12 @@ impl Pet {
                     return Mode::Airborne;
                 }
                 self.y = ground;
-                (self.area.left - m, self.area.right + m - self.w)
+                if self.crossing.is_some() { (f64::MIN, f64::MAX) } else { (self.area.left - m, self.area.right + m - self.w) }
             }
             Surface::Window { hwnd, left, top } => {
                 // Ride along when the window moves; fall when it's gone.
                 match platforms::rect(hwnd) {
-                    Some(r) if r.top - self.h >= self.area.top => {
+                    Some(r) if r.top - self.body_h() >= self.area.top => {
                         self.x += r.left - left;
                         self.y += r.top - top;
                         self.surface = Surface::Window { hwnd, left: r.left, top: r.top };
@@ -1640,14 +2163,42 @@ impl Pet {
         if matches!(anim, Anim::Fetch | Anim::Carry) {
             return self.step_task(anim, until, min_x, max_x, dt);
         }
+        if anim == Anim::Hide {
+            return self.step_hide(until, dt);
+        }
+        if matches!(anim, Anim::Zoomies | Anim::Roll) {
+            if self.expanded || self.bar || self.calm {
+                return Mode::Grounded { anim: Anim::Idle, until: Instant::now() + Duration::from_secs(3) };
+            }
+            let speed = if anim == Anim::Roll { ROLL_SPEED } else { ZOOM_SPEED };
+            self.x += self.facing as f64 * speed * self.scale * dt;
+            if self.fence(min_x, max_x, dt) {
+                let side = if self.x <= min_x { -1 } else { 1 };
+                match (self.facing == side).then(|| self.cross(side)).flatten() {
+                    Some(Some(leap)) => return leap,
+                    Some(None) => {}
+                    None => self.facing = -side,
+                }
+            } else if anim == Anim::Zoomies && rand::rng().random_bool((dt * 0.5).clamp(0.0, 1.0)) {
+                self.facing = -self.facing;
+            }
+        }
         if anim == Anim::Walk {
             let energy = self.mood.lock().map(|m| m.energy).unwrap_or(70.0) / 100.0;
             let speed = WALK_SPEED * (0.7 + 0.5 * energy);
             self.x += self.facing as f64 * speed * self.scale * dt;
-            if self.x <= min_x || self.x >= max_x {
+            if self.fence(min_x, max_x, dt) {
                 let side: i8 = if self.x <= min_x { -1 } else { 1 };
-                self.x = self.x.clamp(min_x, max_x);
                 let mut rng = rand::rng();
+                // Another screen next door: over it goes, or it turns back.
+                if self.facing == side && (self.heading.is_some() || rng.random_bool(0.5)) {
+                    match self.cross(side) {
+                        Some(Some(leap)) => return leap,
+                        Some(None) => return Mode::Grounded { anim, until: until.max(Instant::now() + Duration::from_secs(5)) },
+                        None => self.heading = None,
+                    }
+                }
+                let wall = self.outer(side);
                 match self.surface {
                     // At a window's edge: sometimes hop off, else turn back.
                     Surface::Window { .. } if rng.random_bool(0.35) => {
@@ -1658,9 +2209,9 @@ impl Pet {
                         return Mode::Airborne;
                     }
                     // At the screen's edge: sometimes climb it.
-                    Surface::Floor if energy > 0.3 && rng.random_bool(0.3) => {
-                        let height = self.area.bottom - self.area.top - self.h;
-                        let target = self.ground() - height * rng.random_range(0.25..0.6);
+                    Surface::Floor if wall && energy > 0.3 && rng.random_bool(0.3) => {
+                        let height = self.area.bottom - self.area.top - self.body_h();
+                        let target = self.ground() - height * rng.random_range(0.25..0.95);
                         return Mode::Climbing { side, target, hang_until: None };
                     }
                     _ => self.facing = -side,
@@ -1696,7 +2247,7 @@ impl Pet {
         if let Some(play) = self.play_with_toy() {
             return play;
         }
-        let free = !(self.expanded || self.bar || self.calm) && self.surface == Surface::Floor;
+        let free = !(self.expanded || self.bar || self.calm) && self.surface == Surface::Floor && self.at_home();
         // Seeds from an adventure: plant them, one at a time.
         if free && self.garden_on && !self.garden.pouch.is_empty() && rand::rng().random_bool(0.6) {
             if let Some(plant) = self.plant_seed() {
@@ -1708,7 +2259,32 @@ impl Pet {
             self.berries -= 1;
             return self.eat_or_plant();
         }
+        // Puffed out after the zoomies; a good stretch after a nap.
+        if previous == Anim::Zoomies {
+            return Mode::Grounded { anim: Anim::Sit, until: Instant::now() + Duration::from_secs(5) };
+        }
         let mut rng = rand::rng();
+        let busy = self.expanded || self.bar || self.calm;
+        if previous == Anim::Sleep && !busy && rng.random_bool(0.6) {
+            return Mode::Grounded { anim: Anim::Stretch, until: Instant::now() + Duration::from_millis(2800) };
+        }
+        if !busy && !is_night() && !Anim::is_trick(previous) && rng.random_bool(self.playful.chance()) {
+            return self.show_off();
+        }
+        if !busy && previous != Anim::Walk && rng.random_bool(self.playful.chance() * 1.5) {
+            if let Some(walk) = self.go_see_cursor() {
+                return walk;
+            }
+        }
+        // Still on the edge between two screens: all the way over first.
+        if self.crossing.is_some() && !busy && self.surface == Surface::Floor {
+            return Mode::Grounded { anim: Anim::Walk, until: Instant::now() + Duration::from_secs(2) };
+        }
+        if !busy && self.surface == Surface::Floor && previous != Anim::Sleep && rng.random_bool(0.3) {
+            if let Some(to) = self.wants_screen() {
+                return self.go_to_screen(to);
+            }
+        }
         if let Some(harvest) = self.go_harvest() {
             return harvest;
         }
@@ -1791,13 +2367,92 @@ impl Pet {
         Mode::Grounded { anim, until: Instant::now() + Duration::from_secs_f64(secs) }
     }
 
+    /// Does one of its tricks.
+    fn show_off(&mut self) -> Mode {
+        let (energy, happiness) = self.mood.lock().map(|m| (m.energy / 100.0, m.happiness)).unwrap_or((0.7, 65.0));
+        let nearest = if self.feet_x() < (self.area.left + self.area.right) / 2.0 { -1 } else { 1 };
+        let outer = self.outer(nearest);
+        let all = tricks(energy, happiness, self.surface == Surface::Floor, outer);
+        let mut roll = rand::rng().random_range(0.0..all.iter().map(|t| t.1).sum());
+        for (anim, keen, ms) in all {
+            if roll < keen {
+                if anim == Anim::Hide {
+                    self.facing = nearest;
+                }
+                return Mode::Grounded { anim, until: Instant::now() + Duration::from_millis(ms) };
+            }
+            roll -= keen;
+        }
+        Mode::Grounded { anim: Anim::Stretch, until: Instant::now() + Duration::from_millis(2800) }
+    }
+
+    /// Hide and seek: scurries to the screen's edge and peeks in from behind
+    /// it. Point at it and you've found it; else it gives up after a while.
+    fn step_hide(&mut self, until: Instant, dt: f64) -> Mode {
+        let s = self.scale;
+        // `facing` is the way it runs, then flips to look back at you.
+        let left = self.feet_x() < (self.area.left + self.area.right) / 2.0;
+        let side = if left { -1.0 } else { 1.0 };
+        let (edge, show) = (if left { self.area.left } else { self.area.right }, 18.0 * s);
+        let target = edge - side * show - self.w / 2.0;
+        let gap = target - self.x;
+        let there = gap.abs() < 2.0 * s;
+        let step = RUN_SPEED * s * dt;
+        self.x += gap.clamp(-step, step);
+        self.facing = if there { -side as i8 } else { side as i8 };
+        let found = there && self.hovering == Some(true);
+        if !(found || self.expanded || self.calm || Instant::now() >= until) {
+            return Mode::Grounded { anim: Anim::Hide, until };
+        }
+        if found {
+            if let Ok(mut mood) = self.mood.lock() {
+                mood.cheer(8.0);
+            }
+        }
+        // Hops back in.
+        self.vx = -side * 260.0 * s;
+        self.vy = -420.0 * s;
+        self.jumping = true;
+        Mode::Airborne
+    }
+
+    /// Curious: the cursor is resting low down not far off, so it waddles over.
+    fn go_see_cursor(&mut self) -> Option<Mode> {
+        let (cx, cy) = self.cursor()?;
+        let s = self.scale;
+        let (dx, dy) = (cx - self.feet_x(), (self.y + self.h) - cy);
+        let news = self.looked_at.is_none_or(|(x, y)| (cx - x).hypot(cy - y) > 80.0 * s);
+        if !news || !(110.0 * s..700.0 * s).contains(&dx.abs()) || !(-20.0 * s..220.0 * s).contains(&dy) {
+            return None;
+        }
+        self.looked_at = Some((cx, cy));
+        self.facing = dx.signum() as i8;
+        let secs = ((dx.abs() / s - 80.0) / WALK_SPEED).clamp(1.0, 8.0);
+        Some(Mode::Grounded { anim: Anim::Walk, until: Instant::now() + Duration::from_secs_f64(secs) })
+    }
+
     fn dance(&self) -> Mode {
         let secs = rand::rng().random_range(6.0..12.0);
         Mode::Grounded { anim: Anim::Dance, until: Instant::now() + Duration::from_secs_f64(secs) }
     }
 
-    fn toy_bounds(&self) -> Bounds {
-        Bounds { left: self.area.left, top: self.area.top, right: self.area.right, bottom: self.area.bottom }
+    /// The room the toy has: the screen it's on, without a wall where it can
+    /// roll on to the next one.
+    fn toy_bounds(&self, toy: &Toy) -> Bounds {
+        let on = screens::at(&self.screens, toy.x, toy.y, self.screen);
+        let Some(a) = self.screens.get(on).map(|s| s.work) else {
+            return Bounds { left: self.area.left, top: self.area.top, right: self.area.right, bottom: self.area.bottom };
+        };
+        let open = |side: i8| {
+            screens::beside(&self.screens, on, side, toy.y)
+                .is_some_and(|i| !self.is_filled(i) && toy.bottom(self.scale) <= self.screens[i].work.bottom + STEP * self.scale)
+        };
+        Bounds {
+            left: if open(-1) { f64::MIN } else { a.left },
+            top: a.top,
+            right: if open(1) { f64::MAX } else { a.right },
+            bottom: a.bottom,
+        }
     }
 
     /// Tosses the toy out from just above Mochi's head.
@@ -1806,6 +2461,11 @@ impl Pet {
         let x = (self.feet_x() + self.facing as f64 * 60.0 * s).clamp(self.area.left + 30.0 * s, self.area.right - 30.0 * s);
         let y = (self.y + self.h - 130.0 * s).max(self.area.top + 30.0 * s);
         self.toy = Some(Toy::new(kind, x, y, self.facing as f64 * 220.0 * s, -350.0 * s));
+        if self.toy_win.is_none() {
+            self.toy_win = desktop::overlay(&self.app, "toy", "Mochi's toy", (toy::TOY_WINDOW, toy::TOY_WINDOW), desktop::Layer::Toy);
+            self.toy_ignoring = None;
+            self.size_toy_window();
+        }
         self.toy_sent = None;
         self.toy_last_pos = None;
         self.play_until = None;
@@ -1817,8 +2477,8 @@ impl Pet {
 
     fn put_toy_away(&mut self) {
         self.toy = None;
-        if let Some(w) = &self.toy_win {
-            let _ = w.hide();
+        if let Some(w) = self.toy_win.take() {
+            let _ = w.destroy();
         }
         if let Mode::Grounded { anim: Anim::Chase | Anim::Kick, .. } = self.mode {
             self.mode = Mode::Grounded { anim: Anim::Idle, until: Instant::now() + Duration::from_secs(2) };
@@ -1827,17 +2487,24 @@ impl Pet {
 
     /// Runs the toy's physics and keeps its window in step.
     fn step_toy(&mut self, dt: f64, cursor: Option<(f64, f64)>) {
-        let (scale, area) = (self.scale, self.toy_bounds());
+        let Some(mut toy) = self.toy.take() else { return };
+        let (scale, area) = (self.scale, self.toy_bounds(&toy));
         let held = input::left_button_down();
-        let Some(toy) = self.toy.as_mut() else { return };
         toy.step(dt, scale, area, &self.platforms, cursor, held);
-        let Some(win) = &self.toy_win else { return };
+        self.show_toy(&toy, scale, cursor);
+        self.toy = Some(toy);
+    }
+
+    /// Puts the toy's window where the toy is.
+    fn show_toy(&mut self, toy: &Toy, scale: f64, cursor: Option<(f64, f64)>) {
+        let Some(win) = self.toy_win.clone() else { return };
         let pos = ((toy.x - self.toy_size.0 / 2.0).round() as i32, (toy.y - self.toy_size.1 / 2.0).round() as i32);
-        if self.toy_last_pos != Some(pos) && win.set_position(PhysicalPosition::new(pos.0, pos.1)).is_ok() {
+        if self.toy_last_pos != Some(pos) && self.move_window(&win, pos.0 as f64, pos.1 as f64, self.toy_size.1, screens::at(&self.screens, toy.x, toy.y, self.screen)) {
             self.toy_last_pos = Some(pos);
         }
         let over = cursor.is_some_and(|(cx, cy)| toy.contains(cx, cy, scale)) || toy.dragging();
-        if self.toy_ignoring != Some(!over) && win.set_ignore_cursor_events(!over).is_ok() {
+        // On Linux the toy always takes the pointer: nothing says when it's near.
+        if !cfg!(target_os = "linux") && self.toy_ignoring != Some(!over) && win.set_ignore_cursor_events(!over).is_ok() {
             self.toy_ignoring = Some(!over);
         }
         // The spin, a few times a second, is all the toy window needs to draw.
@@ -1877,6 +2544,10 @@ impl Pet {
         }
         let rise = self.y + self.h - toy.bottom(s);
         let (tx, toy_bottom) = (toy.x, toy.bottom(s));
+        // On the next screen: after it, over the edge.
+        if screens::at(&self.screens, toy.x, toy.y, self.screen) != self.screen {
+            return Some(Mode::Grounded { anim: Anim::Chase, until: now + Duration::from_secs(12) });
+        }
         if rise.abs() < 12.0 * s {
             return Some(Mode::Grounded { anim: Anim::Chase, until: now + Duration::from_secs(6) });
         }
@@ -1995,7 +2666,7 @@ impl Pet {
     /// 40% of the time) if there's room on the ground, else keep it for
     /// cooking or eat it.
     fn eat_or_plant(&mut self) -> Mode {
-        let on_floor = self.surface == Surface::Floor;
+        let on_floor = self.surface == Surface::Floor && self.at_home();
         let spot = self.garden.free_spot(self.garden_x(), self.garden_width());
         let plant = self.garden_on && (self.garden.plants.is_empty() || rand::rng().random_bool(0.4));
         match spot {
@@ -2010,7 +2681,7 @@ impl Pet {
 
     /// Now and then, wander over to a plant with a ripe strawberry.
     fn go_harvest(&mut self) -> Option<Mode> {
-        if !self.garden_on || self.expanded || self.bar || self.calm || self.surface != Surface::Floor || !rand::rng().random_bool(0.35) {
+        if !self.garden_on || !self.at_home() || self.expanded || self.bar || self.calm || self.surface != Surface::Floor || !rand::rng().random_bool(0.35) {
             return None;
         }
         // Mint and moonflower petals go in the backpack, so only while there's room.
@@ -2034,7 +2705,7 @@ impl Pet {
             Some(Task::Nap) => self.cottage.then_some(NAP_BY_COTTAGE * self.size),
             None => None,
         };
-        let Some(target) = target.filter(|_| Instant::now() < until && self.surface == Surface::Floor) else {
+        let Some(target) = target.filter(|_| Instant::now() < until && self.surface == Surface::Floor && self.at_home()) else {
             return match self.drop_task() {
                 Some(mode) => mode,
                 None => self.next_action(anim),
@@ -2082,30 +2753,43 @@ impl Pet {
         self.facing = if dx > 0.0 { 1 } else { -1 };
         let step = WALK_SPEED * 1.6 * self.scale * dt;
         self.x += self.facing as f64 * step.min(dx.abs());
-        if self.x < min_x || self.x > max_x {
-            self.x = self.x.clamp(min_x, max_x);
-        }
+        self.fence(min_x, max_x, dt);
         Mode::Grounded { anim, until }
     }
 
     /// Runs toward the toy and kicks it when close.
     fn step_chase(&mut self, until: Instant, min_x: f64, max_x: f64, dt: f64) -> Mode {
-        let s = self.scale;
-        let feet = self.y + self.h;
-        let fx = self.feet_x();
-        let Some(toy) = self.toy.as_mut() else { return self.next_action(Anim::Chase) };
-        if toy.dragging() || !toy.grounded && toy.vy.abs() > 50.0 * s || Instant::now() >= until {
-            return self.next_action(Anim::Chase);
-        }
-        let dx = toy.x - fx;
-        let level = (toy.bottom(s) - feet).abs() < 30.0 * s;
-        let reach = (BODY_W / 2.0 + toy::TOY_R) * s * 0.85;
-        if level && dx.abs() < reach && toy.kind == ToyKind::Strawberry {
+        let Some(mut toy) = self.toy.take() else { return self.next_action(Anim::Chase) };
+        let mode = self.chase(&mut toy, until, min_x, max_x, dt);
+        if mode.is_none() && toy.kind == ToyKind::Strawberry && self.caught(&toy) {
             // Food isn't kicked: pick it up, then eat it or plant it.
             self.put_toy_away();
             return self.eat_or_plant();
         }
-        if level && dx.abs() < reach {
+        self.toy = Some(toy);
+        mode.unwrap_or_else(|| self.next_action(Anim::Chase))
+    }
+
+    /// Close enough to the toy to kick it.
+    fn caught(&self, toy: &Toy) -> bool {
+        let s = self.scale;
+        let level = (toy.bottom(s) - (self.y + self.h)).abs() < 30.0 * s;
+        level && (toy.x - self.feet_x()).abs() < (BODY_W / 2.0 + toy::TOY_R) * s * 0.85
+    }
+
+    /// One step of the chase; None when it's over.
+    fn chase(&mut self, toy: &mut Toy, until: Instant, min_x: f64, max_x: f64, dt: f64) -> Option<Mode> {
+        let s = self.scale;
+        let feet = self.y + self.h;
+        let fx = self.feet_x();
+        if toy.dragging() || !toy.grounded && toy.vy.abs() > 50.0 * s || Instant::now() >= until {
+            return None;
+        }
+        let dx = toy.x - fx;
+        if self.caught(toy) {
+            if toy.kind == ToyKind::Strawberry {
+                return None;
+            }
             let mut rng = rand::rng();
             let dir = if dx.abs() < 2.0 { self.facing as f64 } else { dx.signum() };
             toy.kick(dir * rng.random_range(450.0..950.0) * s, -rng.random_range(250.0..700.0) * s);
@@ -2113,12 +2797,11 @@ impl Pet {
             if let Ok(mut mood) = self.mood.lock() {
                 mood.cheer(1.0);
             }
-            return Mode::Grounded { anim: Anim::Kick, until: Instant::now() + Duration::from_millis(550) };
+            return Some(Mode::Grounded { anim: Anim::Kick, until: Instant::now() + Duration::from_millis(550) });
         }
         self.facing = if dx >= 0.0 { 1 } else { -1 };
         self.x += self.facing as f64 * RUN_SPEED * s * dt;
-        if self.x <= min_x || self.x >= max_x {
-            self.x = self.x.clamp(min_x, max_x);
+        if self.fence(min_x, max_x, dt) {
             // At a window's edge with the toy below: hop down after it.
             if let Surface::Window { .. } = self.surface {
                 if toy.bottom(s) > feet + 20.0 * s {
@@ -2126,12 +2809,20 @@ impl Pet {
                     self.vy = -300.0 * s;
                     self.jumping = true;
                     self.surface = Surface::Floor;
-                    return Mode::Airborne;
+                    return Some(Mode::Airborne);
                 }
             }
-            return Mode::Grounded { anim: Anim::Idle, until: Instant::now() + Duration::from_millis(800) };
+            // It rolled onto the next screen.
+            if screens::at(&self.screens, toy.x, toy.y, self.screen) != self.screen {
+                match self.cross(self.facing) {
+                    Some(Some(leap)) => return Some(leap),
+                    Some(None) => return Some(Mode::Grounded { anim: Anim::Chase, until }),
+                    None => {}
+                }
+            }
+            return Some(Mode::Grounded { anim: Anim::Idle, until: Instant::now() + Duration::from_millis(800) });
         }
-        Mode::Grounded { anim: Anim::Chase, until }
+        Some(Mode::Grounded { anim: Anim::Chase, until })
     }
 
     /// One of the current weather's moments, if there's weather to react to.
@@ -2234,7 +2925,7 @@ impl Pet {
             self.facing = -side;
             return Mode::Grounded { anim: Anim::Happy, until: Instant::now() + Duration::from_millis(900) };
         }
-        if self.y <= target || self.y <= self.area.top {
+        if self.y <= target || self.y <= self.ceiling() {
             let hang = Duration::from_secs_f64(rand::rng().random_range(3.0..7.0));
             return Mode::Climbing { side, target, hang_until: Some(Instant::now() + hang) };
         }
@@ -2261,7 +2952,7 @@ impl Pet {
     fn update_click_through(&mut self, cursor: Option<(f64, f64)>) {
         let hovering = cursor.is_some_and(|(cx, cy)| {
             let lx = (cx - self.x) / self.dpi;
-            let ly = (cy - self.y) / self.dpi;
+            let ly = (cy - self.window_top()) / self.dpi;
             self.regions
                 .lock()
                 .map(|r| r.iter().any(|r| lx >= r.x && lx <= r.x + r.w && ly >= r.y && ly <= r.y + r.h))
@@ -2272,7 +2963,8 @@ impl Pet {
             self.hovering = Some(hovering);
         }
         let ignore = !(hovering || matches!(self.mode, Mode::Dragging(_)));
-        if self.ignoring != Some(ignore) && self.win.set_ignore_cursor_events(ignore).is_ok() {
+        // On Linux the window's input region does this (see desktop.rs).
+        if !cfg!(target_os = "linux") && self.ignoring != Some(ignore) && self.win.set_ignore_cursor_events(ignore).is_ok() {
             self.ignoring = Some(ignore);
         }
     }
@@ -2298,8 +2990,8 @@ impl Pet {
     }
 
     fn apply_position(&mut self) {
-        let pos = (self.x.round() as i32, self.y.round() as i32);
-        if self.last_pos != Some(pos) && self.win.set_position(PhysicalPosition::new(pos.0, pos.1)).is_ok() {
+        let pos = (self.x.round() as i32, self.window_top().round() as i32);
+        if self.last_pos != Some(pos) && self.move_window(&self.win, pos.0 as f64, pos.1 as f64, self.h, self.screen) {
             self.last_pos = Some(pos);
             self.moved_at = Instant::now();
         }
@@ -2314,6 +3006,7 @@ impl Pet {
             _ if self.exploring && !self.live => Anim::Away,
             Mode::Grounded { anim, .. } => *anim,
             Mode::Airborne if self.carrying.is_some() => Anim::HoldWord,
+            Mode::Airborne if self.floating => Anim::Float,
             Mode::Airborne if self.jumping => Anim::Jump,
             Mode::Airborne => Anim::Fall,
             Mode::Dragging(Drag { pick: Pick::Reading(_), .. }) => Anim::Peek,
@@ -2336,7 +3029,7 @@ impl Pet {
             .unwrap_or((Feel::Content, false));
         let held = self.held.filter(|_| matches!(anim, Anim::Carry | Anim::Eat | Anim::Stash | Anim::Dig));
         let item = self.moment_item.filter(|_| matches!(anim, Anim::GearPlay | Anim::CharmPlay | Anim::HatPlay));
-        let state = PetState { anim, facing: self.facing, feel, tired, held, item, edge: self.edge };
+        let state = PetState { anim, facing: self.facing, feel, tired, held, item, edge: self.edge, below: self.below };
         if self.last_sent.map(|s| s.anim) != Some(anim) {
             #[cfg(debug_assertions)]
             eprintln!("[pet] {anim:?} at ({:.0}, {:.0}) area {:?}", self.x, self.y, (self.area.left, self.area.top, self.area.right, self.area.bottom));
@@ -2363,21 +3056,31 @@ impl Pet {
     /// The place's scenery around Mochi while it walks a trip on the
     /// taskbar: a click-through strip behind it, along the bottom.
     fn place_trail(&mut self, anim: Anim) {
-        let Some(win) = &self.trail_win else { return };
+        if !self.exploring && self.trail_win.is_some() {
+            Self::close_scenery(&mut self.trail_win);
+            self.trail_shown = None;
+            self.trail_geometry = None;
+            self.trail_sent = None;
+        }
         let show = self.exploring
             && self.live
             && self.surface == Surface::Floor
             && matches!(self.mode, Mode::Grounded { .. })
             && matches!(anim, Anim::Trek | Anim::LookAround | Anim::Happy);
+        if show && self.trail_win.is_none() {
+            self.trail_win = desktop::overlay(&self.app, "trail", "Mochi's trail", TRAIL_SIZE, desktop::Layer::Scenery);
+            self.stack_windows();
+        }
+        let Some(win) = &self.trail_win else { return };
         if show {
             let (w, h) = ((TRAIL_SIZE.0 * self.scale).round(), (TRAIL_SIZE.1 * self.scale).round());
             let max_left = (self.area.right - w).max(self.area.left);
             let left = (self.feet_x() - w / 2.0).clamp(self.area.left, max_left);
             let geo = (left as i32, (self.area.bottom - h) as i32, w as u32, h as u32);
             if self.trail_geometry != Some(geo) {
-                let _ = win.set_size(PhysicalSize::new(geo.2, geo.3));
-                let _ = win.set_position(PhysicalPosition::new(geo.0, geo.1));
-                let _ = win.set_ignore_cursor_events(true);
+                self.size_window(win, geo.2 as f64, geo.3 as f64);
+                self.move_window(win, geo.0 as f64, geo.1 as f64, geo.3 as f64, self.screen);
+                pass_clicks(win);
                 self.trail_geometry = Some(geo);
             }
             let state = TrailState { walking: anim == Anim::Trek, mochi_x: ((self.feet_x() - left) / self.scale).round() };
@@ -2425,6 +3128,19 @@ fn set_owner(win: &WebviewWindow, owner: &WebviewWindow) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn near_the_top_things_open_below_mochi() {
+        let screen = Area { left: 0.0, top: 38.0, right: 1512.0, bottom: 900.0 };
+        // Head at the menu bar: no room for the tray above.
+        assert!(opens_below(38.0 + BODY_H, PET_SIZE.1, screen));
+        // Room for the tray, but not for the chat.
+        assert!(!opens_below(300.0, PET_SIZE.1, screen));
+        assert!(opens_below(300.0, CHAT_SIZE.1, screen));
+        // On the floor, always above, even on a screen too short for the chat.
+        assert!(!opens_below(900.0, CHAT_SIZE.1, screen));
+        assert!(!opens_below(360.0, CHAT_SIZE.1, Area { bottom: 360.0, ..screen }));
+    }
 
     #[test]
     fn the_window_fits_mochi_at_every_size() {
