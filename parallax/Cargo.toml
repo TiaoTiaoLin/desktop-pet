@@ -1,0 +1,46 @@
+[package]
+name = "parallax-mochi"
+version = "0.1.0"
+description = "Mochi drawn natively with Parallax: a test against the Tauri app"
+edition = "2024"
+license = "MIT"
+publish = false
+
+# On its own, not part of the Tauri app's build.
+[workspace]
+members = ["shim/tauri", "shim/tauri-macros", "shim/tauri-build", "shim/plugins/*"]
+
+# Mochi's backend is ../src-tauri as it is. In here, the Tauri it asks for is a
+# small stand-in built on Parallax.
+[patch.crates-io]
+tauri = { path = "shim/tauri" }
+tauri-build = { path = "shim/tauri-build" }
+tauri-plugin-autostart = { path = "shim/plugins/autostart" }
+tauri-plugin-dialog = { path = "shim/plugins/dialog" }
+tauri-plugin-global-shortcut = { path = "shim/plugins/global-shortcut" }
+tauri-plugin-updater = { path = "shim/plugins/updater" }
+
+[dependencies]
+parallax = "0.10"
+desktop-pet = { path = "../src-tauri" }
+tauri = { path = "shim/tauri" }
+rand = "0.9"
+serde_json = "1"
+raw-window-handle = "0.6"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
+core-graphics = "0.25"
+objc2 = "0.6"
+objc2-foundation = "0.3"
+
+# The same settings as the Tauri app, so the sizes compare.
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true
+
+[profile.release.build-override]
+strip = false
