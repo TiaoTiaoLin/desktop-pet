@@ -1,6 +1,7 @@
 //! Pastel Cake: every surface is a piece of fondant, flat colour traced in
 //! piped ink. `src/cake/` in the web app.
-pub mod ink;
+pub mod controls;
+mod ink;
 mod slice;
 mod ui;
 
@@ -17,6 +18,7 @@ use serde_json::Value;
 use crate::art::{Art, Scene, Sheet, Vars};
 use ink::{Ink, P, Traced, frost_edge, hash, inked, round_rect};
 pub use slice::{baking_cake, baking_step};
+pub use controls::*;
 pub use ui::*;
 
 macro_rules! colours {

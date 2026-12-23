@@ -11,7 +11,7 @@ const require = createRequire(join(src, "x.js"));
 const { rolldown } = await import(pathToFileURL(require.resolve("rolldown")));
 
 // Small parts that their files keep to themselves.
-const PRIVATE = {
+const PRIVATE = { "ui.tsx": ["BigCherry"],
   "Pet.tsx": ["Eyes", "Mouth", "momentFace", "HeldWord", "Signpost", "CakeSlice"],
   "GardenView.tsx": ["PlantArt", "SeasonTouch", "HolidayTouch", "Shelby", "FriendVisit"],
   "ToyView.tsx": ["Ball"],
@@ -38,6 +38,8 @@ import { SpriteArt, hillY } from "${src}/Scenery.tsx";
 import { CritterArt, DRAWN } from "${src}/Critters.tsx";
 import { THEMES, SEASONLESS, SEASON_LINES, HOLIDAY_LINES, seasonal } from "${src}/TrailView.tsx";
 import { Cottage, GLOW } from "${src}/Home.tsx";
+import MochiPortrait from "${src}/MochiPortrait.tsx";
+import { BigCherry, Cherry } from "${src}/cake/ui.tsx";
 export const out = {};
 const put = (name, C, props = {}) => { try { out[name] = r(h(C, props)); } catch (e) { console.error(name, e.message); } };
 const ANIMS = ${JSON.stringify(anims())};
@@ -58,6 +60,9 @@ for (const kind of ${JSON.stringify(kinds())}) { put("held/" + kind, HeldItem, {
 for (const [k, C] of Object.entries({ ...T, Book: M.Book, Ladybug: M.Ladybug, Signpost, CakeSlice })) put("part/" + k, C);
 put("part/HoopBack", T.Hoop, { back: true });
 for (const name of ${JSON.stringify(icons())}) put("icon/" + name, Icon, { name });
+for (const pose of ["voice", "weather", "study", "box", "away"]) for (const talking of [false, true]) put("portrait/" + pose + (talking ? "/talking" : ""), MochiPortrait, pose === "away" ? { away: true, talking } : { pose, talking });
+put("cherry", Cherry);
+put("cherry/big", BigCherry);
 out["icon/cross"] = '<svg class="icon" viewBox="0 0 24 24"><path class="line bare" d="M5 5L19 19M19 5L5 19" style="stroke-width:3.6"></path></svg>';
 put("icon/ears", EarsIcon, { perked: true });
 put("icon/ears-rest", EarsIcon, { perked: false });

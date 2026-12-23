@@ -1,7 +1,7 @@
 //! Pastel Cake's controls: `ui.tsx`.
 use std::time::Duration;
 
-use parallax::gpui::{Animation, AnimationExt as _, AnyElement, AnyView, App, Context, Div, ElementId, Entity, FontWeight, Hsla, IntoElement, Render, SharedString, Stateful, Window, accesskit::Role, div, prelude::*, px, transparent_black};
+use parallax::gpui::{Animation, AnimationExt as _, AnyElement, AnyView, App, BoxShadow, Context, Div, ElementId, Entity, FontWeight, Hsla, IntoElement, Render, SharedString, Stateful, Window, accesskit::Role, div, prelude::*, px, transparent_black};
 use parallax::widgets::text_field::{TextField, TextFieldPart};
 use parallax::widgets::{State, StateStyle};
 
@@ -170,6 +170,12 @@ pub fn pop_in(id: impl Into<ElementId>, from: f32, ms: u64, el: Div, cx: &App) -
 
 /// A switch: its name and a note on the left, the switch on the right.
 pub fn toggle_row(id: &'static str, on: bool, label: impl Into<SharedString>, note: Option<SharedString>, disabled: bool, sub: bool, cx: &App, change: impl Fn(bool, &mut Window, &mut App) + 'static) -> Stateful<Div> {
+    toggle_row_with(id, on, label, None, note, disabled, sub, cx, change)
+}
+
+/// The same, with a word or two in small type after its name.
+#[allow(clippy::too_many_arguments)]
+pub fn toggle_row_with(id: &'static str, on: bool, label: impl Into<SharedString>, extra: Option<SharedString>, note: Option<SharedString>, disabled: bool, sub: bool, cx: &App, change: impl Fn(bool, &mut Window, &mut App) + 'static) -> Stateful<Div> {
     let c = colours(cx);
     let label = label.into();
     let skin = |fill| Skin::new("tg", fill).depth(3.).radius(14.).line(2.1);
@@ -200,7 +206,7 @@ pub fn toggle_row(id: &'static str, on: bool, label: impl Into<SharedString>, no
                 .flex()
                 .flex_col()
                 .gap(px(1.))
-                .child(div().text_size(px(14.5)).line_height(px(19.6)).when(disabled, |s| s.opacity(0.5)).child(label))
+                .child(div().text_size(px(14.5)).line_height(px(19.6)).when(disabled, |s| s.opacity(0.5)).flex().flex_wrap().items_baseline().gap_x(px(5.)).child(label).children(extra.map(|e| div().text_size(px(12.5)).text_color(c.muted).child(e))))
                 .when_some(note, |s, n| s.child(div().text_size(px(12.5)).line_height(px(17.5)).text_color(c.muted).child(n))),
         )
         .child(switch.when(disabled, |s| s.opacity(0.5)));
@@ -230,4 +236,24 @@ pub fn field_box(field: &Entity<TextField>, high: f32, cx: &App) -> Div {
         .items_center()
         .child(Skin::piped('s', colours(cx).card).layer())
         .child(div().relative().flex_1().min_w_0().child(field.clone()))
+}
+
+/// A piped button of any size, with whatever you put on it: `pad` is its
+/// padding across and down, `text` the size of its words.
+pub fn plain(id: impl Into<ElementId>, t: Tone, label: impl Into<SharedString>, content: impl IntoElement, pad: (f32, f32), text: f32, cx: &App) -> Stateful<Div> {
+    let (fill, ink) = tone(t, cx);
+    let body = div()
+        .px(px(pad.0))
+        .pt(px(pad.1))
+        .pb(px((pad.1 - 3.).max(0.)))
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(px(5.))
+        .text_size(px(text))
+        .line_height(px(text * 1.5))
+        .text_color(ink)
+        .child(content);
+    let ring = BoxShadow { color: colours(cx).cherry, offset: Default::default(), blur_radius: px(0.), spread_radius: px(2.), inset: false };
+    press(id.into(), label.into(), Skin::piped('b', fill), body).rounded(px(11.)).focus_visible(move |s| s.shadow(vec![ring]))
 }

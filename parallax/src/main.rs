@@ -7,6 +7,7 @@ mod journal;
 mod learn;
 mod memories;
 mod pet;
+mod prefs;
 mod scenery;
 mod voice;
 
@@ -26,6 +27,8 @@ fn view(label: &str, query: &str, window: &mut Window, cx: &mut App) -> AnyView 
         "journal" => cx.new(|cx| journal::Journal::new(query, window, cx)).into(),
         "learn" => cx.new(|cx| learn::Learn::new(query, window, cx)).into(),
         "memories" => cx.new(|cx| memories::Memories::new(window, cx)).into(),
+        "settings" => cx.new(|cx| prefs::Settings::new(window, cx)).into(),
+        "setup" => cx.new(|cx| prefs::Setup::new(window, cx)).into(),
         "garden" => cx.new(scenery::Garden::new).into(),
         "toy" => cx.new(scenery::Toy::new).into(),
         "trail" => cx.new(scenery::Trail::new).into(),
