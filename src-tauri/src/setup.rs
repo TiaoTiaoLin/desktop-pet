@@ -32,7 +32,7 @@ pub enum Part {
 enum Unpack {
     /// Keep the file as it is, in this folder (relative to the data folder).
     Into(&'static str),
-    /// A zip of llama.cpp: unpack into llama/ and flatten.
+    /// A zip (or, off Windows, a .tar.gz) of llama.cpp: unpack into llama/ and flatten.
     LlamaZip,
     /// A .tar.bz2 of a voice model: unpack into models/voice.
     VoiceArchive,
@@ -45,11 +45,27 @@ pub enum Build {
     Cuda,
     /// AMD and Intel graphics (and NVIDIA ones too, more slowly).
     Vulkan,
+    /// Macs with Apple silicon.
+    Metal,
+    /// Intel Macs: on the processor.
+    MacIntel,
+    /// Linux, on any graphics card with a Vulkan driver.
+    LinuxVulkan,
+    LinuxArm,
 }
 
-/// CUDA when NVIDIA's driver is installed (it puts nvcuda.dll in System32),
+/// The program that runs the chat model.
+pub const LLAMA_SERVER: &str = if cfg!(windows) { "llama-server.exe" } else { "llama-server" };
+
+/// On Windows, CUDA when NVIDIA's driver is installed (it puts nvcuda.dll in System32),
 /// otherwise Vulkan, which AMD and Intel drivers support.
 pub fn build() -> Build {
+    if cfg!(target_os = "macos") {
+        return if cfg!(target_arch = "aarch64") { Build::Metal } else { Build::MacIntel };
+    }
+    if cfg!(target_os = "linux") {
+        return if cfg!(target_arch = "aarch64") { Build::LinuxArm } else { Build::LinuxVulkan };
+    }
     static BUILD: std::sync::OnceLock<Build> = std::sync::OnceLock::new();
     *BUILD.get_or_init(|| {
         let system = std::env::var("SystemRoot").map(|r| PathBuf::from(r).join("System32")).unwrap_or_default();
@@ -114,6 +130,42 @@ const DOWNLOADS: &[Download] = &[
         url: "https://github.com/ggml-org/llama.cpp/releases/download/b13097/llama-b13097-bin-win-vulkan-x64.zip",
         sha: "eefb0e6c7ebb5af521d68ea5733dba62e89f30c503e2fd0a4d8706b015653de4",
         size: 38_725_523,
+        unpack: Unpack::LlamaZip,
+    },
+    Download {
+        build: Some(Build::Metal),
+        part: Part::Chat,
+        name: "llama-b13097-bin-macos-arm64.tar.gz",
+        url: "https://github.com/ggml-org/llama.cpp/releases/download/b13097/llama-b13097-bin-macos-arm64.tar.gz",
+        sha: "8223111b14345630d64b50887d773313b8f85b101914b73b644b90beedcd2696",
+        size: 17_239_547,
+        unpack: Unpack::LlamaZip,
+    },
+    Download {
+        build: Some(Build::MacIntel),
+        part: Part::Chat,
+        name: "llama-b13097-bin-macos-x64.tar.gz",
+        url: "https://github.com/ggml-org/llama.cpp/releases/download/b13097/llama-b13097-bin-macos-x64.tar.gz",
+        sha: "46f933723a0e83a5a3fcf849952c117adcbb11575d40f0272a5cdc79c6189251",
+        size: 12_819_708,
+        unpack: Unpack::LlamaZip,
+    },
+    Download {
+        build: Some(Build::LinuxVulkan),
+        part: Part::Chat,
+        name: "llama-b13097-bin-ubuntu-vulkan-x64.tar.gz",
+        url: "https://github.com/ggml-org/llama.cpp/releases/download/b13097/llama-b13097-bin-ubuntu-vulkan-x64.tar.gz",
+        sha: "ee74fdb7a94dff7bf3c89375bbbf87501298d3638ca7e13da785bb1bc83fa285",
+        size: 36_648_782,
+        unpack: Unpack::LlamaZip,
+    },
+    Download {
+        build: Some(Build::LinuxArm),
+        part: Part::Chat,
+        name: "llama-b13097-bin-ubuntu-vulkan-arm64.tar.gz",
+        url: "https://github.com/ggml-org/llama.cpp/releases/download/b13097/llama-b13097-bin-ubuntu-vulkan-arm64.tar.gz",
+        sha: "01a71b751728c6b83fccb0c4b421ce336960d14f8c190d6c1b1abf7bec24b827",
+        size: 29_400_215,
         unpack: Unpack::LlamaZip,
     },
     // Qwen3.5-4B (Apache 2.0, Qwen), as converted for llama.cpp by Unsloth
@@ -413,7 +465,7 @@ fn data_dir(app: &AppHandle) -> Option<PathBuf> {
 fn installed(root: &Path, d: &Download) -> bool {
     match d.unpack {
         Unpack::Into(dir) => root.join(dir).join(d.name).is_file(),
-        // The main zip leaves llama-server.exe; the CUDA runtime zip leaves cudart DLLs.
+        // The main archive leaves llama-server; the CUDA runtime zip leaves cudart DLLs.
         Unpack::LlamaZip => {
             let dir = root.join("llama");
             if d.name.starts_with("cudart") {
@@ -421,7 +473,7 @@ fn installed(root: &Path, d: &Download) -> bool {
                     .map(|mut e| e.any(|f| f.is_ok_and(|f| f.file_name().to_string_lossy().starts_with("cudart"))))
                     .unwrap_or(false)
             } else {
-                dir.join("llama-server.exe").is_file()
+                dir.join(LLAMA_SERVER).is_file()
             }
         }
         Unpack::VoiceArchive => {
@@ -484,9 +536,13 @@ async fn unpack(root: &Path, d: &Download, file: &Path) -> Result<(), String> {
     }
 }
 
-/// Unpacks a .zip or .tar.bz2 with Windows' own tar (bsdtar handles both).
+/// Unpacks a .zip, .tar.gz or .tar.bz2 with the system's own tar (Windows'
+/// is bsdtar, which handles zips too; elsewhere there are no zips).
 async fn extract(archive: &Path, dest: &Path) -> Result<(), String> {
     tokio::fs::create_dir_all(dest).await.map_err(|e| e.to_string())?;
+    #[cfg(not(windows))]
+    let tar = "tar";
+    #[cfg(windows)]
     let tar = std::env::var("SystemRoot").map(|r| PathBuf::from(r).join("System32").join("tar.exe")).unwrap_or_else(|_| "tar.exe".into());
     let mut cmd = tokio::process::Command::new(tar);
     cmd.arg("-xf").arg(archive).arg("-C").arg(dest);
@@ -504,14 +560,14 @@ async fn extract(archive: &Path, dest: &Path) -> Result<(), String> {
 }
 
 /// Some llama.cpp zips nest everything in a folder: move it up so
-/// llama-server.exe sits directly in llama/.
+/// llama-server sits directly in llama/.
 fn flatten_llama(dest: &Path) -> std::io::Result<()> {
-    if dest.join("llama-server.exe").is_file() {
+    if dest.join(LLAMA_SERVER).is_file() {
         return Ok(());
     }
     for entry in std::fs::read_dir(dest)? {
         let dir = entry?.path();
-        if dir.join("llama-server.exe").is_file() {
+        if dir.join(LLAMA_SERVER).is_file() {
             for f in std::fs::read_dir(&dir)? {
                 let f = f?.path();
                 let _ = std::fs::rename(&f, dest.join(f.file_name().unwrap_or_default()));
@@ -530,6 +586,8 @@ mod tests {
     fn sizes_add_up_to_what_the_window_promises() {
         assert_eq!(part_size_for(Part::Chat, Build::Cuda), 4_075_067_178);
         assert_eq!(part_size_for(Part::Chat, Build::Vulkan), 3_452_087_027);
+        assert_eq!(part_size_for(Part::Chat, Build::Metal), upgrade_size() + 17_239_547);
+        assert_eq!(part_size_for(Part::Chat, Build::LinuxVulkan), upgrade_size() + 36_648_782);
         // An upgrade fetches only the model and its image encoder.
         assert_eq!(upgrade_size(), 3_413_361_504);
         // The files setup fetches are the model Mochi runs first.
@@ -545,10 +603,10 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("pet-flatten-{}", std::process::id()));
         let nested = dir.join("llama-b1-bin");
         std::fs::create_dir_all(&nested).unwrap();
-        std::fs::write(nested.join("llama-server.exe"), b"x").unwrap();
+        std::fs::write(nested.join(LLAMA_SERVER), b"x").unwrap();
         std::fs::write(nested.join("ggml.dll"), b"x").unwrap();
         flatten_llama(&dir).unwrap();
-        assert!(dir.join("llama-server.exe").is_file() && dir.join("ggml.dll").is_file());
+        assert!(dir.join(LLAMA_SERVER).is_file() && dir.join("ggml.dll").is_file());
         assert!(!nested.exists());
         let _ = std::fs::remove_dir_all(&dir);
     }

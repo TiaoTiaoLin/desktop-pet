@@ -2,41 +2,31 @@
    headings, bookmark tabs that stay in reach, diary entries and stickers. */
 
 .journal {
-  --paper: #fbf6ec;
-  --page: #fffdf8;
-  --line: #eadfca;
-  --line-soft: #f2eadb;
-  --ink: #3b2f4a;
-  --ink-soft: #8a7f99;
-  --plum: #6b5a86;
-  --hand: "Segoe Print", "Ink Free", "KaiTi", "STKaiti", cursive;
   padding-top: 16px;
-  background-color: var(--paper);
+  background-color: var(--bg);
   /* A faint dot grid, like a bullet journal. */
   background-image: radial-gradient(rgba(150, 125, 90, 0.16) 1px, transparent 1.2px);
   background-size: 16px 16px;
-  color: #2d2438;
+  color: var(--text);
 }
 html:has(.journal),
 html:has(.journal) body,
 html:has(.journal) #root {
-  background: #fbf6ec;
+  background: var(--tint);
 }
 .journal h1 {
-  font: 700 21px/1.2 var(--hand);
-  color: var(--ink);
+  font: 600 21px/1.2 var(--font);
+  color: var(--text);
 }
 .journal h2 {
   margin: 20px 0 8px;
-  font: 700 15px/1.3 var(--hand);
-  text-transform: none;
-  letter-spacing: 0;
-  color: var(--plum);
+  font: 600 15px/1.3 var(--font);
+  color: var(--text);
 }
 .journal .hint,
 .journal .meta,
 .journal .empty {
-  color: var(--ink-soft);
+  color: var(--muted);
 }
 
 /* ---------- Cover: Mochi, the title and its power ---------- */
@@ -53,58 +43,55 @@ html:has(.journal) #root {
   gap: 2px;
 }
 .journal .power {
+  border: 0 solid transparent;
+  border-image: var(--piped-frost-s);
+  background: none;
   flex: none;
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: 52px;
-  padding: 4px 0 3px;
-  border: 2px solid var(--ink);
-  border-radius: 14px;
-  background: #fff6d8;
-  box-shadow: 0 2px 0 rgba(59, 47, 74, 0.2);
-  color: var(--ink);
+  width: 56px;
+  padding: 7px 0 11px;
+  color: var(--text);
   line-height: 1;
   cursor: help;
   transform: rotate(3deg);
 }
 .journal .power-star {
-  font-size: 11px;
-  color: #d9a72c;
+  display: none;
 }
 .journal .power-num {
-  font: 700 20px/1.1 var(--hand);
+  font: 600 20px/1.1 var(--font);
 }
 .journal .power-label {
-  font-size: 10px;
-  color: var(--ink-soft);
+  font-size: 11px;
+  color: var(--on-frost);
 }
 
 /* ---------- Buttons ---------- */
 .journal button {
+  border: 0 solid transparent;
+  border-image: var(--piped-sponge-b);
+  background: none;
   flex: none;
   padding: 6px 12px;
-  border: 1.5px solid var(--ink);
-  border-radius: 999px;
-  background: var(--page);
-  color: #2d2438;
+  color: var(--text);
   cursor: pointer;
   transition: background 0.12s, transform 0.12s;
 }
 .journal button:hover {
-  background: #f6eedf;
+  transform: translateY(-1px);
 }
 .journal button:active {
   transform: translateY(1px);
 }
 .journal button.primary {
-  background: #b9a7d6;
-  color: var(--ink);
+  border: 0 solid transparent;
+  border-image: var(--piped-cherry-b);
+  background: none;
+  color: var(--on-cherry);
   font-weight: 600;
-  box-shadow: 0 2px 0 var(--ink);
-}
-.journal button.primary:hover {
-  background: #c8b8e2;
+
 }
 .journal button.small {
   padding: 3px 10px;
@@ -115,25 +102,26 @@ html:has(.journal) #root {
   cursor: default;
 }
 .journal button:disabled:hover {
-  background: var(--page);
+  transform: none;
 }
 
 /* ---------- Trip strip ---------- */
 .journal .trip {
+  border: 0 solid transparent;
+  border-image: var(--piped-card-m);
+  background: none;
   display: flex;
   align-items: center;
   gap: 12px;
   margin-top: 14px;
   padding: 10px 14px;
-  background: var(--page);
-  border: 1.5px solid var(--line);
-  border-radius: 14px;
-  box-shadow: 0 2px 0 var(--line);
+
 }
 .journal .trip.out {
-  background: #f4eefb;
-  border-color: #d6cae6;
-  box-shadow: 0 2px 0 #d6cae6;
+  border: 0 solid transparent;
+  border-image: var(--piped-card-m);
+  background: none;
+
 }
 .journal .trip-text {
   flex: 1;
@@ -147,13 +135,13 @@ html:has(.journal) #root {
   height: 6px;
   margin: 6px 12px 4px 0;
   border-radius: 999px;
-  background: repeating-linear-gradient(90deg, #d6cae6 0 6px, transparent 6px 10px);
+  background: repeating-linear-gradient(90deg, var(--tint) 0 6px, transparent 6px 10px);
 }
 .journal .trail-bar > span:first-child {
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: #9d89c0;
+  background: var(--sweet);
 }
 .journal .trail-walker {
   position: absolute;
@@ -174,9 +162,9 @@ html:has(.journal) #root {
 /* ---------- Wishing well: folded away until you want it ---------- */
 .journal .well {
   margin-top: 8px;
-  border: 1.5px dashed #d8c9ad;
+  border: 1.5px dashed var(--line);
   border-radius: 14px;
-  background: rgba(255, 253, 248, 0.7);
+  background: var(--card);
 }
 .journal .well.wished {
   display: flex;
@@ -184,7 +172,7 @@ html:has(.journal) #root {
   gap: 8px;
   padding: 7px 12px;
   border-style: solid;
-  background: #fff8e4;
+  background: var(--tint);
 }
 .journal .well-toggle {
   display: flex;
@@ -198,10 +186,11 @@ html:has(.journal) #root {
   text-align: left;
 }
 .journal .well-toggle:hover {
-  background: rgba(246, 238, 223, 0.8);
+  background: none;
+  transform: none;
 }
 .journal .well-icon {
-  font: 16px "Segoe UI Emoji", system-ui, sans-serif;
+  font: 16px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
 }
 .journal .well-line {
   flex: 1;
@@ -209,7 +198,7 @@ html:has(.journal) #root {
   font-size: 13px;
 }
 .journal .well-caret {
-  color: var(--ink-soft);
+  color: var(--muted);
 }
 .journal .well-body {
   padding: 0 12px 10px 36px;
@@ -223,7 +212,7 @@ html:has(.journal) #root {
 .journal .wishes button,
 .journal button.polish {
   padding: 3px 9px;
-  border-color: #d8c9ad;
+  border-color: var(--line);
   font-size: 12px;
 }
 
@@ -238,59 +227,37 @@ html:has(.journal) #root {
   gap: 3px;
   margin: 16px -22px 0;
   padding: 10px 22px 0;
-  background: linear-gradient(var(--paper) 85%, rgba(251, 246, 236, 0));
+  background: linear-gradient(var(--bg) 85%, transparent);
 }
 .journal .tabs button {
-  --tab: #b9a7d6;
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 0;
   min-width: 0;
-  padding: 6px 2px 5px;
-  border: 1.5px solid var(--line);
+  padding: 6px 2px 8px;
+  margin-bottom: -4px;
+  border: 2.2px solid var(--ink);
   border-bottom: none;
-  border-radius: 12px 12px 0 0;
-  background: #f6eedf;
-  color: var(--ink-soft);
+  border-radius: 11px 11px 0 0;
+  background: var(--sponge);
+  color: var(--text);
   line-height: 1.2;
-  transform: translateY(4px);
-  transition: transform 0.15s, background 0.15s;
-}
-.journal .tabs button::before {
-  content: "";
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  top: -1.5px;
-  height: 4px;
-  border-radius: 0 0 4px 4px;
-  background: var(--tab);
+  transform: translateY(5px);
+  transition: transform 160ms var(--ease-out);
 }
 .journal .tabs button:hover {
-  background: #fbf3e4;
-  transform: translateY(1px);
+  transform: translateY(2px);
 }
 .journal .tabs button.on {
-  background: var(--page);
-  border-color: var(--line);
-  color: var(--ink);
+  z-index: 1;
+  background: var(--card);
   font-weight: 600;
   transform: none;
 }
-.journal .tabs .tab-stories { --tab: #9d89c0; }
-.journal .tabs .tab-finds { --tab: #f5c542; }
-.journal .tabs .tab-friends { --tab: #e89a6a; }
-.journal .tabs .tab-gear { --tab: #7fb3d5; }
-.journal .tabs .tab-garden { --tab: #8fd18b; }
-.journal .tabs .tab-kitchen { --tab: #f08aa8; }
-.journal .tabs .tab-shop { --tab: #c9a46a; }
-.journal .tabs button.on::before {
-  height: 5px;
-}
 .journal .tab-icon {
-  font: 17px "Segoe UI Emoji", system-ui, sans-serif;
+  font: 17px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
 }
 .journal .tab-label {
   max-width: 100%;
@@ -312,18 +279,17 @@ html:has(.journal) #root {
 .journal .tab-count {
   font-size: 10px;
   font-weight: 400;
-  color: #b0a596;
 }
 
 /* The page the tabs open onto. */
 .journal .page {
+  border: 0 solid transparent;
+  border-image: var(--piped-card-m);
+  background: none;
   position: relative;
   min-height: 200px;
   padding: 6px 14px 16px;
-  border: 1.5px solid var(--line);
-  border-radius: 0 0 14px 14px;
-  background: var(--page);
-  box-shadow: 0 2px 0 var(--line);
+
 }
 .journal .page > h2:first-child,
 .journal .page > section:first-child h2,
@@ -336,7 +302,7 @@ html:has(.journal) #root {
 
 /* ---------- Cards and lists on the page ---------- */
 .journal li {
-  background: var(--page);
+  background: var(--card);
   border-color: var(--line);
 }
 .journal .chip {
@@ -345,27 +311,27 @@ html:has(.journal) #root {
   gap: 3px;
   padding: 1px 8px;
   border-radius: 999px;
-  background: #f3edfa;
+  background: var(--tint);
   font-size: 12px;
 }
 .journal .chip.rare {
-  background: #fff1c4;
+  background: color-mix(in srgb, #f6c945 32%, var(--card));
 }
 .journal .chip.gear {
-  background: #e3f0f8;
+  background: var(--tint);
 }
 .journal .chip.seed {
-  background: #eaf5dc;
+  background: color-mix(in srgb, var(--stem) 22%, var(--card));
 }
 .journal .chip.seed.rare {
-  background: #fff1c4;
+  background: color-mix(in srgb, #f6c945 32%, var(--card));
 }
 .journal .chip.boost {
-  background: #fdebdc;
+  background: color-mix(in srgb, #f6c945 32%, var(--card));
 }
 .journal .chip.short {
-  background: #f4f0f8;
-  color: #a79bb8;
+  background: var(--tint);
+  color: var(--muted);
 }
 .journal .loot {
   display: flex;
@@ -376,7 +342,7 @@ html:has(.journal) #root {
 .journal .unlock {
   margin: 4px 0 0;
   font-weight: 600;
-  color: #4e8a45;
+  color: var(--good);
 }
 
 /* ---------- Stories: diary entries on lined paper ---------- */
@@ -391,10 +357,10 @@ html:has(.journal) #root {
   border: none;
   border-radius: 4px 12px 12px 4px;
   background:
-    linear-gradient(90deg, rgba(232, 154, 106, 0.45) 0 2px, transparent 2px) 6px 0 / 8px 100% no-repeat,
+    linear-gradient(90deg, var(--frost) 0 2px, transparent 2px) 6px 0 / 8px 100% no-repeat,
     repeating-linear-gradient(transparent 0 23px, var(--line-soft) 23px 24px),
     #fffefa;
-  box-shadow: 0 1px 0 var(--line), 0 0 0 1px var(--line-soft);
+
 }
 .journal .story {
   margin: 4px 0 0;
@@ -408,9 +374,9 @@ html:has(.journal) #root {
 .journal .story-head .stamp {
   display: inline-block;
   padding: 0 7px;
-  border: 1.5px solid #e2b8a0;
+  border: 1.5px solid var(--line);
   border-radius: 6px;
-  color: #b26e4e;
+  color: var(--muted);
   font-size: 11px;
   font-weight: 600;
   transform: rotate(-2deg);
@@ -421,8 +387,8 @@ html:has(.journal) #root {
   padding: 0 2px;
   background: none;
   box-shadow: none;
-  font: 700 14px/1.2 var(--hand);
-  color: var(--plum);
+  font: 600 14px/1.2 var(--font);
+  color: var(--text);
 }
 .journal .stories li.story-day:first-child {
   margin-top: 4px;
@@ -438,13 +404,13 @@ html:has(.journal) #root {
   cursor: pointer;
 }
 .journal .stamp-toggle:hover .stamp {
-  border-color: #b26e4e;
+  border-color: var(--line);
 }
 .journal .stories li.folded {
   padding: 0;
   margin-bottom: 6px;
   background:
-    linear-gradient(90deg, rgba(232, 154, 106, 0.45) 0 2px, transparent 2px) 6px 0 / 8px 100% no-repeat,
+    linear-gradient(90deg, var(--frost) 0 2px, transparent 2px) 6px 0 / 8px 100% no-repeat,
     #fffefa;
 }
 .journal .folded .story-toggle {
@@ -454,7 +420,8 @@ html:has(.journal) #root {
   border-radius: inherit;
 }
 .journal .folded .story-toggle:hover {
-  background: rgba(232, 154, 106, 0.07);
+  background: none;
+  transform: none;
 }
 .journal .folded .excerpt {
   display: block;
@@ -462,7 +429,7 @@ html:has(.journal) #root {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  color: var(--ink-soft);
+  color: var(--muted);
 }
 .journal .loot-mini {
   display: flex;
@@ -475,14 +442,14 @@ html:has(.journal) #root {
 .journal .loot-mini .more {
   margin-left: 2px;
   font-size: 11px;
-  color: var(--ink-soft);
+  color: var(--muted);
 }
 .journal .story-head .delete-story {
   margin-left: auto;
   padding: 0 6px;
   border: none;
   background: none;
-  color: #b3a8c2;
+  color: var(--muted);
   font-size: 16px;
   line-height: 1;
   opacity: 0;
@@ -492,7 +459,7 @@ html:has(.journal) #root {
   opacity: 1;
 }
 .journal .story-head .delete-story:hover {
-  color: #a0465c;
+  color: var(--bad);
   background: none;
 }
 .journal .undo {
@@ -503,23 +470,23 @@ html:has(.journal) #root {
   margin: 10px 0 0;
   padding: 6px 10px;
   border-radius: 8px;
-  background: #2d2438;
-  color: #fff;
+  background: var(--cherry);
+  color: var(--on-cherry);
   font-size: 13px;
 }
 .journal .undo button {
   border: none;
   background: none;
-  color: #f2c4ff;
+  color: var(--muted);
   font-weight: 600;
   padding: 0 4px;
 }
 .journal .meeting {
   margin: 4px 0 0;
-  color: #7a6f8c;
+  color: var(--muted);
 }
 .journal .critter-icon {
-  font-family: "Segoe UI Emoji", system-ui, sans-serif;
+  font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
 }
 
 /* ---------- Finds: a sticker album ---------- */
@@ -529,19 +496,20 @@ html:has(.journal) #root {
   gap: 8px;
 }
 .journal .finds li {
+  border: 0 solid transparent;
+  border-image: var(--piped-card-s);
+  background: none;
   flex-direction: column;
   align-items: center;
   gap: 2px;
   margin: 0;
   padding: 10px 4px 8px;
-  border: 1.5px solid var(--line);
-  border-radius: 14px;
   text-align: center;
 }
 .journal .finds li .find-icon {
   width: auto;
   font-size: 26px;
-  filter: drop-shadow(0 2px 0 #fff) drop-shadow(0 1px 1px rgba(59, 47, 74, 0.25));
+  filter: drop-shadow(0 2px 0 var(--line)) drop-shadow(0 1px 1px transparent);
 }
 .journal .finds li .find-name {
   flex: none;
@@ -549,22 +517,22 @@ html:has(.journal) #root {
   line-height: 1.25;
 }
 .journal .finds li.rare {
-  background: linear-gradient(160deg, #fffaf0, #fff1c4);
-  border-color: #ecd9a0;
+  background: linear-gradient(160deg, var(--tint), color-mix(in srgb, #f6c945 32%, var(--card)));
+  border-color: var(--line);
 }
 .journal .finds li.unfound {
-  color: #b5abc4;
+  color: var(--muted);
   border-style: dashed;
   background: transparent;
 }
 .journal .finds li.unfound .find-icon {
   filter: none;
-  color: #cfc4dc;
+  color: var(--muted);
 }
 .journal .find-icon {
   width: 22px;
   text-align: center;
-  font: 18px "Segoe UI Emoji", system-ui, sans-serif;
+  font: 18px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
 }
 .journal .find-icon.shy {
   opacity: 0.55;
@@ -579,16 +547,16 @@ html:has(.journal) #root {
   align-items: center;
 }
 .journal .goals li.done {
-  background: #f4faec;
-  border-color: #cfe5bf;
+  background: color-mix(in srgb, var(--stem) 22%, var(--card));
+  border-color: var(--line);
 }
 .journal .goals li.unfound {
-  color: #b5abc4;
+  color: var(--muted);
   border-style: dashed;
   background: transparent;
 }
 .journal .goals li.seen {
-  background: #fbf8ff;
+  background: var(--card);
   border-style: dashed;
 }
 /* The friends album: two cards a row, each a big critter sticker. */
@@ -609,11 +577,11 @@ html:has(.journal) #root {
 .journal .goals.friends .find-icon {
   width: auto;
   font-size: 32px;
-  filter: drop-shadow(0 2px 0 #fff) drop-shadow(0 1px 1px rgba(59, 47, 74, 0.25));
+  filter: drop-shadow(0 2px 0 var(--line)) drop-shadow(0 1px 1px transparent);
 }
 .journal .goals.friends li.unfound .find-icon {
   filter: none;
-  color: #cfc4dc;
+  color: var(--muted);
 }
 .journal .goals.friends .gear-text {
   align-items: center;
@@ -624,16 +592,16 @@ html:has(.journal) #root {
   align-items: center;
 }
 .journal .gear li.on {
-  border-color: var(--plum);
-  box-shadow: inset 0 0 0 1px var(--plum);
-  background: #faf6ff;
+  border-color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--text);
+  background: var(--tint);
 }
 .journal .gear svg,
 .journal .emoji-icon {
   flex: none;
   width: 28px;
   text-align: center;
-  font-family: "Segoe UI Emoji", system-ui, sans-serif;
+  font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
 }
 .journal .gear-text {
   flex: 1;
@@ -645,7 +613,7 @@ html:has(.journal) #root {
   font-weight: 600;
 }
 .journal .level {
-  color: #4e8a45;
+  color: var(--good);
 }
 .journal section h2 {
   margin-bottom: 2px;
@@ -663,27 +631,26 @@ html:has(.journal) #root {
   margin: 3px 0;
 }
 .journal .recipes li.unfound {
-  color: #b5abc4;
+  color: var(--muted);
   border-style: dashed;
   background: transparent;
 }
 
 /* Buttons inside list rows (Memories.css styles those as small delete icons). */
 .journal li button {
+  border: 0 solid transparent;
+  border-image: var(--piped-sponge-b);
+  background: none;
   padding: 5px 12px;
-  border: 1.5px solid var(--ink);
-  border-radius: 999px;
-  background: var(--page);
-  color: #2d2438;
+  color: var(--text);
   font-size: 13px;
   line-height: 1.4;
 }
 .journal li button:hover {
-  color: #2d2438;
-  background: #f6eedf;
+  color: var(--text);
 }
 .journal li button.polish {
-  border-color: #d8c9ad;
+  border-color: var(--line);
 }
 .journal .gear li button + button {
   margin-left: -4px;
@@ -695,23 +662,23 @@ html:has(.journal) #root {
   margin-right: 6px;
   padding: 0 6px;
   border-radius: 8px;
-  background: #f1e7d3;
-  color: var(--ink);
+  background: var(--tint);
+  color: var(--text);
   text-transform: capitalize;
 }
 .journal .finds li.keepsake {
-  background: #fdf3f7;
-  border-color: #efc7d8;
+  background: var(--tint);
+  border-color: var(--line);
 }
 .journal .shelby-card {
+  border: 0 solid transparent;
+  border-image: var(--piped-frost-s);
+  background: none;
   display: flex;
   gap: 10px;
   align-items: center;
   margin: 4px 0 8px;
   padding: 10px 12px;
-  border: 1.5px dashed #c9a46a;
-  border-radius: 12px;
-  background: #fbf3e2;
 }
 .journal .shelby-card > div {
   display: flex;
@@ -719,7 +686,7 @@ html:has(.journal) #root {
   gap: 2px;
 }
 .journal .shelby-icon {
-  font: 30px "Segoe UI Emoji", system-ui, sans-serif;
+  font: 30px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
 }
 .journal .wares li.unfound {
   opacity: 0.6;
@@ -734,7 +701,7 @@ html:has(.journal) #root {
   padding: 0 6px;
   border: none;
   background: none;
-  color: #b3a8c2;
+  color: var(--muted);
   font-size: 16px;
   line-height: 1;
   opacity: 0;
@@ -745,14 +712,14 @@ html:has(.journal) #root {
   opacity: 1;
 }
 .journal .growing li .pull-up:hover {
-  color: #a0465c;
+  color: var(--bad);
   background: none;
 }
 .journal .growing li .pull-up.asking {
   padding: 2px 8px;
-  border: 1.5px solid #a0465c;
+  border: 1.5px solid var(--bad);
   border-radius: 999px;
-  color: #a0465c;
+  color: var(--bad);
   font-size: 12px;
 }
 .journal .growing li.dormant .find-icon {
@@ -767,18 +734,18 @@ html:has(.journal) #root {
   cursor: pointer;
 }
 .journal .pouch button.chip:hover {
-  border-color: #8fd18b;
+  border-color: var(--line);
 }
 .journal .pouch button.chip.next {
-  border-color: #5b8a3c;
+  border-color: var(--good);
   cursor: default;
 }
 .journal .next-tag {
   margin-left: 2px;
   padding: 0 5px;
   border-radius: 6px;
-  background: #5b8a3c;
-  color: #fff;
+  background: color-mix(in srgb, var(--stem) 22%, var(--card));
+  color: var(--on-cherry);
   font-size: 10px;
 }
 
@@ -787,15 +754,14 @@ html:has(.journal) #root {
   margin-left: 6px;
   padding: 0 6px;
   border-radius: 6px;
-  background: #fde4ec;
-  color: #9a4a68;
+  background: color-mix(in srgb, var(--cherry) 16%, var(--card));
+  color: var(--bad);
   font-size: 11px;
   font-weight: normal;
   white-space: nowrap;
 }
 
 /* ---------- Mochi's home ---------- */
-.journal .tabs .tab-home { --tab: #d99a6c; }
 .journal .page-home .room {
   margin-top: 8px;
 }
@@ -806,6 +772,9 @@ html:has(.journal) #root {
   margin: 8px 0 6px;
 }
 .journal .spot-tabs button {
+  border: 0 solid transparent;
+  border-image: var(--piped-sponge-b);
+  background: none;
   position: relative;
   flex: 1 1 0;
   min-width: 0;
@@ -813,20 +782,18 @@ html:has(.journal) #root {
   flex-direction: column;
   align-items: center;
   padding: 4px 0 3px;
-  border: 1.5px solid var(--line);
-  border-radius: 10px;
-  background: #f6eedf;
-  color: var(--ink-soft);
+  color: var(--muted);
   font: inherit;
   cursor: pointer;
 }
 .journal .spot-tabs button.on {
-  border-color: #d99a6c;
-  background: #fbe7d6;
-  color: var(--ink);
+  border: 0 solid transparent;
+  border-image: var(--piped-sweet-s);
+  background: none;
+  color: var(--text);
 }
 .journal .spot-icon {
-  font: 15px "Segoe UI Emoji", system-ui, sans-serif;
+  font: 15px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
 }
 .journal .spot-label {
   max-width: 100%;
@@ -842,7 +809,7 @@ html:has(.journal) #root {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #5b8a3c;
+  background: color-mix(in srgb, var(--stem) 22%, var(--card));
 }
 /* The pieces for the picked spot. */
 .journal .tiles {
@@ -851,32 +818,33 @@ html:has(.journal) #root {
   gap: 6px;
 }
 .journal .tile {
+  border: 0 solid transparent;
+  border-image: var(--piped-card-s);
+  background: none;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 2px;
   padding: 6px 4px;
-  border: 1.5px solid var(--line);
-  border-radius: 10px;
-  background: #fffdf7;
   text-align: center;
 }
 .journal .tile.owned {
   cursor: pointer;
 }
 .journal .tile.owned:hover {
-  border-color: #e6bd9a;
+  border-color: var(--line);
 }
 .journal .tile.placed {
-  border-color: #d99a6c;
-  background: #fbe7d6;
+  border: 0 solid transparent;
+  border-image: var(--piped-sweet-s);
+  background: none;
   cursor: default;
 }
 .journal .tile:not(.owned) .tile-icon {
   opacity: 0.55;
 }
 .journal .tile-icon {
-  font: 22px "Segoe UI Emoji", system-ui, sans-serif;
+  font: 22px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
 }
 .journal .tile-name {
   font-size: 12px;
@@ -885,7 +853,7 @@ html:has(.journal) #root {
 .journal .tile-status,
 .journal .tile-cost {
   font-size: 11px;
-  color: var(--ink-soft);
+  color: var(--muted);
 }
 .journal .tile-status.locked {
   opacity: 0.7;
@@ -897,7 +865,7 @@ html:has(.journal) #root {
   gap: 4px;
 }
 .journal .tile-cost .short {
-  color: #b0a596;
+  color: var(--muted);
 }
 .journal .tile button {
   margin-top: 2px;
@@ -907,7 +875,7 @@ html:has(.journal) #root {
 .journal .tile-note {
   min-height: 1.4em;
   margin: 8px 2px 0;
-  color: var(--ink-soft);
+  color: var(--muted);
   font-size: 13px;
 }
 
@@ -916,9 +884,10 @@ html:has(.journal) #root {
   margin-top: 12px;
 }
 .journal .travellers li {
+  border: 0 solid transparent;
+  border-image: var(--piped-card-s);
+  background: none;
   align-items: flex-start;
-  background: #fffaf2;
-  border-color: #ecdcc4;
 }
 .journal .traveller-life {
   margin-top: 3px;
@@ -926,7 +895,7 @@ html:has(.journal) #root {
 .journal .traveller-news {
   display: block;
   margin-top: 2px;
-  color: #7a6f8c;
+  color: var(--muted);
   font-style: italic;
 }
 .journal .traveller-line .traveller-news {
@@ -940,7 +909,7 @@ html:has(.journal) #root {
   margin-top: 6px;
   padding: 4px 4px 4px 8px;
   border-radius: 8px;
-  background: #fdf0dc;
+  background: color-mix(in srgb, #f6c945 32%, var(--card));
 }
 .journal .traveller-ask button {
   flex: none;
@@ -950,13 +919,13 @@ html:has(.journal) #root {
   margin-top: 5px;
   padding: 0 6px;
   border-radius: 6px;
-  background: #e6f2dc;
-  color: #4e7a3b;
+  background: color-mix(in srgb, var(--stem) 22%, var(--card));
+  color: var(--good);
   font-size: 11px;
 }
 .journal .farewells {
   margin: 4px 0 6px;
-  color: var(--ink-soft);
+  color: var(--muted);
 }
 .journal .farewells summary {
   cursor: pointer;

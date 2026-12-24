@@ -25,3 +25,7 @@ After downloading the dictionary, Mochi converts ECDICT and Open English WordNet
 - [React](https://react.dev/): MIT
 - Weather, when you turn it on, comes from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0).
 - The other Rust crates and npm packages are listed in `src-tauri/Cargo.lock` and `package-lock.json`. Nearly all are MIT or Apache-2.0.
+
+## Fredoka
+
+Mochi's lettering is [Fredoka](https://github.com/hafontia/Fredoka-One), under the SIL Open Font License 1.1.

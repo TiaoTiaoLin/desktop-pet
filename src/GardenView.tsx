@@ -1,3 +1,4 @@
+import { Gloss, Shade } from "./Shading";
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -60,6 +61,7 @@ export default function GardenView() {
   }, []);
   useEffect(() => {
     const off = listen<Plant[]>("garden", (e) => setPlants(e.payload));
+    off.then(() => invoke("pet_ready"));
     return () => {
       off.then((f) => f());
     };
@@ -296,6 +298,9 @@ function PlantArt({ plant }: { plant: Plant }) {
         </g>
       )}
       <ellipse className="mound" cx="0" cy="-2" rx="15" ry="5" />
+      <Shade d="M14.500 -1.500 C 13 2, 6 3, 0 3 C -6 3, -11 2, -13.500 0 C -4 1.500, 8 1, 14.500 -1.500 Z" o={0.250} />
+      <path className="soil" d="M-8 -3.500 l 2.500 -0.600 M -1 -2 l 2 0.300 M 5 -4 l 2.500 0.500" />
+      <path className="grass" d="M-15 1 l -2.500 -4.500 M -13.500 1.500 l 0 -5.500 M 14 1.500 l 0.500 -5 M 15.500 1 l 3 -4" />
     </g>
   );
 }
@@ -397,6 +402,8 @@ function Grown({ plant }: { plant: Plant }) {
           {stage === "fruit" && (
             <g transform="translate(0 -11)">
               <ellipse className="pumpkin" rx="13" ry="10" />
+              <Shade d="M12.300 -3.500 C 14 5, 6 10, 0 10 C -4.500 10, -8.500 8.500, -11 5.500 C -1 8, 9.500 5, 12.300 -3.500 Z" />
+              <Gloss d="M-9.500 -1 Q -9 -4.500 -6.500 -6" />
               <path className="ridge" d="M-5 -9 Q -9 0 -5 9 M 5 -9 Q 9 0 5 9 M 0 -10 L 0 10" />
               <path className="stem" d="M0 -10 Q 1 -14 4 -15" />
             </g>
@@ -443,6 +450,7 @@ function SeasonPlant({ plant: { kind, stage, fruits, dormant } }: { plant: Plant
           {stage === "fruit" && (
             <g transform="translate(0 -14)">
               <ellipse className="watermelon" rx="14" ry="9.5" />
+              <Shade d="M13.300 -3 C 15 5, 6 9.500, 0 9.500 C -5 9.500, -9.500 8, -12 5 C -1 7.500, 10 5, 13.300 -3 Z" />
               <path className="melon-stripes" d="M-9 -6 Q -11 0 -9 6 M -3 -9 Q -5 0 -3 9 M 3 -9 Q 5 0 3 9 M 9 -6 Q 11 0 9 6" />
             </g>
           )}
@@ -470,6 +478,7 @@ function SeasonPlant({ plant: { kind, stage, fruits, dormant } }: { plant: Plant
                   .map(([cx, cy]) => (
                     <circle key={`${cx},${cy}`} className="grape" cx={cx} cy={cy} r="2.4" />
                   ))}
+                <Gloss d="M-3.500 -0.500 l 0.600 -0.700 M 1.500 -0.500 l 0.600 -0.700 M -1 3.500 l 0.600 -0.700 M -3.500 7 l 0.600 -0.700 M 1.500 7 l 0.600 -0.700" w={1} />
               </g>
             ))}
         </>
@@ -480,6 +489,7 @@ function SeasonPlant({ plant: { kind, stage, fruits, dormant } }: { plant: Plant
         <g transform={`scale(${tall})`}>
           <rect className="trunk" x="-2.5" y="-9" width="5" height="6" />
           <path className="fir" d="M0 -46 L 10 -30 L 5 -30 L 14 -18 L 8 -18 L 16 -8 L -16 -8 L -8 -18 L -14 -18 L -5 -30 L -10 -30 Z" />
+          <Shade d="M0 -46 L 10 -30 L 5 -30 L 14 -18 L 8 -18 L 16 -8 L 3 -8 Z" />
           {ripe && fruits > 0 && (
             <g transform="translate(16 -11) rotate(20)">
               <ellipse className="cone" rx="3" ry="4.2" />
@@ -500,6 +510,7 @@ function Bush() {
       <path className="leaf" d="M0 -4 C -20 -6, -20 -22, -4 -18 Z" />
       <path className="leaf" d="M0 -4 C 20 -6, 20 -24, 4 -19 Z" />
       <path className="leaf" d="M0 -6 C -10 -26, 10 -34, 2 -8 Z" />
+      <path className="vein" d="M-2 -7 Q -8 -9 -11 -13 M 2 -7 Q 8 -9 11 -14 M 1 -9 Q 0 -17 1.500 -22" />
     </>
   );
 }
@@ -510,6 +521,7 @@ function Blueberries({ x, y }: { x: number; y: number }) {
       <circle className="blueberry" cx="-2.5" cy="1" r="3" />
       <circle className="blueberry" cx="2.5" cy="1" r="3" />
       <circle className="blueberry" cx="0" cy="-3" r="3" />
+      <Gloss d="M-4.200 0.500 q 0.200 -0.900 0.900 -1.200 M 0.800 0.500 q 0.200 -0.900 0.900 -1.200 M -1.700 -3.500 q 0.200 -0.900 0.900 -1.200" w={0.900} />
     </g>
   );
 }

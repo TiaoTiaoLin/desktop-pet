@@ -16,6 +16,14 @@ powershell -ExecutionPolicy Bypass -File scripts/fetch-ai.ps1   # AI runtime and
 npm run tauri dev                                                # run Mochi
 ```
 
+On a Mac or Linux, skip the script: Mochi downloads its AI files itself, from its setup window. To build the app:
+
+```sh
+npx tauri build --bundles app --config '{"bundle":{"createUpdaterArtifacts":false}}'   # macOS; on Linux: deb, rpm or appimage
+```
+
+Linux also needs `libgtk-layer-shell` when it runs on Wayland; without it, Mochi goes through XWayland.
+
 ## Releases
 
 Build a release for others to download with `npm run release`. A plain `npm run tauri build` fails, because the installer must be signed for updates.
@@ -41,6 +49,10 @@ cd src-tauri
 cargo test --lib
 ```
 
+Every pull request is built and tested on Windows, macOS and Linux ([check.yml](../.github/workflows/check.yml)).
+
+To try Mochi in awkward places, start it with `PET_START="x,y"` (where to begin), `PET_TOUR=1` (keeps visiting the other screens) or `PET_HANG=1` (hangs at the top of the screen's edge; `tuck` tucks it in there).
+
 A few tests need the downloaded models, the internet or your screen, and are marked `#[ignore]`. Run one with `cargo test --lib <name> -- --ignored --nocapture`. For example, `diagnose_focus` prints what Windows reports about the text selected in an app, which helps when Ctrl+Alt+M misreads one.
 
 ## Project layout
@@ -54,6 +66,8 @@ A few tests need the downloaded models, the internet or your screen, and are mar
 | `src-tauri/src/check.rs` | "Help with this": the Ctrl+Alt+M shortcut, reading your selection with UI Automation, checking or translating it, and the clipboard |
 | `src-tauri/src/screen.rs` | Screen capture and Windows OCR, for asking about your screen and picking a word off it |
 | `src-tauri/src/words/` | Learn English: the dictionary, word book, quizzes, chunks, sentences, sentence expansion and Write & Polish |
+| `src-tauri/src/screens.rs` | Which screens there are, and how Mochi gets from one to the next |
+| `src-tauri/src/desktop.rs`, `mac_windows.rs`, `input.rs` | What differs between Windows, macOS and Linux: floating windows, click-through, the cursor |
 | `src-tauri/src/platforms.rs` | Finding the window tops Mochi can stand on |
 | `src-tauri/src/focus.rs`, `greeting.rs`, `notice.rs` | Focus timer, break nudges, morning greeting and notices |
 | `src-tauri/src/weather.rs`, `media.rs`, `toy.rs` | Weather, music and toys |
@@ -65,5 +79,7 @@ A few tests need the downloaded models, the internet or your screen, and are mar
 | `src-tauri/src/fullscreen.rs` | Spotting a fullscreen game, video or presentation, so Mochi steps aside and stops listening |
 | `src-tauri/src/files.rs` | Where the AI files live, and moving them to a folder you pick (links, like a dev setup's junctions, are never moved) |
 | `src/` | The React views: the pet, chat, hover bar, toy, garden, cottage and room, trail, journal, Learn English, memories and settings, and Mochi's drawn icons (`Icons.tsx`) |
+| `src/cake/` | The Pastel Cake look: its colours, piped frames and the slice that focus sessions bake |
+| `src/turn.ts` | Turning Mochi round in 3D |
 | `scripts/fetch-ai.ps1` | Downloads the AI runtime and models for dev mode |
 | `scripts/release.mjs` | Builds a signed release and its `latest.json` (`npm run release`) |

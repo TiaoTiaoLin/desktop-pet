@@ -3,6 +3,7 @@ mod adventure;
 mod brain;
 mod check;
 mod db;
+mod desktop;
 mod files;
 mod fullscreen;
 mod focus;
@@ -10,6 +11,8 @@ mod garden;
 mod greeting;
 mod input;
 mod llm;
+#[cfg(target_os = "macos")]
+mod mac_windows;
 mod media;
 mod mic;
 mod mood;
@@ -18,6 +21,7 @@ mod numbers;
 mod pet;
 mod platforms;
 mod screen;
+mod screens;
 mod season;
 mod settings;
 mod setup;
@@ -96,7 +100,13 @@ fn pet_ready(pet: State<PetHandle>) {
 
 /// The webview reports where the pet and panel are drawn, so clicks elsewhere pass through.
 #[tauri::command]
-fn set_hit_regions(hits: State<pet::HitRegions>, regions: Vec<Rect>) {
+fn set_hit_regions(app: AppHandle, hits: State<pet::HitRegions>, regions: Vec<Rect>) {
+    #[cfg(target_os = "linux")]
+    if let Some(w) = app.get_webview_window("main") {
+        let rects: Vec<_> = regions.iter().map(|r| (r.x, r.y, r.w, r.h)).collect();
+        desktop::linux::set_input_region(&w, &rects);
+    }
+    let _ = &app;
     if let Ok(mut r) = hits.0.lock() {
         *r = regions;
     }
@@ -335,10 +345,34 @@ fn settings_set(app: AppHandle, settings: Settings) -> Result<Settings, String> 
     app.state::<Weather>().refresh_now();
     send(&app, Cmd::AdventureMode(saved.adventure_mode));
     send(&app, Cmd::Size(saved.pet_size.factor()));
-    send(&app, Cmd::Desktop { garden: saved.garden, cottage: saved.cottage, hide_fullscreen: saved.hide_fullscreen });
+    send(&app, Cmd::Playful(saved.playful));
+    send(&app, Cmd::Desktop { garden: saved.garden, cottage: saved.cottage, hide_fullscreen: saved.hide_fullscreen, roam: saved.roam });
     app.state::<wake::Wake>().configure(&app, saved.wake_word, saved.wake_sensitivity);
     check::apply_settings(&app);
     Ok(saved)
+}
+
+// ---- Mochi's menu ----
+
+#[derive(Serialize)]
+struct PetStatus {
+    happiness: f64,
+    energy: f64,
+    /// Slices of cake baked by focus sessions, still to share.
+    slices: u32,
+}
+
+/// How Mochi is, for its menu.
+#[tauri::command]
+fn pet_status(brain: State<Brain>, db: State<Arc<Db>>) -> PetStatus {
+    let mood = brain.mood.lock().map(|m| *m).unwrap_or_default();
+    PetStatus { happiness: mood.happiness, energy: mood.energy, slices: focus::slices(&db) }
+}
+
+/// Gives Mochi a slice of cake you baked.
+#[tauri::command]
+fn eat_slice(pet: State<PetHandle>) {
+    let _ = pet.tx.send(Cmd::Slice);
 }
 
 // ---- "Check this" ----
@@ -704,7 +738,7 @@ fn youglish_url(word: &str) -> Option<String> {
 #[tauri::command]
 fn words_youglish(word: String) -> Result<(), String> {
     let url = youglish_url(&word).ok_or("Only English words can be looked up on YouGlish.")?;
-    std::process::Command::new("explorer").arg(&url).spawn().map(|_| ()).map_err(|e| e.to_string())
+    desktop::open(url.as_ref())
 }
 
 #[tauri::command]
@@ -843,14 +877,14 @@ fn show_journal_tab(app: &AppHandle, tab: &str) {
 }
 
 fn show_settings_window(app: &AppHandle) {
-    show_window(app, "settings", "Mochi settings", (420.0, 520.0));
+    show_window(app, "settings", "Mochi settings", (580.0, 640.0));
 }
 
 fn show_setup_window(app: &AppHandle) {
     show_window(app, "setup", "Set up Mochi", (460.0, 560.0));
 }
 
-// ---- first-run setup and starting with Windows ----
+// ---- first-run setup and starting with the computer ----
 
 #[tauri::command]
 fn setup_status(app: AppHandle) -> setup::SetupStatus {
@@ -923,7 +957,7 @@ fn spawn_upgrade_offer(app: AppHandle) {
     });
 }
 
-/// Starting with Windows only makes sense for the installed app: a dev build
+/// Starting with the computer only makes sense for the installed app: a dev build
 /// would register the debug executable.
 #[tauri::command]
 fn autostart_get(app: AppHandle) -> Option<bool> {
@@ -991,7 +1025,7 @@ async fn storage_restore(app: AppHandle) -> Result<bool, String> {
 fn autostart_set(app: AppHandle, on: bool) -> Result<bool, String> {
     use tauri_plugin_autostart::ManagerExt;
     if cfg!(debug_assertions) {
-        return Err("Starting with Windows works in the installed app, not in dev mode.".into());
+        return Err("Starting with your computer works in the installed app, not in dev mode.".into());
     }
     let launcher = app.autolaunch();
     if on { launcher.enable() } else { launcher.disable() }.map_err(|e| e.to_string())?;
@@ -1026,7 +1060,7 @@ fn send(app: &AppHandle, cmd: Cmd) {
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let item = |id: &str, label: &str| MenuItem::with_id(app, id, label, true, None::<&str>);
     let talk = item("talk", "Talk to Mochi")?;
-    let focus = item("focus", "Focus 25 min")?;
+    let focus = item("focus", "Start focusing")?;
     let focus_stop = item("focus_stop", "Stop focus timer")?;
     let memories = item("memories", "What Mochi remembers…")?;
     let journal = item("journal", "Adventure journal…")?;
@@ -1056,7 +1090,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             "learn" => show_learn_window(app, None),
             "settings" => show_settings_window(app),
             "setup" => show_setup_window(app),
-            "focus" => app.state::<Focus>().start(app, 25),
+            "focus" => app.state::<Focus>().start(app, app.state::<SettingsStore>().get().focus_minutes),
             "focus_stop" => app.state::<Focus>().stop(app),
             "reset" => send(app, Cmd::Reset),
             "forget" => forget_conversation(app),
@@ -1072,7 +1106,11 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let app = tauri::Builder::default()
+    desktop::prepare();
+    let builder = tauri::Builder::default();
+    #[cfg(not(windows))]
+    let builder = builder.plugin(tauri_plugin_global_shortcut::Builder::new().build());
+    let app = builder
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -1099,47 +1137,12 @@ pub fn run() {
             app.manage(adventure::Adventure::load(db.clone(), mood.clone()));
             app.manage(Brain::new(app.handle(), mood.clone(), db.clone()));
 
-            // The toy's own little window (hidden until a toy comes out).
-            WebviewWindowBuilder::new(app, "toy", WebviewUrl::App("index.html?view=toy".into()))
-                .title("Mochi's toy")
-                .inner_size(toy::TOY_WINDOW, toy::TOY_WINDOW)
-                .transparent(true)
-                .decorations(false)
-                .shadow(false)
-                .always_on_top(true)
-                .skip_taskbar(true)
-                .resizable(false)
-                .focused(false)
-                .visible(false)
-                .build()?;
-
-            // The garden along the bottom of the screen: drawn only, never clicked.
-            WebviewWindowBuilder::new(app, "garden", WebviewUrl::App("index.html?view=garden".into()))
-                .title("Mochi's garden")
-                .inner_size(400.0, pet::GARDEN_HEIGHT)
-                .transparent(true)
-                .decorations(false)
-                .shadow(false)
-                .always_on_top(true)
-                .skip_taskbar(true)
-                .resizable(false)
-                .focused(false)
-                .visible(false)
-                .build()?;
-
-            // The place going by while Mochi walks a trip in adventure mode: drawn only, never clicked.
-            WebviewWindowBuilder::new(app, "trail", WebviewUrl::App("index.html?view=trail".into()))
-                .title("Mochi's trail")
-                .inner_size(pet::TRAIL_SIZE.0, pet::TRAIL_SIZE.1)
-                .transparent(true)
-                .decorations(false)
-                .shadow(false)
-                .always_on_top(true)
-                .skip_taskbar(true)
-                .resizable(false)
-                .focused(false)
-                .visible(false)
-                .build()?;
+            // Mochi lives on the desktop, not in the Dock.
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            if let Some(w) = app.get_webview_window("main") {
+                desktop::float(&w, desktop::Layer::Pet);
+            }
 
             let handle = pet::spawn(app.handle(), mood.clone(), hits)?;
             app.manage(handle);
@@ -1287,7 +1290,11 @@ pub fn run() {
             words_ai_list,
             words_ai_remove,
             words_ai_clear,
-            open_learn
+            open_learn,
+            pet_status,
+            eat_slice,
+            desktop::platform_info,
+            desktop::pointer_at
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

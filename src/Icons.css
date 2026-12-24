@@ -1,4 +1,4 @@
-/* Mochi's drawn icons: a soft fill with a rounded plum outline. */
+/* Mochi's drawn icons: a soft fill with a rounded ink outline. */
 .icon {
   display: inline-block;
   width: 1.15em;
@@ -6,20 +6,24 @@
   vertical-align: -0.2em;
   overflow: visible;
   flex: none;
-  --ink-line: #3b2f4a;
+  --ink-line: var(--ink, #3b2f4a);
 }
 .icon path,
 .icon rect,
 .icon circle,
 .icon ellipse {
   stroke: var(--ink-line);
-  stroke-width: 1.7;
+  stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 .icon .line,
 .icon .dash {
   fill: none;
+}
+/* Bare lines need to show on cocoa too. */
+html[data-flavour="chocolate"] .icon .bare {
+  stroke: var(--text);
 }
 .icon .thin {
   stroke-width: 1.2;
@@ -36,6 +40,32 @@
 .icon .seed {
   fill: #fff4c2;
 }
+/* Light and shade: everything is lit from the top left. */
+.icon .shade {
+  fill: #3b2f4a;
+  fill-opacity: 0.17;
+  stroke: none;
+}
+.icon .gloss {
+  fill: none;
+  stroke: #fff;
+  stroke-opacity: 0.9;
+  stroke-width: 1.4;
+}
+.icon .spark { fill: #fff; stroke: none; }
+.icon .glow { fill: #ffe9a0; fill-opacity: 0.45; stroke: none; }
+.icon .heart { fill: #e8576f; stroke: none; }
+.icon .cross { stroke: #d9405a; stroke-width: 1.8; }
+.icon .tint-green { fill: #a9d99a; stroke: none; }
+.icon .tint-red { fill: #f58a94; stroke: none; }
+.icon .tint-blue { fill: #8fc4ee; stroke: none; }
+.icon .tint-white { fill: #fff; fill-opacity: 0.6; stroke: none; }
+/* An outlined stroke: ink underneath, colour on top. */
+.icon .thick { fill: none; stroke-width: 4; }
+.icon .thick-in { fill: none; stroke: #c98d5a; stroke-width: 1.6; }
+.icon .roof { fill: none; stroke-width: 4.4; }
+.icon .roof-in { fill: none; stroke: #e98a8f; stroke-width: 1.9; }
+.icon .f-cherry { fill: #e0364c; }
 .icon .f-cream { fill: #fff6e3; }
 .icon .f-white { fill: #fffdfb; }
 .icon .f-pink { fill: #f6b7c8; }
@@ -80,3 +110,24 @@
 .ears-icon.paused .ears-shut {
   stroke: #7d7290;
 }
+
+/* The menu's pictures come alive when you point at them, once each. */
+@media (prefers-reduced-motion: no-preference) {
+  .icon { transform-origin: 50% 60%; }
+  :is(button, a):is(:hover, :focus-visible) > .icon { animation: icon-wiggle 0.5s ease-in-out; }
+  :is(button, a):is(:hover, :focus-visible) > .i-cog { animation: icon-turn 0.9s cubic-bezier(0.3, 1.4, 0.5, 1); }
+  :is(button, a):is(:hover, :focus-visible) > :is(.i-ball, .i-strawberry, .i-tomato, .i-cake) { animation: icon-bounce 0.7s ease-out; }
+  :is(button, a):is(:hover, :focus-visible) > :is(.i-broom, .i-pencil) { animation: icon-sweep 0.7s ease-in-out; }
+  :is(button, a):is(:hover, :focus-visible) > :is(.i-chat, .i-speaker, .i-mic, .i-eye) { animation: icon-pop 0.45s ease-out; }
+}
+@keyframes icon-wiggle { 25% { transform: rotate(-9deg); } 60% { transform: rotate(7deg); } }
+@keyframes icon-turn { to { transform: rotate(90deg); } }
+@keyframes icon-bounce {
+  0%, 100% { transform: none; }
+  15% { transform: scale(1.12, 0.86); }
+  42% { transform: translateY(-22%) scale(0.95, 1.06); }
+  70% { transform: scale(1.1, 0.9); }
+  85% { transform: translateY(-6%); }
+}
+@keyframes icon-sweep { 20%, 60% { transform: rotate(-14deg) translateX(-6%); } 40%, 80% { transform: rotate(8deg) translateX(6%); } }
+@keyframes icon-pop { 40% { transform: scale(1.18); } 70% { transform: scale(0.96); } }

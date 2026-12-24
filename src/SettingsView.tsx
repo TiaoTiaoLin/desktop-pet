@@ -8,6 +8,9 @@ import { Speaker, type VoiceStatus } from "./voice";
 import MochiPortrait, { type Pose } from "./MochiPortrait";
 import { lowFpsAnimations } from "./lowFps";
 import AiFolderRow from "./AiFolder";
+import type { FlavourChoice } from "./cake/flavour";
+import { Button, celebrate, Select, Slider, Tabs, Toast, ToggleRow } from "./cake/ui";
+import { FILES_NAME, OS_NAME, usePlatform } from "./platform";
 import "./Memories.css";
 import "./Settings.css";
 
@@ -24,6 +27,7 @@ export type Settings = {
   cottage: boolean;
   garden: boolean;
   hide_fullscreen: boolean;
+  roam: boolean;
   wake_word: boolean;
   wake_sensitivity: number;
   quiz_pops: "off" | "sometimes" | "often";
@@ -41,6 +45,12 @@ export type Settings = {
   tips: boolean;
   /** How big Mochi is on the desktop. */
   pet_size: PetSize;
+  /** The windows' colours: strawberry (light), chocolate (dark), or like the system. */
+  flavour: FlavourChoice;
+  /** How often Mochi runs about, plays and shows off. */
+  playful: "calm" | "normal" | "lively";
+  /** How long a focus session is. */
+  focus_minutes: number;
 };
 type UpdateStatus = {
   current: string;
@@ -96,39 +106,75 @@ const SAMPLE = {
   en: "Hi there! Don't forget to drink some water and take a little break.",
 };
 
-const sizes: { value: PetSize; label: string; hint: string }[] = [
-  { value: "small", label: "Small", hint: "Takes up less room" },
-  { value: "normal", label: "Normal", hint: "Just right" },
-  { value: "large", label: "Large", hint: "Easier to see and grab" },
+const SIZES: { value: PetSize; label: string }[] = [
+  { value: "small", label: "Small" },
+  { value: "normal", label: "Normal" },
+  { value: "large", label: "Large" },
+];
+const FLAVOURS: { value: FlavourChoice; label: string }[] = [
+  { value: "auto", label: "Match system" },
+  { value: "strawberry", label: "Strawberry" },
+  { value: "chocolate", label: "Chocolate" },
+];
+const PLAYFUL: { value: Settings["playful"]; label: string; hint: string }[] = [
+  { value: "calm", label: "Calm", hint: "Mostly sits, reads and naps." },
+  { value: "normal", label: "Normal", hint: "A stroll and a little show now and then." },
+  { value: "lively", label: "Lively", hint: "Zoomies, hide and seek, and plenty of showing off." },
+];
+const LANGUAGES: { value: Language; label: string; hint: string }[] = [
+  { value: "auto", label: "Auto", hint: "Follows whichever language you use." },
+  { value: "zh", label: "中文", hint: "只听中文，也只说中文。" },
+  { value: "en", label: "English", hint: "Listens for English only, and replies in English." },
 ];
 
-type Section = "voice" | "wake" | "weather" | "adventures" | "learning" | "startup" | "storage";
-/** What Mochi is doing in each section's header. */
-const POSES: Record<Section, { pose?: Pose; away?: boolean }> = {
-  voice: { pose: "voice" },
-  wake: { pose: "wake" },
-  weather: { pose: "weather" },
-  adventures: { away: true },
-  learning: { pose: "study" },
-  startup: { pose: "sleepy" },
-  storage: { pose: "box" },
-};
-const SECTIONS: { id: Section; icon: ReactNode; label: string; title: string; blurb: string }[] = [
-  { id: "voice", icon: <Icon name="speaker" />, label: "Voice", title: "Language & voice", blurb: "How Mochi listens, talks and sounds." },
-  { id: "wake", icon: <EarsIcon perked />, label: "Hi Mochi", title: "Hi Mochi", blurb: "Wake Mochi just by saying hello." },
-  { id: "weather", icon: <Icon name="cloud" />, label: "Weather", title: "Weather", blurb: "Mochi dresses for the day outside." },
-  { id: "adventures", icon: <Icon name="plant" />, label: "Desktop", title: "On your desktop", blurb: "How big Mochi is, and what it brings onto your screen." },
-  { id: "learning", icon: <Icon name="letters" />, label: "Learning", title: "Learning", blurb: "English words, with Mochi's pop quizzes." },
-  { id: "startup", icon: <Icon name="power" />, label: "Startup", title: "Starting up", blurb: "When Mochi wakes up with your PC." },
-  { id: "storage", icon: <Icon name="box" />, label: "Storage", title: "Storage", blurb: "What Mochi keeps, and backing it up." },
+type Section = "mochi" | "voice" | "weather" | "learning" | "system";
+const SECTIONS: { id: Section; icon: ReactNode; label: string; title: string; pose: { pose?: Pose; away?: boolean } }[] = [
+  { id: "mochi", icon: <EarsIcon perked />, label: "Mochi", title: "Mochi", pose: { away: true } },
+  { id: "voice", icon: <Icon name="speaker" />, label: "Voice", title: "Voice", pose: { pose: "voice" } },
+  { id: "weather", icon: <Icon name="cloud" />, label: "Weather", title: "Weather", pose: { pose: "weather" } },
+  { id: "learning", icon: <Icon name="letters" />, label: "Learning", title: "Learning", pose: { pose: "study" } },
+  { id: "system", icon: <Icon name="cog" />, label: "System", title: "System", pose: { pose: "box" } },
 ];
+
+/** A named group of settings on one piece of fondant. */
+function Group({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <section className="group">
+      {title && <h2>{title}</h2>}
+      <div className="group-box">{children}</div>
+    </section>
+  );
+}
+
+/** A setting with a few choices: its name, the choices, and what the chosen one does. */
+function Choice<T extends string>({ label, items, value, onChange, hint }: { label: string; items: { value: T; label: string; hint?: string }[]; value: T; onChange: (v: T) => void; hint?: string }) {
+  const note = items.find((i) => i.value === value)?.hint ?? hint;
+  return (
+    <div className="choice-row">
+      <span className="pc-row-label">{label}</span>
+      <Tabs label={label} seed={label} items={items} value={value} onChange={onChange} />
+      {note && <span className="pc-note">{note}</span>}
+    </div>
+  );
+}
+
+/** The long explanation, folded away until you want it. */
+function HowItWorks({ title = "How this works", children }: { title?: string; children: ReactNode }) {
+  return (
+    <details className="how">
+      <summary>{title}</summary>
+      <p>{children}</p>
+    </details>
+  );
+}
 
 /** The settings window: one section at a time, picked from the sidebar. */
 export default function SettingsView() {
-  const [section, setSection] = useState<Section>("voice");
+  const [section, setSection] = useState<Section>("mochi");
   const [settings, setSettings] = useState<Settings | null>(null);
   const [voice, setVoice] = useState<VoiceStatus>({ listen: false, speak: false });
   const [playing, setPlaying] = useState(false);
+  const platform = usePlatform();
   useEffect(() => lowFpsAnimations(10, { endlessOnly: true, background: true }), []);
   const [error, setError] = useState<string | null>(null);
   const speaker = useRef<Speaker | null>(null);
@@ -167,50 +213,30 @@ export default function SettingsView() {
 
   function voicePicker(lang: "zh" | "en") {
     const list = lang === "zh" ? ZH_VOICES : EN_VOICES;
-    const current = lang === "zh" ? settings!.voice_zh : settings!.voice_en;
-    const index = Math.max(0, list.findIndex((v) => v.id === current));
-    const step = (by: number) => pickVoice(lang, list[(index + by + list.length) % list.length].id);
+    const name = lang === "zh" ? "中文" : "English";
     return (
       <div className="voice-row">
-        <span className="voice-lang">{lang === "zh" ? "中文" : "English"}</span>
-        <button onClick={() => step(-1)} aria-label="Previous voice">
-          <Icon name="left" />
-        </button>
-        <select value={current} onChange={(e) => pickVoice(lang, Number(e.target.value))}>
-          {list.map((v) => (
-            <option key={v.id} value={v.id}>
-              {v.name}
-            </option>
-          ))}
-        </select>
-        <button onClick={() => step(1)} aria-label="Next voice">
-          <Icon name="right" />
-        </button>
-        <button className="play" onClick={() => (playing ? speaker.current?.stop() : preview(lang, settings!))}>
+        <span className="pc-row-label">{name}</span>
+        <Select
+          label={`${name} voice`}
+          seed={`voice-${lang}`}
+          value={lang === "zh" ? settings!.voice_zh : settings!.voice_en}
+          options={list.map((v) => ({ value: v.id, label: v.name }))}
+          onChange={(id) => pickVoice(lang, id)}
+        />
+        <Button small seed={`play-${lang}`} onClick={() => (playing ? speaker.current?.stop() : preview(lang, settings!))}>
           {playing ? "Stop" : "Play"}
-        </button>
+        </Button>
       </div>
     );
   }
-
-  const languages: { value: Language; label: string; hint: string }[] = [
-    { value: "auto", label: "Auto", hint: "Follow whichever language you use" },
-    { value: "zh", label: "中文", hint: "只听中文，也只说中文" },
-    { value: "en", label: "English", hint: "Listen for English only, and reply in English" },
-  ];
 
   const current = SECTIONS.find((x) => x.id === section)!;
   return (
     <div className="settings-app">
       <nav className="side" aria-label="Settings sections">
         {SECTIONS.map((x) => (
-          <button
-            key={x.id}
-            className={x.id === section ? "on" : ""}
-            aria-current={x.id === section ? "page" : undefined}
-            title={x.title}
-            onClick={() => setSection(x.id)}
-          >
+          <button key={x.id} className={x.id === section ? "on" : ""} aria-current={x.id === section ? "page" : undefined} title={x.title} onClick={() => setSection(x.id)}>
             <span className="side-icon">{x.icon}</span>
             <span className="side-label">{x.label}</span>
           </button>
@@ -218,156 +244,61 @@ export default function SettingsView() {
       </nav>
       <main className="mem settings" key={section}>
         <header className="pane-head">
-          <MochiPortrait size={50} talking={playing} {...POSES[section]} />
-          <div>
-            <h1>{current.title}</h1>
-            <span className="meta">{current.blurb}</span>
-          </div>
+          <h1>{current.title}</h1>
+          <MochiPortrait size={62} talking={playing} {...current.pose} />
         </header>
         {error && <p className="error">{error}</p>}
 
+        {section === "mochi" && (
+          <>
+            <Group>
+              <Choice label="Size" items={SIZES} value={settings.pet_size} onChange={(pet_size) => save({ pet_size })} />
+              <Choice label="Energy" items={PLAYFUL} value={settings.playful} onChange={(playful) => save({ playful })} />
+              <Choice label="Flavour" items={FLAVOURS} value={settings.flavour} onChange={(flavour) => save({ flavour })} />
+            </Group>
+            <Group title="On your desktop">
+              <ToggleRow label="Garden" note="What Mochi plants grows along the bottom of the screen" on={settings.garden} onChange={(garden) => save({ garden })} />
+              <ToggleRow sub label="Cottage" note="Mochi's home at the garden's left end" on={settings.garden && settings.cottage} disabled={!settings.garden} onChange={(cottage) => save({ cottage })} />
+              <ToggleRow label="Show trips" note="Walk along with Mochi instead of leaving a signpost. Uses a little more CPU" on={settings.adventure_mode} onChange={(adventure_mode) => save({ adventure_mode })} />
+              {platform.fullscreen && (
+                <ToggleRow label="Hide for games and videos" note="Mochi steps aside while something fills the screen" on={settings.hide_fullscreen} onChange={(hide_fullscreen) => save({ hide_fullscreen })} />
+              )}
+              <ToggleRow label="Visit other screens" note="Mochi strolls between your screens. Off, it stays on the one you put it on" on={settings.roam} onChange={(roam) => save({ roam })} />
+              <ToggleRow label="Tips" note="Once a day at most, something you haven't tried yet" on={settings.tips} onChange={(tips) => save({ tips })} />
+            </Group>
+          </>
+        )}
+
         {section === "voice" && (
           <>
-            <h2>Language</h2>
-            <div className="choices">
-              {languages.map((l) => (
-                <label key={l.value} className={settings.language === l.value ? "choice on" : "choice"}>
-                  <input
-                    type="radio"
-                    name="language"
-                    checked={settings.language === l.value}
-                    onChange={() => save({ language: l.value })}
-                  />
-                  <span className="choice-label">{l.label}</span>
-                  <span className="meta">{l.hint}</span>
-                </label>
-              ))}
-            </div>
-            <p className="hint">
-              Picking one language makes speech recognition much more reliable with accents, and Mochi always answers in
-              it.
-            </p>
-
-            <h2>Voice</h2>
-            {!voice.speak ? (
-              <p className="hint">The voice model isn't installed. Run scripts/fetch-ai.ps1 to add it.</p>
-            ) : (
-              <>
-                {settings.language !== "en" && voicePicker("zh")}
-                {settings.language !== "zh" && voicePicker("en")}
-
-                <label className="slider">
-                  <span>Cuteness</span>
-                  <input
-                    type="range"
-                    min={1}
-                    max={1.6}
-                    step={0.05}
-                    value={settings.pitch}
-                    onChange={(e) => setSettings({ ...settings, pitch: Number(e.target.value) })}
-                    onPointerUp={() => save({})}
-                    onKeyUp={() => save({})}
-                  />
-                  <span className="meta">{settings.pitch <= 1.02 ? "natural" : `+${Math.round((settings.pitch - 1) * 100)}% pitch`}</span>
-                </label>
-                <label className="slider">
-                  <span>Speed</span>
-                  <input
-                    type="range"
-                    min={0.7}
-                    max={1.4}
-                    step={0.05}
-                    value={settings.speed}
-                    onChange={(e) => setSettings({ ...settings, speed: Number(e.target.value) })}
-                    onPointerUp={() => save({})}
-                    onKeyUp={() => save({})}
-                  />
-                  <span className="meta">{settings.speed.toFixed(2)}×</span>
-                </label>
-                <p className="hint">Mochi speaks out loud when you talk to it with the microphone. Press Play to hear a change.</p>
-              </>
-            )}
+            <Group>
+              <Choice label="Language" items={LANGUAGES} value={settings.language} onChange={(language) => save({ language })} />
+              {!voice.speak ? (
+                <div className="need-row">
+                  <span className="pc-note">Mochi's voice isn't downloaded yet.</span>
+                  <Button small tone="cherry" seed="get-voice" onClick={() => invoke("open_setup")}>Get it</Button>
+                </div>
+              ) : (
+                <>
+                  {settings.language !== "en" && voicePicker("zh")}
+                  {settings.language !== "zh" && voicePicker("en")}
+                  <Slider label="Cuteness" min={1} max={1.6} step={0.05} value={settings.pitch} format={(v) => (v <= 1.02 ? "natural" : `+${Math.round((v - 1) * 100)}%`)} onChange={(pitch) => setSettings({ ...settings, pitch })} onDone={(pitch) => save({ pitch })} />
+                  <Slider label="Speed" min={0.7} max={1.4} step={0.05} value={settings.speed} format={(v) => `${v.toFixed(2)}×`} onChange={(speed) => setSettings({ ...settings, speed })} onDone={(speed) => save({ speed })} />
+                </>
+              )}
+            </Group>
+            <WakeSection settings={settings} save={save} canListen={voice.listen} />
           </>
         )}
-
-        {section === "wake" && <WakeSection settings={settings} save={save} canListen={voice.listen} />}
 
         {section === "weather" && <WeatherSection settings={settings} save={save} />}
-
-        {section === "adventures" && (
+        {section === "learning" && <LearningSection settings={settings} save={save} />}
+        {section === "system" && (
           <>
-            <h2>Mochi's size</h2>
-            <div className="choices">
-              {sizes.map((s) => (
-                <label key={s.value} className={settings.pet_size === s.value ? "choice on" : "choice"}>
-                  <input type="radio" name="pet_size" checked={settings.pet_size === s.value} onChange={() => save({ pet_size: s.value })} />
-                  <span className="choice-label">{s.label}</span>
-                  <span className="meta">{s.hint}</span>
-                </label>
-              ))}
-            </div>
-            <p className="hint">Its toys, garden, cottage and trips change size with it. Chat, bubbles and the menu bar stay as they are.</p>
-
-            <h2>Around Mochi</h2>
-            <div className="desktop-choices">
-              <div className={settings.garden ? "desktop-group on" : "desktop-group"}>
-                <label className={settings.garden ? "choice wide on" : "choice wide"}>
-                  <input type="checkbox" checked={settings.garden} onChange={(e) => save({ garden: e.target.checked })} />
-                  <span className="choice-label">Garden</span>
-                  <span className="meta">
-                    Strawberries and seeds from Mochi's trips grow along the bottom of your screen. Off: they keep growing
-                    out of sight.
-                  </span>
-                </label>
-                <label className={settings.garden && settings.cottage ? "choice wide sub on" : "choice wide sub"}>
-                  <input
-                    type="checkbox"
-                    checked={settings.garden && settings.cottage}
-                    disabled={!settings.garden}
-                    onChange={(e) => save({ cottage: e.target.checked })}
-                  />
-                  <span className="choice-label">Cottage</span>
-                  <span className="meta">
-                    {settings.garden
-                      ? "Mochi's little home at the garden's left end, where it sometimes naps. Its window shows the room you furnish in the journal."
-                      : "Lives in the garden, so it's hidden too. Your room stays in the journal."}
-                  </span>
-                </label>
-              </div>
-              <label className={settings.adventure_mode ? "choice wide on" : "choice wide"}>
-                <input type="checkbox" checked={settings.adventure_mode} onChange={(e) => save({ adventure_mode: e.target.checked })} />
-                <span className="choice-label">Trips on the taskbar</span>
-                <span className="meta">
-                  Watch Mochi walk its trips while the place goes by around it. Off: a signpost stands in for it, and it finds
-                  just as much. Uses a little more CPU.
-                </span>
-              </label>
-              <label className={settings.hide_fullscreen ? "choice wide on" : "choice wide"}>
-                <input type="checkbox" checked={settings.hide_fullscreen} onChange={(e) => save({ hide_fullscreen: e.target.checked })} />
-                <span className="choice-label">Step aside for games and videos</span>
-                <span className="meta">
-                  While a game, video or presentation fills the screen, Mochi and everything above hide, and come back when
-                  it's done. Notices wait for you.
-                </span>
-              </label>
-              <label className={settings.tips ? "choice wide on" : "choice wide"}>
-                <input type="checkbox" checked={settings.tips} onChange={(e) => save({ tips: e.target.checked })} />
-                <span className="choice-label">Tips from Mochi</span>
-                <span className="meta">
-                  At most once a day, Mochi points out something it can do that you haven't tried yet. They stop once
-                  you've seen them all.
-                </span>
-              </label>
-            </div>
-            <p className="hint">With the garden and trips off, only Mochi stays on your desktop.</p>
+            <StartupSection settings={settings} save={save} />
+            <StorageSection />
           </>
         )}
-
-        {section === "learning" && <LearningSection settings={settings} save={save} />}
-
-        {section === "startup" && <StartupSection settings={settings} save={save} />}
-
-        {section === "storage" && <StorageSection />}
       </main>
     </div>
   );
@@ -403,101 +334,59 @@ function LearningSection({ settings, save }: { settings: Settings; save: (change
     save({ word_voice: id });
     sample({ ...settings, word_voice: id });
   };
-  const pops: { value: Settings["quiz_pops"]; label: string; hint: string }[] = [
-    { value: "off", label: "Off", hint: "Only when you practise" },
-    { value: "sometimes", label: "Now and then", hint: "About every hour and a half" },
-    { value: "often", label: "Often", hint: "About every half hour" },
-  ];
+  const { shortcut, selection } = usePlatform();
   return (
     <>
-      <h2>Pop quizzes</h2>
-      <div className="choices">
-        {pops.map((p) => (
-          <label key={p.value} className={settings.quiz_pops === p.value ? "choice on" : "choice"}>
-            <input type="radio" name="quiz_pops" checked={settings.quiz_pops === p.value} onChange={() => save({ quiz_pops: p.value })} />
-            <span className="choice-label">{p.label}</span>
-            <span className="meta">{p.hint}</span>
-          </label>
-        ))}
-      </div>
-      <p className="hint">
-        Mochi pops up with one word to answer, starting with the saved words that are due for review. Never during a focus
-        session, and never while you're typing or away. "Not now" is always fine.
-      </p>
-
-      <h2>New words from</h2>
-      <select className="level-select" value={settings.word_level} onChange={(e) => save({ word_level: e.target.value })}>
-        <option value="">Everyday words</option>
-        {status?.levels.map(([tag, name]) => (
-          <option key={tag} value={tag}>
-            {name}
-          </option>
-        ))}
-      </select>
-      <p className="hint">When nothing is due, quizzes pick a new word from this list.</p>
-
-      <h2>Meanings</h2>
-      <div className="choices">
-        {(
-          [
-            { value: "both", label: "中文 + English", hint: "Chinese meanings, then English definitions" },
-            { value: "zh", label: "中文", hint: "Chinese meanings, with English examples" },
-            { value: "en", label: "English", hint: "English definitions only" },
-          ] as const
-        ).map((m) => (
-          <label key={m.value} className={settings.meanings === m.value ? "choice on" : "choice"}>
-            <input type="radio" name="meanings" checked={settings.meanings === m.value} onChange={() => save({ meanings: m.value })} />
-            <span className="choice-label">{m.label}</span>
-            <span className="meta">{m.hint}</span>
-          </label>
-        ))}
-      </div>
-      <p className="hint">How a word you look up in Learn English is explained. Words with no English definition always show their Chinese meaning.</p>
-
-      <h2>Voice for words</h2>
-      {canSpeak ? (
-        <>
-          <div className="voice-row">
-            <select value={settings.word_voice} onChange={(e) => pickVoice(Number(e.target.value))}>
-              <option value={-1}>Mochi's English voice</option>
-              {EN_VOICES.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.name}
-                </option>
-              ))}
-            </select>
-            <button className="play" onClick={() => (playing ? speaker.current?.stop() : sample(settings))}>
-              {playing ? "Stop" : "Play"}
-            </button>
-          </div>
-          <p className="hint">Words are read at a natural pitch and speed, whatever Mochi's own voice is set to.</p>
-        </>
-      ) : (
-        <p className="hint">Reading words aloud needs the Voice part (Settings → Storage).</p>
-      )}
-
-      <h2>Help with selected text</h2>
-      <label className={settings.check_shortcut ? "choice wide on" : "choice wide"}>
-        <input type="checkbox" checked={settings.check_shortcut} onChange={(e) => save({ check_shortcut: e.target.checked })} />
-        <span className="choice-label">Ctrl+Alt+M helps with the text I've selected</span>
-      </label>
-      {settings.check_shortcut && !shortcutOk && (
-        <p className="hint warning">Another app is using Ctrl+Alt+M, so it won't reach Mochi. "Help with copied text" in Mochi's ⋯ menu still works.</p>
-      )}
-      <p className="hint">
-        Select text in any app and press the shortcut. One word shows its dictionary card; English you're writing is checked;
-        English you're reading is translated into Chinese, and Chinese into English. The bubble can switch between checking and
-        translating. Mochi reads only that text, only when you press it, never password boxes, and uses its own AI on this computer.
-      </p>
-
       {status && !status.ready && (
-        <p className="hint">
-          Quizzes need the dictionary.{" "}
-          <button className="link-btn" onClick={() => invoke("open_learn", { word: null })}>
-            Open Learn English
-          </button>{" "}
-          to download it.
-        </p>
+        <div className="need-row boxed">
+          <span className="pc-note">Quizzes and look-ups need the dictionary.</span>
+          <Button small tone="cherry" seed="get-dict" onClick={() => invoke("open_learn", { word: null })}>Get it</Button>
+        </div>
+      )}
+      <Group title="Pop quizzes">
+        <Choice
+          label="Ask me a word"
+          value={settings.quiz_pops}
+          onChange={(quiz_pops) => save({ quiz_pops })}
+          items={[
+            { value: "off", label: "Never", hint: "Only when you practise." },
+            { value: "sometimes", label: "Now and then", hint: "About every hour and a half, never while you type or focus." },
+            { value: "often", label: "Often", hint: "About every half hour, never while you type or focus." },
+          ]}
+        />
+        <div className="voice-row">
+          <span className="pc-row-label">New words</span>
+          <Select label="New words from" seed="level" value={settings.word_level} onChange={(word_level) => save({ word_level })} options={[{ value: "", label: "Everyday words" }, ...(status?.levels ?? []).map(([value, label]) => ({ value, label }))]} />
+        </div>
+      </Group>
+      <Group title="Looking up a word">
+        <Choice
+          label="Meanings"
+          value={settings.meanings}
+          onChange={(meanings) => save({ meanings })}
+          items={[
+            { value: "both", label: "Both", hint: "Chinese meanings, then English definitions." },
+            { value: "zh", label: "中文", hint: "Chinese meanings, with English examples." },
+            { value: "en", label: "English", hint: "English definitions, and Chinese only when there are none." },
+          ]}
+        />
+        {canSpeak && (
+          <div className="voice-row">
+            <span className="pc-row-label">Read by</span>
+            <Select label="Voice for words" seed="wordvoice" value={settings.word_voice} onChange={pickVoice} options={[{ value: -1, label: "Mochi's English voice" }, ...EN_VOICES.map((v) => ({ value: v.id, label: v.name }))]} />
+            <Button small seed="play-word" onClick={() => (playing ? speaker.current?.stop() : sample(settings))}>{playing ? "Stop" : "Play"}</Button>
+          </div>
+        )}
+      </Group>
+      {selection && (
+        <Group title="Selected text">
+          <ToggleRow label={`${shortcut} helps with selected text`} note="Checks English you wrote, translates what you read, explains one word" on={settings.check_shortcut} onChange={(check_shortcut) => save({ check_shortcut })} />
+          {settings.check_shortcut && !shortcutOk && <p className="warning">Another app is using {shortcut}, so it won't reach Mochi. “Help with copied text” in Mochi's menu still works.</p>}
+          <HowItWorks title="What Mochi reads">
+            Only the text you selected, only when you press the shortcut, and never password boxes. It's handled by Mochi's
+            own AI on this computer.
+          </HowItWorks>
+        </Group>
       )}
     </>
   );
@@ -548,68 +437,42 @@ function WakeSection({ settings, save, canListen }: { settings: Settings; save: 
     : wake.error
       ? wake.error
       : wake.paused
-        ? "Paused from the hover bar."
+        ? "Paused from Mochi's menu."
         : wake.waiting_for.length > 0
           ? `Waiting while ${wake.waiting_for.join(", ")} ${wake.waiting_for.length === 1 ? "uses" : "use"} the microphone.`
           : wake.listening
           ? "Listening for “Hi Mochi”."
           : "Not listening right now (Mochi is talking or listening, or a fullscreen app is up).";
 
+  const { os } = usePlatform();
   return (
-    <>
-      <label className={settings.wake_word ? "choice wide on" : "choice wide"}>
-        <input
-          type="checkbox"
-          checked={settings.wake_word}
-          disabled={!canListen || !wake?.ready}
-          onChange={(e) => save({ wake_word: e.target.checked })}
-        />
-        <span className="choice-label">Wake Mochi by saying “Hi Mochi”</span>
-        <span className="meta">Keeps the microphone on</span>
-      </label>
-      {!canListen ? (
-        <p className="hint">Needs the voice models: download Voice in “Set up Mochi” first.</p>
-      ) : (
-        wake &&
-        !wake.ready && (
-          <div className="voice-row">
-            <span className="meta">The “Hi Mochi” listener is a small extra download (33 MB).</span>
-            <button onClick={download} disabled={progress !== null}>
-              {progress !== null ? `Downloading… ${Math.round(progress * 100)}%` : "Download"}
-            </button>
-          </div>
-        )
+    <Group title="Hi Mochi">
+      <ToggleRow label="Wake Mochi by saying “Hi Mochi”" note={status ?? "Keeps the microphone on, and listens for that phrase only"} on={settings.wake_word} disabled={!canListen || !wake?.ready} onChange={(wake_word) => save({ wake_word })} />
+      {canListen && wake && !wake.ready && (
+        <div className="need-row">
+          <span className="pc-note">Needs a small extra download (33 MB).</span>
+          <Button small tone="cherry" seed="get-wake" onClick={download} disabled={progress !== null}>
+            {progress !== null ? `${Math.round(progress * 100)}%` : "Download"}
+          </Button>
+        </div>
       )}
       {problem && <p className="error">{problem}</p>}
       {bluetooth && (
         <p className="warning">
-          Your microphone is a Bluetooth headset ({bluetooth}). While “Hi Mochi” listens, Windows switches the headset
-          to hands-free mode, and music, videos and games sound like a phone call. Use your computer's own or a wired
-          mic as the default for best sound, or keep this off.
+          Your microphone is a Bluetooth headset ({bluetooth}). While “Hi Mochi” listens, music and videos will sound like a
+          phone call. Use a built-in or wired microphone instead, or keep this off.
         </p>
       )}
       {settings.wake_word && (
-        <label className="slider">
-          <span>Sensitivity</span>
-          <input
-            type="range"
-            min={1}
-            max={5}
-            step={1}
-            value={settings.wake_sensitivity}
-            onChange={(e) => save({ wake_sensitivity: Number(e.target.value) })}
-          />
-          <span className="meta">{SENSITIVITY[settings.wake_sensitivity]}</span>
-        </label>
+        <Slider label="Sensitivity" min={1} max={5} step={1} value={settings.wake_sensitivity} format={(v) => SENSITIVITY[v]} onChange={(wake_sensitivity) => save({ wake_sensitivity })} />
       )}
-      {status && <p className="hint">{status}</p>}
-      <p className="hint">
-        Say “Hi Mochi”, “Hey Mochi” or “你好 Mochi” and the chat opens, listening. A tiny model on your computer
-        listens for that phrase only: nothing is recorded, saved or sent anywhere. Windows shows its microphone icon
-        while it's on. It steps aside while another app uses the microphone (a call, a recording, voice typing), while
-        Mochi talks, while a fullscreen app or game is up, and whenever you pause it from the hover bar. If Mochi misses you, raise the sensitivity; if it wakes by mistake, lower it.
-      </p>
-    </>
+      <HowItWorks>
+        Say “Hi Mochi”, “Hey Mochi” or “你好 Mochi” and the chat opens, listening. A tiny model on your computer does this:
+        nothing is recorded, saved or sent. {OS_NAME[os].replace(/^y/, "Y")} shows its microphone light while it's on. It
+        steps aside while another app uses the microphone, while Mochi talks and while a fullscreen app is up. If Mochi misses
+        you, raise the sensitivity; if it wakes by mistake, lower it.
+      </HowItWorks>
+    </Group>
   );
 }
 
@@ -648,53 +511,31 @@ function StartupSection({ settings, save }: { settings: Settings; save: (change:
     }
   }
 
+  const { os } = usePlatform();
+  const news = !update
+    ? ""
+    : update.error
+      ? update.error
+      : update.available
+        ? `Mochi ${update.available} is ready. It closes for a moment to install; your things stay.`
+        : checked
+          ? `Mochi ${update.current} is the newest. Checked ${checked}.`
+          : `This is Mochi ${update.current}.`;
   return (
-    <>
-      <label className={autostart ? "choice wide on" : "choice wide"}>
-        <input type="checkbox" checked={!!autostart} disabled={autostart === null} onChange={(e) => toggle(e.target.checked)} />
-        <span className="choice-label">Start Mochi when Windows starts</span>
-        {autostart === null && <span className="meta">Only in the installed app</span>}
-      </label>
-
-      <h2>Updates</h2>
-      <label className={settings.update_check ? "choice wide on" : "choice wide"}>
-        <input type="checkbox" checked={settings.update_check} onChange={(e) => save({ update_check: e.target.checked })} />
-        <span className="choice-label">Tell me when a new Mochi is out</span>
-      </label>
-      <p className="hint">
-        Once a day Mochi asks GitHub for one small file to see whether there's a newer version. Nothing about you is sent,
-        and nothing installs until you press Update.
-      </p>
+    <Group title="Starting and updating">
+      <ToggleRow label="Start with the computer" note={autostart === null ? "Only in the installed app" : `Mochi is here when ${OS_NAME[os]} starts`} on={!!autostart} disabled={autostart === null} onChange={toggle} />
+      <ToggleRow label="Tell me about new versions" note="Asks GitHub once a day. Nothing about you is sent" on={settings.update_check} onChange={(update_check) => save({ update_check })} />
       {update && (
-        <div className="update-now">
-          <div>
-            This is Mochi {update.current}.
-            {update.available
-              ? ` Mochi ${update.available} is ready to install.`
-              : checked && !update.error
-                ? " It's the newest version."
-                : ""}
-          </div>
-          {checked && <div className="meta">Last checked {checked}</div>}
-          {update.error && <div className="error">{update.error}</div>}
-          <div className="row">
-            {update.available && (
-              <button className="primary" disabled={update.installing} onClick={() => invoke("update_install")}>
-                {update.installing ? "Updating…" : `Update to ${update.available}`}
-              </button>
-            )}
-            <button disabled={checking || update.installing} onClick={checkNow}>
-              {checking ? "Checking…" : "Check now"}
-            </button>
-          </div>
-          {update.available && (
-            <p className="hint">
-              Mochi closes for a moment while the update installs, then opens again. Your save and AI files stay.
-            </p>
+        <div className="need-row">
+          <span className={update.error ? "pc-note error" : "pc-note"}>{news}</span>
+          {update.available ? (
+            <Button small tone="cherry" seed="update" disabled={update.installing} onClick={() => invoke("update_install")}>{update.installing ? "Updating…" : "Update"}</Button>
+          ) : (
+            <Button small seed="check-update" disabled={checking || update.installing} onClick={checkNow}>{checking ? "Checking…" : "Check now"}</Button>
           )}
         </div>
       )}
-    </>
+    </Group>
   );
 }
 
@@ -744,6 +585,12 @@ function StorageSection() {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { os } = usePlatform();
+  useEffect(() => {
+    if (!note) return;
+    const t = setTimeout(() => setNote(null), 5000);
+    return () => clearTimeout(t);
+  }, [note]);
 
   useEffect(() => {
     invoke<StorageStatus>("storage_status").then(setStatus);
@@ -805,7 +652,8 @@ function StorageSection() {
 
   if (!status) return null;
   return (
-    <>
+    <section className="group">
+      <h2>Storage</h2>
       <AiFolderRow onMoved={() => invoke<StorageStatus>("storage_status").then(setStatus)} />
       <ul className="storage">
         {status.parts.map((p) => (
@@ -818,7 +666,7 @@ function StorageSection() {
               {p.installed && p.keep_reason && <span className="meta">{p.keep_reason}</span>}
               {p.upgrade_bytes !== null && (
                 <span className="meta upgrade-note">
-                  ✨ A smarter model is ready ({formatBytes(p.upgrade_bytes)}). The current one keeps working until it's in, then
+                  A smarter model is ready ({formatBytes(p.upgrade_bytes)}). The current one keeps working until it's in, then
                   it's removed.
                 </span>
               )}
@@ -923,7 +771,7 @@ function StorageSection() {
       </ul>
 
       <div className="storage-actions">
-        <button onClick={() => act("storage_open_folder")}>Open folder</button>
+        <button onClick={() => act("storage_open_folder")}>Show in {FILES_NAME[os]}</button>
         <button disabled={busy} onClick={backup}>
           Back up…
         </button>
@@ -941,13 +789,10 @@ function StorageSection() {
           <button onClick={() => setConfirm(null)}>Cancel</button>
         </p>
       )}
-      {note && <p className="hint">{note}</p>}
+      <Toast text={note} />
       {error && <p className="error">{error}</p>}
-      <p className="hint">
-        A backup is one file with everything Mochi knows and has, for a new PC or a fresh install. The AI files aren't in
-        it: those download again.
-      </p>
-    </>
+      <p className="hint">A backup is one file with everything Mochi knows and has. The AI files download again on their own.</p>
+    </section>
   );
 }
 
@@ -985,15 +830,12 @@ function WeatherSection({ settings, save }: { settings: Settings; save: (change:
     save({ place });
   }
 
+  const wearing = status?.outfit ? OUTFITS[status.outfit] : "nothing special";
   return (
     <>
-      <label className={settings.weather ? "choice wide on" : "choice wide"}>
-        <input type="checkbox" checked={settings.weather} onChange={(e) => save({ weather: e.target.checked })} />
-        <span className="choice-label">Dress for the weather</span>
-        <span className="meta">Uses the internet</span>
-      </label>
-      {settings.weather && (
-        <>
+      <Group>
+        <ToggleRow label="Dress for the weather" note="Asks open-meteo.com about once an hour, sending only your city" on={settings.weather} onChange={(weather) => save({ weather })} />
+        {settings.weather && (
           <form
             className="city-row"
             onSubmit={(e) => {
@@ -1001,48 +843,35 @@ function WeatherSection({ settings, save }: { settings: Settings; save: (change:
               search();
             }}
           >
-            <input value={query} placeholder="e.g. Sudbury, Ontario" onChange={(e) => setQuery(e.target.value)} />
-            <button type="submit" disabled={searching || !query.trim()}>
-              {searching ? "…" : "Find"}
-            </button>
+            <input value={query} aria-label="Your city" placeholder="Your city, e.g. Sudbury, Ontario" onChange={(e) => setQuery(e.target.value)} />
+            <Button type="submit" seed="find" disabled={searching || !query.trim()}>{searching ? "Finding…" : "Find"}</Button>
           </form>
-          {found &&
-            (found.length === 0 ? (
-              <p className="hint">No city found by that name.</p>
-            ) : (
-              <div className="choices">
-                {found.map((p) => (
-                  <button key={`${p.lat},${p.lon}`} className="choice place" onClick={() => pick(p)}>
-                    {p.name}
-                  </button>
-                ))}
-              </div>
+        )}
+        {settings.weather && found && (found.length === 0 ? <p className="hint">No city by that name. Try adding the region or country.</p> : (
+          <div className="places">
+            {found.map((p) => (
+              <button key={`${p.lat},${p.lon}`} onClick={() => pick(p)}>{p.name}</button>
             ))}
-          {error && <p className="error">{error}</p>}
-          {settings.place && !found ? (
-            <div className="weather-now">
-              <div className="place-name">{settings.place.name}</div>
-              {status?.summary && <div className="meta">{status.summary}</div>}
-              <div>Mochi is wearing {status?.outfit ? OUTFITS[status.outfit] : "nothing special"}.</div>
-              {status?.error && <div className="error">{status.error}</div>}
-            </div>
-          ) : (
-            !found && <p className="hint">Type your city (add the region or country if needed) and press Find.</p>
-          )}
-        </>
-      )}
-      <div className="preview-row">
-        <span className="meta">Preview:</span>
-        {PREVIEWS.map((p) => (
-          <button key={p.outfit} onClick={() => invoke("weather_preview", { outfit: p.outfit })}>
-            {p.label}
-          </button>
+          </div>
         ))}
-      </div>
-      <p className="hint">
-        When on, Mochi asks open-meteo.com for the forecast about once an hour, sending only your city's rough location.
-        Nothing else goes online, and Mochi's AI never does.
-      </p>
+        {error && <p className="error">{error}</p>}
+        {settings.weather && settings.place && !found && (
+          <p className="weather-now">
+            <strong>{settings.place.name}</strong>
+            {status?.summary && <span>{status.summary}</span>}
+            <span className="pc-note">{status?.error ?? `Mochi is wearing ${wearing}.`}</span>
+          </p>
+        )}
+      </Group>
+      <Group title="Try an outfit">
+        <div className="preview-row">
+          {PREVIEWS.map((p) => (
+            <Button key={p.outfit} small seed={p.outfit} onClick={(e) => { celebrate(e.currentTarget, 8); invoke("weather_preview", { outfit: p.outfit }); }}>
+              {p.label}
+            </Button>
+          ))}
+        </div>
+      </Group>
     </>
   );
 }

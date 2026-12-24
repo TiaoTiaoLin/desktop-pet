@@ -62,6 +62,13 @@ impl Mood {
         self.clamp();
     }
 
+    /// A slice of cake, baked together: a good meal and a happy one.
+    pub fn cake(&mut self) {
+        self.energy += 25.0;
+        self.happiness += 20.0;
+        self.clamp();
+    }
+
     pub fn cheer(&mut self, amount: f64) {
         self.happiness += amount;
         self.clamp();

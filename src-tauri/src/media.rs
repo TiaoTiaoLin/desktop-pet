@@ -115,7 +115,73 @@ mod platform {
     }
 }
 
-#[cfg(not(windows))]
+/// Linux players all speak MPRIS over the session bus.
+#[cfg(target_os = "linux")]
+mod platform {
+    use std::collections::HashMap;
+    use std::sync::OnceLock;
+
+    use zbus::blocking::{Connection, Proxy};
+    use zbus::zvariant::OwnedValue;
+
+    use super::NowPlaying;
+
+    const PATH: &str = "/org/mpris/MediaPlayer2";
+    const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
+
+    fn bus() -> Option<&'static Connection> {
+        static BUS: OnceLock<Option<Connection>> = OnceLock::new();
+        BUS.get_or_init(|| Connection::session().ok()).as_ref()
+    }
+
+    /// The player that's playing, or else the first there is.
+    fn player() -> Option<(Proxy<'static>, bool)> {
+        let bus = bus()?;
+        let names: Vec<String> = Proxy::new(bus, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus")
+            .ok()?
+            .call("ListNames", &())
+            .ok()?;
+        let mut first = None;
+        for name in names.into_iter().filter(|n| n.starts_with("org.mpris.MediaPlayer2.")) {
+            let Ok(p) = Proxy::new(bus, name, PATH, PLAYER) else { continue };
+            let Ok(status) = p.get_property::<String>("PlaybackStatus") else { continue };
+            if status == "Playing" {
+                return Some((p, true));
+            }
+            if first.is_none() && status == "Paused" {
+                first = Some((p, false));
+            }
+        }
+        first
+    }
+
+    pub fn current() -> Option<NowPlaying> {
+        let (p, playing) = player()?;
+        let meta: HashMap<String, OwnedValue> = p.get_property("Metadata").ok()?;
+        let title = meta.get("xesam:title").and_then(|v| v.downcast_ref::<String>().ok()).unwrap_or_default();
+        let artist = meta
+            .get("xesam:artist")
+            .and_then(|v| v.try_clone().ok())
+            .and_then(|v| Vec::<String>::try_from(v).ok())
+            .map(|a| a.join(", "))
+            .unwrap_or_default();
+        (!title.trim().is_empty()).then_some(NowPlaying { title, artist, playing })
+    }
+
+    pub fn control(action: &str) -> Result<(), String> {
+        let method = match action {
+            "play_pause" => "PlayPause",
+            "next" => "Next",
+            "previous" => "Previous",
+            _ => return Err("Unknown action".into()),
+        };
+        let (p, _) = player().ok_or("No player to control")?;
+        p.call::<_, _, ()>(method, &()).map_err(|e| format!("The player didn't accept that ({e})"))
+    }
+}
+
+/// macOS keeps "now playing" to Apple's own apps, so Mochi doesn't dance there.
+#[cfg(target_os = "macos")]
 mod platform {
     use super::NowPlaying;
 

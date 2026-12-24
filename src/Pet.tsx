@@ -1,7 +1,10 @@
 import type { CSSProperties } from "react";
 import HeldItem, { type Kind } from "./HeldItem";
+import { Gloss, Shade } from "./Shading";
+import { bodyAt, useTurn } from "./turn";
 import { WeaponArt } from "./Weapon";
 import { HatArt } from "./Hat";
+import { Bubblegum, Hoop, Juggling, PaperPlane, Parachute, Teacup } from "./Tricks";
 import { Book, CharmPlay, GearPlay, HatExtras, Ladybug } from "./Moments";
 
 export type Anim =
@@ -57,7 +60,26 @@ export type Anim =
   | "bug"
   | "gear_play"
   | "charm_play"
-  | "hat_play";
+  | "hat_play"
+  // Showing off.
+  | "stretch"
+  | "spin"
+  | "roll"
+  | "sneeze"
+  | "zoomies"
+  | "peekaboo"
+  | "bubblegum"
+  | "juggle"
+  | "hula"
+  | "tea"
+  | "plane"
+  | "headstand"
+  /** Dropping in on another screen, under a leaf. */
+  | "float"
+  /** Hide and seek: half behind the screen's edge, waiting to be found. */
+  | "hide"
+  /** Eating a slice of cake you baked with the focus timer. */
+  | "cake";
 
 /** How Mochi feels, from its mood: shown in its face and sprout. */
 export type Feel = "happy" | "content" | "lonely";
@@ -116,6 +138,7 @@ export default function Pet({
   heard = false,
   word = null,
 }: Props) {
+  const at = bodyAt(useTurn(anim, facing));
   if (anim === "away") return <Signpost />;
   const warm = outfit === "cold" || outfit === "snow";
   // Setting out, on the trail and coming home, Mochi wears its adventure hat.
@@ -137,6 +160,9 @@ export default function Pet({
       style={style}
     >
       <svg viewBox="0 0 120 100" className="pet-svg" aria-hidden>
+        <clipPath id="mochi-body">
+          <path d={BODY} />
+        </clipPath>
         <ellipse className="shadow" cx="60" cy="97" rx="44" ry="4" />
         <g className="facing">
           {anim === "snowman" && (
@@ -170,23 +196,46 @@ export default function Pet({
             </g>
           )}
           <g className="body-group">
+            {anim === "float" && <Parachute />}
+            {anim === "hula" && <Hoop back />}
             {/* Leaf sprout */}
-            <g className="sprout">
-              <path className="stem" d="M58 20 Q 57 12 52 7" />
-              <path className="leaf" d="M52 8 C 44 2, 36 6, 36 10 C 42 14, 50 13, 52 8 Z" />
+            <g transform={`translate(58 0) scale(${at.leaf} 1) translate(-58 0)`}>
+              <g className="sprout">
+                <path className="stem" d="M58 20 Q 57 12 52 7" />
+                <path className="leaf" d="M52 8 C 44 2, 36 6, 36 10 C 42 14, 50 13, 52 8 Z" />
+                <path className="leaf-vein" d="M49 8.500 Q 44 7.500 40 9" />
+              </g>
             </g>
+            {!at.tail.front && <Tail x={at.tail.x} />}
+            {!at.armL.front && <Arm side="l" x={at.armL.x} />}
+            {!at.armR.front && <Arm side="r" x={at.armR.x} />}
             {/* Ears sit behind the body */}
-            <circle className="skin ear ear-left" cx="34" cy="28" r="8" />
-            <circle className="skin ear ear-right" cx="84" cy="28" r="8" />
+            <g transform={`translate(${at.ears[0] - 35} 0)`}>
+              <circle className="skin ear ear-left" cx="35" cy="28" r="8" />
+            </g>
+            <g transform={`translate(${at.ears[1] - 85} 0)`}>
+              <circle className="skin ear ear-right" cx="85" cy="28" r="8" />
+            </g>
             {/* Feet */}
-            <ellipse className="foot" cx="38" cy="94" rx="12" ry="5" />
-            <ellipse className="foot" cx="80" cy="94" rx="12" ry="5" />
+            <g transform={`translate(${at.feet[0] - 38} 0)`}>
+              <ellipse className="foot" cx="38" cy="94" rx="12" ry="5" />
+            </g>
+            <g transform={`translate(${at.feet[1] - 80} 0)`}>
+              <ellipse className="foot foot-r" cx="80" cy="94" rx="12" ry="5" />
+            </g>
             {/* Body */}
-            <path
-              className="skin"
-              d="M60 18 C 90 18, 108 50, 108 72 C 108 90, 90 96, 60 96 C 30 96, 12 90, 12 72 C 12 50, 30 18, 60 18 Z"
-            />
-            <ellipse className="belly" cx="58" cy="72" rx="34" ry="20" />
+            <path className="skin" d={BODY} />
+            {at.front && (
+              <g clipPath="url(#mochi-body)">
+                <ellipse className="belly" cx="58" cy="72" rx="34" ry="20" transform={at.belly} />
+              </g>
+            )}
+            {/* Lit from the screen's top left, whichever way it faces. */}
+            <g transform={facing > 0 ? "matrix(-1 0 0 1 120 0)" : undefined}>
+              <Shade d="M101 47 C 111 66, 112 84, 94 91 C 80 96, 42 97, 26 91 C 58 92, 98 86, 101 47 Z" o={0.12} />
+              <Gloss d="M27 47 Q 32 36 41 29.500" w={3.2} o={0.38} />
+            </g>
+            {at.tail.front && <Tail x={at.tail.x} />}
             {warm && (
               <g className="scarf">
                 <path d="M82 70 L 86 89 L 95 86 L 89 68 Z" />
@@ -208,25 +257,41 @@ export default function Pet({
             )}
             {anim === "read" && <Book />}
             {/* Stubby arms */}
-            <ellipse className="skin arm arm-l" cx="15" cy="64" rx="7" ry="11" />
-            <ellipse className="skin arm arm-r" cx="105" cy="64" rx="7" ry="11" />
-            <g className="eyes">
-              <Eyes anim={momentFace(anim, playing).eyes} />
-            </g>
-            <ellipse className="blush" cx="32" cy="54" rx="6" ry="3" />
-            <ellipse className="blush" cx="78" cy="54" rx="6" ry="3" />
-            <Mouth anim={momentFace(anim, playing).mouth} feel={feel} />
+            {at.armL.front && <Arm side="l" x={at.armL.x} />}
+            {at.armR.front && <Arm side="r" x={at.armR.x} />}
+            {at.front && (
+              <g clipPath={at.edge ? "url(#mochi-body)" : undefined}>
+                <g transform={at.face}>
+                  <g className="eyes">
+                    <Eyes anim={momentFace(anim, playing).eyes} />
+                  </g>
+                  <ellipse className="blush" cx="32" cy="54" rx="6" ry="3" />
+                  <ellipse className="blush" cx="78" cy="54" rx="6" ry="3" />
+                  <Mouth anim={momentFace(anim, playing).mouth} feel={feel} />
+                </g>
+              </g>
+            )}
             {anim === "gear_play" && playing && <GearPlay id={playing} />}
             {anim === "charm_play" && playing && <CharmPlay id={playing} />}
-            {anim === "catch_snow" && <ellipse className="tongue" cx="55" cy="61" rx="2.6" ry="2.2" />}
+            {anim === "catch_snow" && <ellipse className="tongue" cx="55" cy="61" rx="2.6" ry="2.2" transform={at.mouth} />}
             {anim === "carry" && (
               <HeldItem kind={held ?? "strawberry"} seed={held !== null && held !== "strawberry"} x={10} y={50} scale={0.9} />
             )}
             {anim === "eat" && (
-              <g className="munch">
-                <HeldItem kind={held ?? "strawberry"} x={55} y={62} scale={held === "pumpkin" ? 1 : 0.8} />
+              <g transform={at.mouth}>
+                <g className="munch">
+                  <HeldItem kind={held ?? "strawberry"} x={55} y={62} scale={held === "pumpkin" ? 1 : 0.8} />
+                </g>
               </g>
             )}
+            {anim === "cake" && <CakeSlice />}
+            {anim === "bubblegum" && (
+              <g transform={at.mouth}>
+                <Bubblegum />
+              </g>
+            )}
+            {anim === "hula" && <Hoop />}
+            {anim === "tea" && <Teacup />}
             {anim === "stash" && (
               <g className="stash">
                 <HeldItem kind={held ?? "mint"} x={60} y={6} scale={0.9} />
@@ -245,8 +310,8 @@ export default function Pet({
                 <path d="M24 33 Q 60 24 96 33 Q 98 39 90 38 Q 60 30 30 38 Q 22 39 24 33 Z" />
               </g>
             )}
-            {outfit === "hot" && !eyesShut && (
-              <g className="shades">
+            {outfit === "hot" && !eyesShut && at.front && (
+              <g className="shades" transform={at.face}>
                 <path d="M33 40 H 49 V 45 Q 49 50 44 50 H 38 Q 33 50 33 45 Z" />
                 <path d="M61 40 H 77 V 45 Q 77 50 72 50 H 66 Q 61 50 61 45 Z" />
                 <path className="bridge" d="M49 42 Q 55 39 61 42" />
@@ -261,6 +326,22 @@ export default function Pet({
             )}
             {anim === "hat_play" && playing && <HatExtras id={playing} />}
           </g>
+          {anim === "sneeze" && (
+            <g className="puff">
+              {[[-22, -4], [-26, 6], [-16, 10]].map(([dx, dy]) => (
+                <circle key={dx} cx="40" cy="62" r="4" style={{ "--dx": `${dx}px`, "--dy": `${dy}px` } as CSSProperties} />
+              ))}
+            </g>
+          )}
+          {anim === "zoomies" && (
+            <g className="speed">
+              <path d="M116 46 H 134" />
+              <path d="M120 64 H 142" />
+              <path d="M116 82 H 132" />
+            </g>
+          )}
+          {anim === "juggle" && <Juggling />}
+          {anim === "plane" && <PaperPlane />}
           {anim === "bug" && <Ladybug />}
           {anim === "cook" && (
             <g className="cooking">
@@ -480,6 +561,48 @@ function Signpost() {
   );
 }
 
+/** The slice of cake in Mochi's paws, drawn like the ones the focus timer bakes. */
+function CakeSlice() {
+  return (
+    <g className="slice" stroke="#1a1212" strokeWidth="1.8" strokeLinejoin="round">
+      <path d="M36 88 V 68 L 74 64 V 88 Z" fill="#f6eac2" />
+      <path d="M36 80 V 76 L 74 74 V 78.5 Z" fill="#f9d5e1" />
+      <path d="M34 70 Q 34 62 42 61 L 72 58 Q 77 58 76 66 Q 74 71 70 67 Q 66 73 61 68 Q 56 75 51 69 Q 46 75 42 70 Q 37 75 34 70 Z" fill="#f4a7c3" />
+      <Shade d="M62 66 L 74 64 V 88 H 62 Z" />
+      <Gloss d="M41 66 Q 43 64.500 47 64" />
+      <circle cx="55" cy="55" r="5" fill="#d9262f" />
+      <Gloss d="M52.500 54.500 q 0.300 -1.600 1.700 -2" />
+      <path d="M55 50 Q 55 45 60 43" fill="none" />
+    </g>
+  );
+}
+
+/** Mochi's outline, the same from every side. */
+const BODY = "M60 18 C 90 18, 108 50, 108 72 C 108 90, 90 96, 60 96 C 30 96, 12 90, 12 72 C 12 50, 30 18, 60 18 Z";
+
+/**
+ * An arm, `x` along. Moved by a group around it, never by its own `cx`: the
+ * browser loses a shape that changes while a CSS animation runs on it.
+ */
+function Arm({ side, x }: { side: "l" | "r"; x: number }) {
+  const cx = side === "l" ? 15 : 105;
+  return (
+    <g transform={`translate(${x - cx} 0)`}>
+      <ellipse className={`skin arm arm-${side}`} cx={cx} cy="64" rx="7" ry="11" />
+    </g>
+  );
+}
+
+/** The round tail, seen when it turns its back. */
+function Tail({ x }: { x: number }) {
+  return (
+    <g>
+      <circle className="skin" cx={x} cy="81" r="7" />
+      <Gloss d={`M${x - 3.5} 79.500 q 0.800 -2 2.500 -2.600`} w={1.6} o={0.45} />
+    </g>
+  );
+}
+
 /** A small heart centred on (x, y). */
 function heart(x: number, y: number) {
   return `M${x} ${y - 2} C ${x - 3} ${y - 7}, ${x - 9} ${y - 2}, ${x} ${y + 5} C ${x + 9} ${y - 2}, ${x + 3} ${y - 7}, ${x} ${y - 2} Z`;
@@ -531,6 +654,8 @@ function Eyes({ anim }: { anim: Anim }) {
     case "sleep":
     case "melt":
     case "tucked":
+    case "stretch":
+    case "tea":
       return (
         <g className="line">
           <path d="M35 46 Q 41 50 47 46" />
@@ -539,6 +664,7 @@ function Eyes({ anim }: { anim: Anim }) {
       );
     case "yawn":
     case "shake":
+    case "sneeze":
       // Squeezed shut.
       return (
         <g className="line">
@@ -547,6 +673,14 @@ function Eyes({ anim }: { anim: Anim }) {
         </g>
       );
     case "happy":
+    case "spin":
+    case "roll":
+    case "zoomies":
+    case "peekaboo":
+    case "hula":
+    case "headstand":
+    case "float":
+    case "cake":
     case "wave":
     case "loved":
     case "jump":
@@ -588,6 +722,7 @@ function Eyes({ anim }: { anim: Anim }) {
         </g>
       );
     case "peek":
+    case "bubblegum":
       // Wide awake, looking down at the word under its feet.
       return (
         <g>
@@ -595,6 +730,17 @@ function Eyes({ anim }: { anim: Anim }) {
           <circle className="ink" cx="68" cy="48" r="4.6" />
           <circle className="shine" cx="39" cy="49.6" r="1.4" />
           <circle className="shine" cx="67" cy="49.6" r="1.4" />
+        </g>
+      );
+    case "juggle":
+    case "plane":
+      // Following it up in the air.
+      return (
+        <g>
+          <circle className="ink" cx="40" cy="44" r="4.6" />
+          <circle className="ink" cx="68" cy="44" r="4.6" />
+          <circle className="shine" cx="38.6" cy="41.8" r="1.5" />
+          <circle className="shine" cx="66.6" cy="41.8" r="1.5" />
         </g>
       );
     case "fall":
@@ -641,6 +787,10 @@ function Mouth({ anim, feel }: { anim: Anim; feel: Feel }) {
     case "shiver":
     case "melt":
       return <path className="line-path" d="M48 59 Q 51.5 56 55 59 T 62 59" />;
+    case "bubblegum":
+      return null;
+    case "sneeze":
+    case "stretch":
     case "catch_snow":
       return <ellipse className="mouth-o" cx="55" cy="58" rx="4" ry="4.5" />;
     case "peek":
@@ -649,6 +799,16 @@ function Mouth({ anim, feel }: { anim: Anim; feel: Feel }) {
     case "hold_word":
     case "tuck_word":
     case "happy":
+    case "spin":
+    case "roll":
+    case "zoomies":
+    case "peekaboo":
+    case "hula":
+    case "juggle":
+    case "plane":
+    case "headstand":
+    case "float":
+    case "cake":
     case "wave":
     case "loved":
     case "jump":

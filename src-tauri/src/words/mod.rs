@@ -370,7 +370,7 @@ impl Words {
         let mut last = self.last_pop.lock().unwrap_or_else(|e| e.into_inner());
         let busy = app.state::<crate::focus::Focus>().state().is_some()
             // Away from the computer, or busy typing.
-            || !(5..=300).contains(&crate::input::idle_seconds());
+            || !(5..=300).contains(&crate::input::idle_seconds().unwrap_or(10));
         if last.elapsed() < every || busy || !dict_ready(app) {
             return;
         }

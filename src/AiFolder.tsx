@@ -2,25 +2,23 @@ import { Fragment, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Icon } from "./Icons";
+import { Meter } from "./cake/ui";
+import { FILES_NAME, usePlatform } from "./platform";
 
 type AiFolder = { path: string; chosen: boolean; free_bytes: number | null };
 
 const size = (n: number) =>
   n >= 1e12 ? `${(n / 1e12).toFixed(1)} TB` : n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`;
 
-/** A path that wraps only after a "\", never inside a folder's name. */
+/** A path that wraps only after a separator, never inside a folder's name. */
 function Path({ path }: { path: string }) {
-  const parts = path.split("\\");
+  const parts = path.split(/(?<=[\\/])/);
   return (
     <>
       {parts.map((p, i) => (
         <Fragment key={i}>
           {p}
-          {i < parts.length - 1 && (
-            <>
-              \<wbr />
-            </>
-          )}
+          {i < parts.length - 1 && <wbr />}
         </Fragment>
       ))}
     </>
@@ -33,6 +31,7 @@ function Path({ path }: { path: string }) {
  * to warn when the drive is too full.
  */
 export default function AiFolderRow({ need = 0, disabled = false, onMoved }: { need?: number; disabled?: boolean; onMoved?: () => void }) {
+  const { os } = usePlatform();
   const [folder, setFolder] = useState<AiFolder | null>(null);
   // Picked, waiting for you to say "Move here" (null path: back to the default).
   const [ask, setAsk] = useState<AiFolder | { path: null; free_bytes: null } | null>(null);
@@ -86,7 +85,7 @@ export default function AiFolderRow({ need = 0, disabled = false, onMoved }: { n
         </div>
       </div>
 
-      <button className="ai-folder-path" title="Open in File Explorer" onClick={() => invoke("ai_folder_open").catch((e) => setError(String(e)))}>
+      <button className="ai-folder-path" title={`Open in ${FILES_NAME[os]}`} onClick={() => invoke("ai_folder_open").catch((e) => setError(String(e)))}>
         <span>
           <Path path={folder.path} />
         </span>
@@ -97,9 +96,7 @@ export default function AiFolderRow({ need = 0, disabled = false, onMoved }: { n
 
       {moving ? (
         <div className="ai-folder-foot moving">
-          <div className="bar-track">
-            <div className="bar-fill" style={{ width: `${pct}%` }} />
-          </div>
+          <Meter seed="moving" label="Moving files" value={pct / 100} />
           <span className="meta">
             Moving{moving.total > 0 ? ` ${size(moving.done)} of ${size(moving.total)}` : "…"} · chat and voice wake up again
             when it's done

@@ -1,0 +1,9 @@
+[package]
+name = "tauri-plugin-updater"
+version = "2.99.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+tauri = { path = "../../tauri" }
+url = "2"

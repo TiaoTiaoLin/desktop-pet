@@ -46,7 +46,7 @@ async fn check(app: &AppHandle) {
         return;
     }
     // Wait until you're actually at the computer, and out of a focus session.
-    if input::idle_seconds() > 2 || app.state::<Focus>().state().is_some() {
+    if input::idle_seconds().unwrap_or(0) > 2 || app.state::<Focus>().state().is_some() {
         return;
     }
     let _ = db.set_state(STATE_KEY, &today);

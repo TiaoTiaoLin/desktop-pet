@@ -104,6 +104,7 @@ fn jpeg_data_url(img: &ImageBuffer<Rgba<u8>, Vec<u8>>, max_side: u32, quality: u
 }
 
 /// Windows OCR puts spaces between Chinese/Japanese characters; remove those.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn tidy_cjk_spaces(line: &str) -> String {
     let chars: Vec<char> = line.chars().collect();
     let mut out = String::with_capacity(line.len());
@@ -417,15 +418,103 @@ mod platform {
     }
 }
 
+/// There's a way to take a picture of the screen here.
+#[cfg(target_os = "linux")]
+pub fn can_look() -> bool {
+    platform::tool().is_some()
+}
+
+/// macOS and Linux: the system's own screenshot tool takes the picture. The
+/// vision model reads it as it is; there's no separate text reading.
 #[cfg(not(windows))]
 mod platform {
     use super::{Scope, Shot};
+
+    /// The other app's window is found when Mochi looks, not all the time.
     pub fn foreground() -> Option<isize> {
         None
     }
-    pub fn capture(_: isize, _: isize, _: Scope) -> Result<Shot, String> {
-        Err("Looking at the screen is only supported on Windows for now.".into())
+
+    fn shot(title: String, jpeg: &[u8]) -> Result<Shot, String> {
+        let rgba = image::load_from_memory_with_format(jpeg, image::ImageFormat::Jpeg).map_err(|e| e.to_string())?.to_rgba8();
+        let (width, height) = rgba.dimensions();
+        let mut bgra = rgba.into_raw();
+        for p in bgra.chunks_exact_mut(4) {
+            p.swap(0, 2);
+        }
+        Ok(Shot { title, width, height, bgra })
     }
+
+    #[cfg(target_os = "macos")]
+    pub fn capture(_: isize, _: isize, scope: Scope) -> Result<Shot, String> {
+        #[link(name = "CoreGraphics", kind = "framework")]
+        unsafe extern "C" {
+            fn CGPreflightScreenCaptureAccess() -> bool;
+            fn CGRequestScreenCaptureAccess() -> bool;
+        }
+        // SAFETY: no arguments; the second shows macOS's own question, once.
+        if unsafe { !CGPreflightScreenCaptureAccess() && !CGRequestScreenCaptureAccess() } {
+            return Err("macOS needs your OK first: turn Mochi on in System Settings, Privacy & Security, Screen Recording, then restart Mochi.".into());
+        }
+        let front = crate::mac_windows::apps().into_iter().next();
+        // screencapture only writes to a file: one only you can read, gone as soon as it's read.
+        let dir = std::env::temp_dir().join(format!("mochi-look-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let file = dir.join("look.jpg");
+        let mut cmd = std::process::Command::new("/usr/sbin/screencapture");
+        cmd.args(["-x", "-o", "-t", "jpg"]);
+        let title = match (&front, scope) {
+            (Some(w), Scope::Window) => {
+                cmd.arg(format!("-l{}", w.id));
+                w.app.clone()
+            }
+            _ => "The whole screen".into(),
+        };
+        let ran = cmd.arg(&file).status();
+        let jpeg = std::fs::read(&file);
+        let _ = std::fs::remove_dir_all(&dir);
+        ran.map_err(|e| e.to_string())?;
+        shot(title, &jpeg.map_err(|_| "Couldn't take a picture of the screen.")?)
+    }
+
+    /// The screenshot tool this desktop has: grim (Sway, Hyprland and others)
+    /// or Spectacle (KDE). GNOME lets only its own tools take pictures.
+    #[cfg(target_os = "linux")]
+    pub fn tool() -> Option<&'static str> {
+        static TOOL: std::sync::OnceLock<Option<&'static str>> = std::sync::OnceLock::new();
+        *TOOL.get_or_init(|| {
+            let path = std::env::var_os("PATH")?;
+            let kde = std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|d| d.contains("KDE"));
+            let gnome = std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|d| d.contains("GNOME"));
+            let want: &[&str] = if kde { &["spectacle"] } else if gnome { &[] } else { &["grim"] };
+            want.iter().copied().find(|t| std::env::split_paths(&path).any(|d| d.join(t).is_file()))
+        })
+    }
+
+    #[cfg(target_os = "linux")]
+    pub fn capture(_: isize, _: isize, scope: Scope) -> Result<Shot, String> {
+        use std::process::Command;
+        let failed = |_| "Couldn't take a picture of the screen.".to_string();
+        match tool().ok_or("Mochi can't see the screen on this desktop.")? {
+            // grim can only take whole screens, straight to us.
+            "grim" => {
+                let out = Command::new("grim").args(["-t", "jpeg", "-"]).output().map_err(|e| e.to_string())?;
+                shot("The whole screen".into(), &out.stdout)
+            }
+            _ => {
+                let dir = std::env::temp_dir().join(format!("mochi-look-{}", std::process::id()));
+                std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+                let file = dir.join("look.jpg");
+                let what = if scope == Scope::Window { "-a" } else { "-f" };
+                let ran = Command::new("spectacle").args(["-b", "-n", what, "-o"]).arg(&file).status();
+                let jpeg = std::fs::read(&file);
+                let _ = std::fs::remove_dir_all(&dir);
+                ran.map_err(|e| e.to_string())?;
+                shot(if scope == Scope::Window { "The window in front" } else { "The whole screen" }.into(), &jpeg.map_err(failed)?)
+            }
+        }
+    }
+
     pub fn ocr(_: &[u8], _: u32, _: u32) -> Result<String, String> {
         Ok(String::new())
     }

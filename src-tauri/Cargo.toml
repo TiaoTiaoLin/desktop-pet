@@ -17,7 +17,7 @@ crate-type = ["rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon"] }
+tauri = { version = "2", features = ["tray-icon", "macos-private-api"] }
 serde = { version = "1", features = ["derive"] }
 # preserve_order: a JSON schema's fields keep their written order, which the
 # AI then fills in (a drill's full sentence before its shorter parts).
@@ -59,8 +59,27 @@ windows-sys = { version = "0.59", features = [
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
+# The clipboard and the "check this" shortcut (Windows has its own code for both).
+[target.'cfg(not(windows))'.dependencies]
+arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }
+tauri-plugin-global-shortcut = "2"
+libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
+core-graphics = "0.25"
+objc2 = "0.6"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# The same gtk as Tauri's own.
+gtk = "0.19"
+x11rb = "0.13"
+zbus = "5"
+
+[target.'cfg(windows)'.dependencies.windows]
 # WinRT APIs for Windows' built-in OCR.
-windows = { version = "0.61", features = [
+version = "0.61"
+features = [
     "Foundation",
     "Foundation_Collections",
     "Globalization",
@@ -76,7 +95,7 @@ windows = { version = "0.61", features = [
     "Win32_System_WinRT",
     "Win32_UI_Accessibility",
     "Win32_UI_Shell_PropertiesSystem",
-] }
+]
 
 # Dev builds: keep debug info for our own code only. Full debug info for
 # every dependency added about 2 GB to target/debug (5.3 GB -> 3.4 GB).
@@ -89,3 +108,8 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+# macOS 27 won't load the build's own macro libraries once they're stripped
+# ("mis-aligned LINKEDIT string pool"). They aren't part of the app.
+[profile.release.build-override]
+strip = false

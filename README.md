@@ -1,6 +1,6 @@
 # Mochi 🌱
 
-**A sleepy little creature that lives on your Windows desktop. It chats with you, tends a garden on your taskbar, wanders off on adventures while you focus, and helps you learn English. Its AI runs entirely on your own computer.**
+**A sleepy little creature that lives on your desktop. It chats with you, tends a garden on your taskbar, wanders off on adventures while you focus, and helps you learn English. Its AI runs entirely on your own computer.**
 
 ![Mochi waving, holding a word card, dancing, carrying a strawberry, and napping in a winter hat](docs/mochi.png)
 
@@ -8,14 +8,15 @@ No account, no cloud, nothing sent anywhere unless you choose. And it's light: a
 
 ## What Mochi does
 
-- 🏠 **Lives on your desktop.** It waddles along the taskbar, hops onto your windows and climbs the screen edges. Toss it and it gets dizzy; rub it with the cursor to pet it.
+- 🏠 **Lives on your desktop.** It waddles along the taskbar or Dock, hops onto your windows, climbs the screen edges and visits your other screens. Toss it and it gets dizzy; rub it with the cursor to pet it.
 - 💬 **Talks with you**, typed or out loud, in English or 中文. It remembers you, sets reminders (*"remind me at 3 to call mum"*) and runs focus timers. [More →](docs/using-mochi.md)
 - 🗺 **Goes on adventures** while you focus, and comes home with treasures, gear, new friends and a little story of its trip. [More →](docs/adventures.md)
 - 🌻 **Tends a garden** of strawberries, sunflowers and seasonal plants that grow in real time, beside a cottage you can furnish. [More →](docs/garden-and-home.md)
 - 🍂 **Follows the seasons:** blossoms in spring, snow in winter, and a little gift on Spring Festival and Christmas.
 - 📖 **Helps you learn English** with an offline dictionary, a word book with spaced review, quizzes, and real-life speaking and writing practice set in Canada. [More →](docs/learn-english.md)
 - 🖱 **Picks words off your screen:** drag Mochi onto a word, hold still, and it lifts the word on a little card and saves it.
-- ✨ **Helps with any text:** select it and press **Ctrl+Alt+M**. Mochi checks what you're writing, translates what you're reading, or shows a word's dictionary card.
+- ✨ **Helps with any text:** select it and press **Ctrl+Alt+M** (⌃⌥M on a Mac). Mochi checks what you're writing, translates what you're reading, or shows a word's dictionary card.
+- 🍰 **Bakes while you focus:** every focus session bakes a slice of cake.
 - 🎵 **Plays:** it dances to your music, chases a ball, and dresses for the weather if you let it.
 
 ![Mochi walking through the mossy woods on the taskbar](docs/trail-woods.png)
@@ -23,6 +24,8 @@ No account, no cloud, nothing sent anywhere unless you choose. And it's light: a
 ## Install
 
 You need Windows 10 or 11 (64-bit) and about 5 GB of disk space for the AI files.
+
+**On a Mac or Linux,** Mochi runs too, but there's no download yet: [build it from source](docs/development.md#build-from-source). See [what differs there](docs/using-mochi.md#on-a-mac-or-linux).
 
 1. Download `Mochi_0.8.0_x64-setup.exe` from [Releases](https://github.com/TiaoTiaoLin/desktop-pet/releases) and run it. It doesn't need admin rights. If SmartScreen warns you, choose **More info → Run anyway** (the installer isn't code-signed).
 2. Mochi asks before downloading its AI files:
@@ -36,7 +39,7 @@ You need Windows 10 or 11 (64-bit) and about 5 GB of disk space for the AI files
 
 ## First steps
 
-- **Hover** over Mochi for its menu bar: chat, talk, ask about your screen, a focus timer, the journal and Learn English.
+- **Hover** over Mochi for chat, a focus timer, trips and its menu. **Right-click** it to open the menu.
 - **Double-click** Mochi to chat, or **drag** it anywhere.
 - **Start a focus timer** 🍅 and Mochi sets off on an adventure.
 - **Select text** in any app and press **Ctrl+Alt+M** for help with it.

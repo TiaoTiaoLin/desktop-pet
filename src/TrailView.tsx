@@ -330,6 +330,7 @@ export default function TrailView() {
       listen<View>("adventure-changed", (e) => setView(e.payload)),
       listen<TrailState>("trail", (e) => setState(e.payload)),
     ];
+    offs[1].then(() => invoke("pet_ready"));
     const id = setInterval(() => setNow(Date.now() / 1000), 1000);
     return () => {
       clearInterval(id);

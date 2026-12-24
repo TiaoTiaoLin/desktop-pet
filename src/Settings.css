@@ -1,450 +1,266 @@
-/* ---------- The window: a slim sidebar, and one section at a time ---------- */
-html:has(.settings-app),
-html:has(.settings-app) body,
-html:has(.settings-app) #root {
-  background: #faf7fd;
-}
+/* ---------- The window: a sidebar of frosting, and one section at a time ---------- */
 .settings-app {
   display: flex;
   height: 100%;
+  background: var(--bg);
 }
 .settings-app .side {
   flex: none;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  width: 64px;
-  padding: 12px 6px;
+  width: 132px;
+  padding: 18px 10px;
   box-sizing: border-box;
-  background: #f1eaf9;
-  border-right: 1px solid #e4dcef;
+  background: var(--frost);
+  border-right: 2.4px solid var(--ink);
 }
 .settings-app .side button {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 1px;
-  padding: 7px 0 5px;
-  border: none;
-  border-radius: 12px;
+  gap: 9px;
+  height: 40px;
+  padding: 0 10px 3px;
+  border: 0 solid transparent;
   background: none;
-  color: #8a7f99;
-  font: 11px/1.2 system-ui, "Microsoft YaHei UI", sans-serif;
+  color: var(--on-frost);
+  font: 500 14px/1.2 var(--font);
   cursor: pointer;
-  transition: background 0.12s;
 }
-.settings-app .side button:hover {
-  background: #e8ddf5;
+.settings-app .side button:hover:not(.on) .side-icon {
+  transform: translateY(-1.5px);
 }
 .settings-app .side button.on {
-  background: #fff;
-  color: #3b2f4a;
+  border-image: var(--piped-card-s);
+  color: var(--text);
   font-weight: 600;
-  box-shadow: 0 1px 3px rgba(107, 90, 134, 0.2);
+}
+.settings-app .side button:focus-visible {
+  outline: 2.5px solid var(--cherry);
+  outline-offset: 2px;
+  border-radius: 10px;
 }
 .settings-app .side-icon {
-  font: 19px "Segoe UI Emoji", system-ui, sans-serif;
+  display: grid;
+  width: 21px;
+  height: 21px;
+  transition: transform 160ms var(--ease-out);
+}
+.settings-app .side-icon svg {
+  width: 21px;
+  height: 21px;
+}
+@media (max-width: 460px) {
+  .settings-app .side { width: 58px; padding: 14px 7px; }
+  .settings-app .side button { justify-content: center; padding: 0 0 3px; }
+  .settings-app .side-label { display: none; }
 }
 .settings-app .mem.settings {
   flex: 1;
   min-width: 0;
-  padding-top: 14px;
-  animation: pane-in 0.18s ease-out;
+  padding: 14px 22px 28px;
+  animation: pane-in 200ms var(--ease-out);
 }
 @keyframes pane-in {
-  from { opacity: 0; transform: translateY(4px); }
+  from { opacity: 0; transform: translateY(5px); }
 }
 .settings .pane-head {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0 0 14px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid #ece4f5;
+  align-items: flex-end;
+  justify-content: space-between;
 }
 .settings .pane-head h1 {
-  font-size: 18px;
+  padding-bottom: 10px;
 }
-.settings .pane-head > div {
-  display: flex;
-  flex-direction: column;
-}
-.settings .pane-head + h2,
-.settings .pane-head + .error + h2 {
-  margin-top: 4px;
+/* Mochi stands on the first box. */
+.settings .pane-head svg {
+  position: relative;
+  z-index: 1;
+  margin: 0 18px -4px 0;
 }
 
-.settings .choices {
+/* ---------- Groups ---------- */
+.settings .group {
+  margin-bottom: 22px;
+}
+.settings .group > h2 {
+  margin: 0 0 7px;
+}
+.settings .group-box {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 14px 13px;
+  border: 0 solid transparent;
+  border-image: var(--piped-card-m);
+}
+.settings .choice-row {
   display: flex;
   flex-direction: column;
   gap: 6px;
-}
-.settings .choice {
-  display: grid;
-  grid-template-columns: auto 64px 1fr;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 10px;
-  border: 1px solid #e3d9f0;
-  border-radius: 10px;
-  background: #fff;
-  cursor: pointer;
-}
-.settings .choice.wide {
-  grid-template-columns: auto auto 1fr;
-}
-/* On/off rows: the name and its note on the left, a switch on the right. */
-.settings-app .choice.wide {
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "label toggle" "note toggle";
-  row-gap: 1px;
-  padding: 10px 12px;
-}
-.settings-app .choice.wide input {
-  grid-area: toggle;
-}
-.settings-app .choice.wide .choice-label {
-  grid-area: label;
-}
-.settings-app .choice.wide .meta {
-  grid-area: note;
-}
-.settings-app .choice input[type="checkbox"] {
-  appearance: none;
-  position: relative;
-  width: 36px;
-  height: 20px;
-  border-radius: 999px;
-  background: #d9d0e6;
-  cursor: pointer;
-  transition: background 0.15s;
-}
-.settings-app .choice input[type="checkbox"]::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(59, 47, 74, 0.3);
-  transition: transform 0.15s;
-}
-.settings-app .choice input[type="checkbox"]:checked {
-  background: #8f74b8;
-}
-.settings-app .choice input[type="checkbox"]:checked::after {
-  transform: translateX(16px);
-}
-.settings-app .choice input[type="checkbox"]:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-.settings-app .choice input[type="checkbox"]:focus-visible {
-  outline: 2px solid #8f74b8;
-  outline-offset: 2px;
-}
-.settings .choice.on {
-  border-color: #8f74b8;
-  background: #f3edfb;
-}
-/* On your desktop: the garden, with its cottage tucked inside, then trips. */
-.settings .desktop-choices {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.settings .desktop-group {
-  display: flex;
-  flex-direction: column;
-  border: 1px solid #e3d9f0;
-  border-radius: 10px;
-  background: #fff;
-  overflow: hidden;
-}
-.settings .desktop-group.on {
-  border-color: #8f74b8;
-  background: #f3edfb;
-}
-/* One card: the rows inside share its border and colour. */
-.settings .desktop-group .choice,
-.settings .desktop-group .choice.on {
-  border: none;
-  border-radius: 0;
-  background: transparent;
-}
-/* The cottage hangs off the garden: a full-width row, indented, with a
-   little corner joining it to the garden above. */
-.settings .desktop-group .choice.sub {
-  position: relative;
-  padding-left: 38px;
-  border-top: 1px solid #e4daf1;
-}
-.settings .desktop-group .choice.sub::before {
-  content: "";
-  position: absolute;
-  left: 18px;
-  top: 0;
-  width: 10px;
-  height: 21px;
-  border-left: 2px solid #cdbde3;
-  border-bottom: 2px solid #cdbde3;
-  border-bottom-left-radius: 6px;
-}
-.settings .desktop-group .choice.sub:has(input:disabled) {
-  cursor: default;
-}
-.settings .desktop-group .choice.sub:has(input:disabled) .choice-label {
-  color: #a69bb5;
-}
-.settings .desktop-choices .meta {
-  line-height: 1.45;
-}
-.settings .choice input {
-  margin: 0;
-}
-.settings .choice-label {
-  font-weight: 600;
+  padding: 8px 4px;
 }
 .settings .voice-row {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 4px;
+}
+.settings .need-row {
   display: flex;
   align-items: center;
-  gap: 4px;
-  margin-bottom: 8px;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 8px 4px;
 }
-.settings .voice-lang {
-  width: 46px;
-  font-weight: 600;
+.settings .need-row.boxed {
+  margin-bottom: 20px;
+  padding: 10px 14px 14px;
+  border: 0 solid transparent;
+  border-image: var(--piped-frost-m);
 }
-.settings .voice-row select {
-  flex: 1;
-  min-width: 0;
-  padding: 4px 6px;
-  border: 1px solid #d6cae6;
-  border-radius: 8px;
-  font: inherit;
-  background: #fff;
+.settings .need-row.boxed .pc-note {
+  color: var(--on-frost);
 }
-.settings .voice-row button {
-  padding: 4px 6px;
-  border: 1px solid #d6cae6;
-  border-radius: 8px;
-  background: #fff;
-  font: inherit;
+.settings .how {
+  padding: 6px 4px 4px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.settings .how summary {
+  width: max-content;
   cursor: pointer;
+  color: var(--text);
+  font-weight: 500;
 }
-.settings .voice-row button:hover {
-  background: #f3edfb;
+.settings .how p {
+  margin: 5px 0 0;
+  max-width: 60ch;
 }
-.settings .voice-row .play {
-  min-width: 0;
-  white-space: nowrap;
+.settings .warning {
+  margin: 6px 4px;
+  color: var(--bad);
+  font-size: 12.5px;
+  line-height: 1.45;
 }
-.settings .slider {
-  display: grid;
-  grid-template-columns: 72px minmax(0, 1fr) 84px;
-  align-items: center;
-  gap: 12px;
-  margin: 10px 0;
+.settings .group-box .error {
+  margin: 4px;
 }
-.settings .slider input {
-  width: 100%;
-  min-width: 0;
-  margin: 0;
-  accent-color: #8f74b8;
-}
-
-.settings .slider .meta {
-  text-align: right;
-  white-space: nowrap;
-}
-
 .settings .city-row {
   display: flex;
-  gap: 8px;
-  margin: 10px 0;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 4px;
 }
-.settings .city-row input {
-  flex: 1;
-  min-width: 0;
-  padding: 7px 11px;
-  border: 1px solid #d9cfe6;
-  border-radius: 10px;
-  font: inherit;
+.settings .places {
+  display: flex;
+  flex-direction: column;
 }
-.settings .city-row button,
-.settings .choice.place {
-  padding: 7px 14px;
-  border: 1px solid #d9cfe6;
-  border-radius: 10px;
-  background: #fff;
-  font: inherit;
+.settings .places button {
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  text-align: left;
   cursor: pointer;
 }
-.settings .choice.place {
-  display: block;
-  text-align: left;
-}
-.settings .city-row button:hover,
-.settings .choice.place:hover {
-  background: #f3edfb;
+.settings .places button:hover,
+.settings .places button:focus-visible {
+  background: var(--sweet);
+  color: var(--on-sweet);
 }
 .settings .weather-now {
-  display: grid;
-  gap: 4px;
-  margin: 10px 0;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: #f3edfb;
-}
-.settings .update-now {
-  display: grid;
-  gap: 6px;
-  margin: 10px 0;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: #f3edfb;
-}
-.settings .update-now .row {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 2px;
+  flex-direction: column;
+  gap: 2px;
+  margin: 6px 4px;
 }
-.settings .update-now button {
-  padding: 7px 14px;
-  border: 1px solid #d9cfe6;
-  border-radius: 10px;
-  background: #fff;
-  font: inherit;
-  cursor: pointer;
-}
-.settings .update-now button.primary {
-  border-color: #8f74b8;
-  background: #8f74b8;
-  color: #fff;
-}
-.settings .update-now button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.settings .update-now .hint {
-  margin: 0;
+.settings .weather-now strong {
+  font-weight: 600;
 }
 .settings .preview-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin: 10px 0;
+  gap: 10px;
+  padding: 6px 4px;
 }
-.settings .preview-row button {
-  padding: 4px 10px;
-  border: 1px solid #d9cfe6;
-  border-radius: 999px;
-  background: #fff;
-  font: inherit;
-  cursor: pointer;
+
+/* ---------- Setup ---------- */
+.setup .parts {
+  padding: 4px 14px 10px;
+  border: 0 solid transparent;
+  border-image: var(--piped-card-m);
 }
-.settings .preview-row button:hover {
-  background: #f3edfb;
-}
-.setup .choice.wide {
-  grid-template-columns: auto auto 1fr;
-}
-.setup .setup-hint {
-  grid-column: 2 / -1;
-  margin-top: -4px;
+/* Always in view at the foot of the window, however long the page is. */
+.setup .setup-foot {
+  position: sticky;
+  bottom: -20px;
+  z-index: 2;
+  margin: 14px -22px -20px;
+  padding: 12px 22px;
+  background: var(--tint);
+  border-top: 2.4px solid var(--ink);
 }
 .setup .setup-actions {
   display: flex;
-  gap: 8px;
-  margin: 12px 0;
+  flex-wrap: wrap;
+  gap: 10px;
 }
-.setup .setup-actions button,
-.settings .link-btn {
-  padding: 7px 14px;
-  border: 1px solid #d9cfe6;
-  border-radius: 10px;
-  background: #fff;
-  font: inherit;
-  cursor: pointer;
-}
-.setup .setup-actions button.primary {
-  border-color: #8f74b8;
-  background: #8f74b8;
-  color: #fff;
-}
-.setup .setup-actions button:disabled {
-  opacity: 0.5;
-  cursor: default;
+.setup .setup-actions button {
+  height: 38px;
+  padding: 0 18px 3px;
+  font-size: 14px;
 }
 .setup .setup-progress {
   display: grid;
-  gap: 4px;
-  margin: 12px 0;
-}
-.setup .bar-track,
-.settings .ai-folder .bar-track {
-  height: 10px;
-  border-radius: 999px;
-  background: #eee6f7;
-  overflow: hidden;
-}
-.setup .bar-fill,
-.settings .ai-folder .bar-fill {
-  height: 100%;
-  background: #8f74b8;
-  transition: width 0.3s;
+  gap: 6px;
+  margin: 0 0 12px;
 }
 .setup .setup-done {
-  color: #2f7d4f;
+  color: var(--good);
+  font-weight: 500;
 }
 
 /* ---------- Storage ---------- */
-/* Where the AI files are kept: a card above the parts. */
 .settings .ai-folder {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  margin-bottom: 12px;
-  padding: 12px;
-  border: 1px solid #e4dcef;
-  border-radius: 10px;
-  background: #fff;
+  margin-bottom: 9px;
+  padding: 12px 14px 15px;
+  border: 0 solid transparent;
+  border-image: var(--piped-card-m);
 }
-.settings .ai-folder-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-}
-.settings .ai-folder-head > div {
+.settings .ai-folder-head > div,
+.settings .storage-text {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
 }
 .settings .ai-folder-head .icon {
-  flex: none;
-  width: 28px;
-  height: 28px;
-  margin-top: 1px;
+  display: none;
 }
-/* The path: a quiet well you can click to open the folder. */
+.settings .choice-label {
+  font-weight: 500;
+  font-size: 14.5px;
+}
+/* The path: click to open the folder. */
 .settings .ai-folder-path {
   display: flex;
   align-items: flex-start;
   gap: 8px;
   width: 100%;
-  padding: 7px 10px;
-  border: 1px solid #ece5f4;
-  border-radius: 8px;
-  background: #faf7fd;
-  color: #4a3f5c;
-  font: inherit;
-  font-size: 13px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 12.5px;
   line-height: 1.45;
   text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
   cursor: pointer;
 }
 .settings .ai-folder-path > span:first-child {
@@ -452,16 +268,8 @@ html:has(.settings-app) #root {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.settings .ai-folder-path .open {
-  flex: none;
-  color: #a596bb;
-}
 .settings .ai-folder-path:hover {
-  border-color: #d9cfe6;
-  background: #f4effa;
-}
-.settings .ai-folder-path:hover .open {
-  color: #8f74b8;
+  text-decoration-color: var(--cherry);
 }
 .settings .ai-folder-foot {
   display: flex;
@@ -470,41 +278,12 @@ html:has(.settings-app) #root {
   justify-content: space-between;
   gap: 8px;
 }
-.settings .ai-folder-foot.ask {
-  padding-top: 10px;
-  border-top: 1px dashed #e4dcef;
-}
 .settings .ai-folder-foot .ask-text {
   font-size: 13px;
-  color: #4a3f5c;
-}
-.settings .ai-folder-foot.ask strong {
-  color: #4a3f5c;
-  font-weight: 600;
 }
 .settings .ai-folder-foot.moving {
   flex-direction: column;
   align-items: stretch;
-}
-.settings .ai-folder button:not(.ai-folder-path) {
-  flex: none;
-  padding: 5px 12px;
-  border: 1px solid #d9cfe6;
-  border-radius: 8px;
-  background: #fff;
-  color: inherit;
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-.settings .ai-folder button.primary {
-  border-color: #8f74b8;
-  background: #8f74b8;
-  color: #fff;
-}
-.settings .ai-folder button:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 .settings .ai-folder .free {
   margin-left: auto;
@@ -512,45 +291,16 @@ html:has(.settings-app) #root {
 .settings .ai-folder .free.short,
 .settings .ai-folder .error {
   margin: 0;
-  color: #b3473f;
-}
-.settings .storage {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  color: var(--bad);
 }
 .settings .storage li {
-  display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  padding: 8px 12px;
-  border: 1px solid #e4dcef;
-  border-radius: 10px;
-  background: #fff;
+  padding: 9px 12px 12px;
 }
 .settings .storage-text {
   flex: 1;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.settings .storage li button,
-.settings .storage-actions button,
-.settings .storage-confirm button {
-  flex: none;
-  padding: 5px 12px;
-  border: 1px solid #d9cfe6;
-  border-radius: 8px;
-  background: #fff;
-  color: inherit;
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
 }
 /* Its own line under the part's text, so the text keeps its width. */
 .settings .storage-confirm {
@@ -559,98 +309,48 @@ html:has(.settings-app) #root {
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
-  padding-top: 8px;
-  border-top: 1px dashed #e4dcef;
+  gap: 8px;
   font-size: 13px;
 }
 .settings .storage-confirm .ask {
   margin-right: auto;
 }
 .settings .storage-confirm.wide {
-  display: block;
-  margin: 8px 0 0;
-  padding: 0;
-  border: none;
-  line-height: 1.6;
+  margin: 12px 0 0;
 }
-.settings .storage-confirm.wide button {
-  margin-right: 6px;
-}
-.settings button.danger,
-.settings .storage-confirm button.danger {
-  border-color: #c9586e;
-  background: #c9586e;
-  color: #fff;
-}
-.settings .storage-buttons {
+.settings .storage-buttons,
+.settings .storage-actions {
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.settings .storage-actions {
+  margin-top: 12px;
 }
 /* What Mochi's AI wrote: a scrolling list under its row. */
 .settings .ai-list {
   flex: 1 0 100%;
   max-height: 280px;
   overflow-y: auto;
-  padding-top: 8px;
-  border-top: 1px dashed #e4dcef;
 }
 .settings .ai-group h4 {
-  margin: 6px 0 4px;
-  font-size: 12px;
-  font-weight: 700;
-  color: #8f74b8;
+  margin: 8px 0 2px;
+  font-size: 13px;
+  font-weight: 600;
 }
 .settings .ai-item {
   display: flex;
   align-items: flex-start;
   gap: 8px;
   padding: 5px 0;
-  border-bottom: 1px solid #f1ecf7;
   font-size: 13px;
+}
+.settings .ai-item + .ai-item {
+  border-top: 1px solid var(--line);
 }
 .settings .ai-item-text {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 1px;
-}
-.settings .storage li button.ai-remove {
-  padding: 0 8px;
-  border: none;
-  color: #8a7f99;
-  font-size: 16px;
-  line-height: 1.4;
-}
-.settings .storage li button.ai-remove:hover {
-  color: #b3261e;
-}
-.settings .storage-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 10px;
-}
-.settings button:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
-.settings .warning {
-  margin: 8px 0;
-  padding: 8px 10px;
-  border: 1px solid #ecd9a0;
-  border-radius: 10px;
-  background: #fffaf0;
-  color: #6b5a3a;
-  font-size: 13px;
-  line-height: 1.45;
-}
-.settings .level-select {
-  padding: 5px 8px;
-  border: 1px solid #d6cae6;
-  border-radius: 8px;
-  font: inherit;
-  background: #fff;
 }
