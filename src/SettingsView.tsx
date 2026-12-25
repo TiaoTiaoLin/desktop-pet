@@ -381,7 +381,7 @@ function LearningSection({ settings, save }: { settings: Settings; save: (change
       {selection && (
         <Group title="Selected text">
           <ToggleRow label={`${shortcut} helps with selected text`} note="Checks English you wrote, translates what you read, explains one word" on={settings.check_shortcut} onChange={(check_shortcut) => save({ check_shortcut })} />
-          {settings.check_shortcut && !shortcutOk && <p className="warning">Another app is using {shortcut}, so it won't reach Mochi. “Help with copied text” in Mochi's menu still works.</p>}
+          {settings.check_shortcut && !shortcutOk && <p className="warning">Another app is using {shortcut}, so it won't reach Mochi. “Fix a text” in Mochi's menu still works.</p>}
           <HowItWorks title="What Mochi reads">
             Only the text you selected, only when you press the shortcut, and never password boxes. It's handled by Mochi's
             own AI on this computer.

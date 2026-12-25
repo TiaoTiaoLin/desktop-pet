@@ -834,7 +834,7 @@ impl Settings {
             let b = boxed(cx)
                 .child(self.toggle("check_shortcut", format!("{shortcut} helps with selected text"), "Checks English you wrote, translates what you read, explains one word", cx))
                 .when(self.on("check_shortcut") && !self.shortcut_ok, |s| {
-                    s.child(trouble(format!("Another app is using {shortcut}, so it won't reach Mochi. “Help with copied text” in Mochi's menu still works."), cx).mx(px(4.)).my(px(6.)))
+                    s.child(trouble(format!("Another app is using {shortcut}, so it won't reach Mochi. “Fix a text” in Mochi's menu still works."), cx).mx(px(4.)).my(px(6.)))
                 })
                 .child(self.how("What Mochi reads", "Only the text you selected, only when you press the shortcut, and never password boxes. It's handled by Mochi's own AI on this computer.", cx));
             all.push(group(Some("Selected text"), b).into_any_element());

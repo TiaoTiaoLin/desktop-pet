@@ -8,6 +8,9 @@ Mochi waddles along the taskbar, hops onto your windows and climbs the screen ed
 - **Play with it:** drag it anywhere; toss it and it gets dizzy; rub it with the cursor to pet it.
 - **Its days:** it naps late at night, waves when you come back, and its face shows how it feels.
 - **Little moments:** now and then it reads a book (more so in the evening), watches a ladybug crawl by, or plays with its gear, mostly what it has on and now and then something else from its collection: blowing bubbles, folding its paper hat into a plane, ringing its tiny bell, holding up its lantern after dark. Swap its gear in the journal and its moments change too.
+- **Happiness and energy:** the menu shows both.
+  - Energy runs down over about 45 minutes awake, and a 5-minute nap fills it up again. Strawberries and cake help too.
+  - Petting, treats and finished focus sessions make Mochi happier. Left alone, it slowly settles back to calm. A happy Mochi has a little more power on its [adventures](adventures.md).
 - **More than one screen:** Mochi walks, hops or floats down under a leaf to your other screens. Its garden stays on its home screen, the one you last put it on. It comes to you when you've been working on another screen for a while, and moves over when something goes fullscreen. To keep it on one screen, turn off **Visit other screens** in Settings.
 - **Hiding for a while:** drag Mochi past the left or right edge of the screen and let go. It tucks in there, peeking out, and the garden, cottage and travellers hide until you click it or drag it back out. Reminders and the focus timer still show; other notices wait.
 - **Getting it back:** if it ever ends up somewhere you can't reach, choose **Bring Mochi back** from the taskbar icon's menu.
@@ -18,14 +21,22 @@ It's light, too: at rest, with the garden out and "Hi Mochi" listening, it uses 
 
 Hover over Mochi for its tray: **Chat**, **Focus**, **Trips** and **Menu**. Right-click Mochi to open the menu straight away. It has:
 - how happy and energetic Mochi is
-- the focus timer, with its length: 15, 25, 45 or 60 minutes. Each session bakes a slice of cake.
-- talk, ask about your screen, fix a text, English and memories
-- play ball, give a strawberry or a slice of cake, and hush
+- the focus timer, with its length: 15, 25, 45 or 60 minutes
+- **Talk**, **My screen** (ask about it), **Fix a text** (check or translate text you copied), **English** and **Memories**
+- play ball, give a strawberry or a slice of cake, and **Hush**, which pauses "Hi Mochi"
 - settings, under the cog
+
+While music plays, the tray also has buttons for previous, pause and next (not on a Mac).
 
 Near the top of the screen, the tray, the menu and Mochi's bubbles open under its feet instead.
 
-The **taskbar icon's menu** (right-click it) has everything else: Bring Mochi back, Forget conversation, Download AI files and Quit.
+The **taskbar icon's menu** (right-click it) has much of this too, along with Bring Mochi back, Forget conversation, Download AI files and Quit.
+
+## Focus sessions 🍅
+
+Start one from the tray, the menu or the chat, and Mochi sets off on an [adventure](adventures.md) while you work.
+- **When it ends,** there's a slice of cake to share from the menu and a 5-minute break. After the break, Mochi offers another round.
+- **If you stop early,** Mochi comes home with what it has found so far, but there's no cake.
 
 ## Talking with Mochi 💬
 
@@ -35,9 +46,15 @@ The **taskbar icon's menu** (right-click it) has everything else: Bring Mochi ba
 - **Ask about your screen:** translate, summarise or explain whatever's showing.
 - **Reminders and focus timers** in plain words: *"remind me at 3 to call mum"*.
 - **On its own,** Mochi says a good-morning hello with today's reminders, and nudges you when you've sat too long.
-- **Tips:** at most once a day, Mochi points out something it can do that you haven't tried yet. Press **No more tips** on one, or turn them off in Settings → Desktop.
+- **Tips:** at most once a day, Mochi points out something it can do that you haven't tried yet. Press **No more tips** on one, or turn them off in Settings → Mochi.
+
+The chat's AI leaves your graphics card's memory after 15 minutes without use, so the next reply takes a little longer to start.
 
 **Keys in the chat:** Enter sends. Esc stops listening, then speaking, then closes the chat.
+
+### What Mochi remembers
+
+Mochi picks up facts about you from what you type, never from your screen. Choose **Memories** in its menu to see them, add one or delete one, and to cancel reminders. **Forget everything** clears those facts and your chats; reminders, the journal and the garden stay.
 
 ## Play 🎵
 
@@ -61,23 +78,31 @@ See [Adventures](adventures.md) and [The garden and home](garden-and-home.md).
 
 ## Settings
 
-- **Voice:** language, voice, pitch and speed.
-- **Hi Mochi:** the wake word and how easily it hears you.
+- **Mochi**
+  - its size: small, normal or large. Its toys, garden, cottage and trips follow, while chat and bubbles stay the same.
+  - its energy (how playful it is), and the strawberry (light) or chocolate (dark) flavour
+  - what shows on your desktop: the garden, its cottage, and trips on the taskbar. Turn them off for just Mochi.
+  - stepping aside for fullscreen games, videos and presentations, visiting other screens, and tips
+- **Voice:** language, voices, how cute (high) and how fast Mochi speaks, and "Hi Mochi" with how easily it hears you.
 - **Weather:** your city for the forecast.
-- **Desktop:** Mochi's size (small, normal or large; its toys, garden, cottage and trips follow, while chat and bubbles stay the same), and what shows besides Mochi: the garden, its cottage and trips on the taskbar (turn them off for just Mochi), and stepping aside while a fullscreen game, video or presentation is up, and Mochi's tips.
 - **Learning:**
   - pop quizzes and the word list
   - meanings shown in lookups
   - the voice for words
   - the Ctrl+Alt+M shortcut
-- **Look and energy:** the strawberry (light) or chocolate (dark) flavour, and how playful Mochi is.
-- **Startup:** start with your computer, and updates.
-- **Storage:**
+- **System**
+  - start with your computer, and updates
   - see what Mochi takes up
   - choose where the AI files are kept (they're several GB, so another drive is fine); the ones already downloaded move with them
   - remove an AI part
   - look through or clear the practice Mochi's AI has written
-  - back Mochi up to a file
+  - back Mochi up, or restore a backup
+
+### Backing up and restoring
+
+**Back up…** in Settings → System saves one file with everything Mochi knows and has: its memories, journal, gear and garden. The AI files aren't in it; they can be downloaded again.
+
+**Restore…** replaces what Mochi has now with the backup, then restarts Mochi. What you had before is kept beside it, as `mochi.db.before-restore`.
 
 ## On a Mac or Linux
 

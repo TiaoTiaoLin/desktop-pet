@@ -1,6 +1,6 @@
 # 📖 Learning English with Mochi
 
-Mochi has a **Learn English** window (the ABC button on Mochi's hover bar, or the taskbar icon's menu) with an offline English–Chinese dictionary built from ECDICT and Open English WordNet. The dictionary (~77 MB) is optional: tick it in first-run setup, or download it from the Learn English window.
+Mochi has a **Learn English** window (**English** in Mochi's menu, or the taskbar icon's menu) with an offline English–Chinese dictionary built from ECDICT and Open English WordNet. The dictionary (~77 MB) is optional: tick it in first-run setup, or download it from the Learn English window.
 
 [← Back to the README](../README.md)
 
@@ -92,7 +92,7 @@ Select text in any app and press **Ctrl+Alt+M**. Mochi helps in the way that fit
 
 - **Switching:** the bubble quotes what Mochi read, and can switch between checking and translating (**Translate instead** / **Check instead**).
 - **Nothing selected:** a short one-line message box is checked whole.
-- **Apps that don't share their selection** (like WeChat): copy the text and pick **Help with copied text** from Mochi's ⋯ menu.
+- **Apps that don't share their selection** (like WeChat): copy the text and pick **Fix a text** from Mochi's menu.
 - **Turning it off:** Settings → Learning.
 - **Translation quality:** it uses Mochi's own 4B model, which is good for everyday text and rougher for long or technical paragraphs.
 

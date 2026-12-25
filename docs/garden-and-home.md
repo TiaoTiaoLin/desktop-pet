@@ -4,7 +4,7 @@
 
 ## The garden
 
-Plants grow along the bottom of your screen in real time, even while Mochi is closed. Mochi plants and harvests on its own, and makes room when the garden is full. From the journal you can pull up a plant or pick which seed goes in next. Give Mochi a strawberry from its ⋯ menu and it may plant it.
+Plants grow along the bottom of your screen in real time, even while Mochi is closed. Mochi plants and harvests on its own, and makes room when the garden is full. From the journal you can pull up a plant or pick which seed goes in next. Give Mochi a strawberry from its menu and it may plant it.
 
 | | Gives |
 |---|---|
@@ -35,6 +35,6 @@ A cottage stands at the end of the garden, and Mochi sometimes naps by its door.
 - **Where furniture comes from:** pieces are made from extra treasures, traded from Shelby, or inspired by the season's and holidays' keepsakes, which sit on the shelf.
 - **From outside:** the cottage's window shows your curtains and glows with your lamp in the evening.
 
-It's purely cozy. To hide the cottage, or the whole garden, go to Settings → Desktop. A hidden garden keeps growing, and your room stays in the journal.
+It's purely cozy. To hide the cottage, or the whole garden, go to Settings → Mochi. A hidden garden keeps growing, and your room stays in the journal.
 
 <img src="home-room.png" alt="Mochi's furnished room" width="520">
