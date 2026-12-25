@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { lowFpsAnimations } from "./lowFps";
 import { useZoomedPage } from "./petSize";
 import { SpriteArt, hillPath, hillY, peaksPath, snowCaps, type Sprite } from "./Scenery";
 import { useToday, type Holiday, type Season } from "./season";
@@ -323,12 +324,19 @@ export default function TrailView() {
   const today = useToday();
   const [state, setState] = useState<TrailState>({ walking: true, mochi_x: 320 });
   const [now, setNow] = useState(() => Date.now() / 1000);
+  // The strip is only hidden when Mochi steps off the trail or Show trips is
+  // turned off, and the page can't tell: the pet loop says so.
+  const [shown, setShown] = useState(true);
+
+  // The scenery ambles by, so it doesn't need the screen's full frame rate.
+  useEffect(() => (shown ? lowFpsAnimations(15, { hold: ".paused" }) : undefined), [shown]);
 
   useEffect(() => {
     invoke<View>("adventure_view").then(setView);
     const offs = [
       listen<View>("adventure-changed", (e) => setView(e.payload)),
       listen<TrailState>("trail", (e) => setState(e.payload)),
+      listen<boolean>("trail-shown", (e) => setShown(e.payload)),
     ];
     offs[1].then(() => invoke("pet_ready"));
     const id = setInterval(() => setNow(Date.now() / 1000), 1000);
@@ -340,13 +348,14 @@ export default function TrailView() {
 
   const trip = view?.trip;
   if (!view || !trip) return <main className="trail" />;
-  return <Scene view={view} trip={trip} state={state} now={now} season={today?.season} holiday={today?.holiday ?? null} />;
+  return <Scene view={view} trip={trip} state={state} shown={shown} now={now} season={today?.season} holiday={today?.holiday ?? null} />;
 }
 
 function Scene({
   view,
   trip,
   state,
+  shown,
   now,
   season,
   holiday,
@@ -354,6 +363,7 @@ function Scene({
   view: View;
   trip: Trip;
   state: TrailState;
+  shown: boolean;
   now: number;
   season?: Season;
   holiday: Holiday | null;
@@ -386,7 +396,8 @@ function Scene({
   const paused = state.walking ? "" : " paused";
   // Near the screen's right edge, the bubble goes on Mochi's other side.
   const sayLeft = state.mochi_x > TRAIL_W - 300;
-  const style = { "--sky-top": theme.sky[0], "--sky-bottom": theme.sky[1] } as CSSProperties;
+  // Not drawn at all while hidden, which also stops its animations.
+  const style = { "--sky-top": theme.sky[0], "--sky-bottom": theme.sky[1], display: shown ? undefined : "none" } as CSSProperties;
 
   return (
     <main className={night ? "trail night" : "trail"} style={style}>

@@ -55,6 +55,18 @@ To try Mochi in awkward places, start it with `PET_START="x,y"` (where to begin)
 
 A few tests need the downloaded models, the internet or your screen, and are marked `#[ignore]`. Run one with `cargo test --lib <name> -- --ignored --nocapture`. For example, `diagnose_focus` prints what Windows reports about the text selected in an app, which helps when Ctrl+Alt+M misreads one.
 
+## Measuring performance
+
+The figures in [Using Mochi](using-mochi.md#how-much-it-uses) come from a release build. To measure again without touching your own Mochi, build a copy with its own data folder:
+
+```powershell
+npx tauri build --no-bundle --config '{"identifier":"com.desktoppet.perf","bundle":{"createUpdaterArtifacts":false}}'
+```
+
+- Add up the CPU time of `desktop-pet.exe` and all its `msedgewebview2.exe` children: most of the work is in the web view.
+- Note what Mochi is doing. A nap costs less than sitting about, and anything open above its head can change the frame rate, so check for notices too.
+- Any view that stays on screen should step its animations with `lowFpsAnimations` ([src/lowFps.ts](../src/lowFps.ts)). Otherwise it redraws at the screen's full refresh rate.
+
 ## Project layout
 
 | Path | What's there |

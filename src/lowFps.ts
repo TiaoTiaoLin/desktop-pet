@@ -9,9 +9,12 @@
  * With `endlessOnly`, only animations that loop forever are stepped. With
  * `background`, a window without focus steps only twice a second.
  *
+ * Anything inside an element matching `hold` keeps still: pausing by hand
+ * overrides the CSS `animation-play-state`, so it's checked here.
+ *
  * Returns a function that stops the stepping.
  */
-export function lowFpsAnimations(fps: number, { endlessOnly = false, background = false } = {}): () => void {
+export function lowFpsAnimations(fps: number, { endlessOnly = false, background = false, hold = "" } = {}): () => void {
   // When each animation started, on the performance.now() clock.
   const starts = new WeakMap<Animation, number>();
   let frame = 0;
@@ -31,6 +34,11 @@ export function lowFpsAnimations(fps: number, { endlessOnly = false, background 
         start = now - Number(a.currentTime ?? 0);
         starts.set(a, start);
         a.pause();
+      }
+      if (hold && a.effect instanceof KeyframeEffect && a.effect.target?.closest(hold)) {
+        // Carry on from here once it's let go.
+        starts.set(a, now - Number(a.currentTime ?? 0));
+        continue;
       }
       a.currentTime = now - start;
     }

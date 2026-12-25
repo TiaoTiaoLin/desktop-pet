@@ -36,6 +36,8 @@ const showsWhileTucked = (id: string) => id.startsWith("reminder-") || ["focus",
 /** Rest the cursor this long on Mochi to show the bar; it hides this long after you leave. */
 const BAR_SHOW_MS = 400;
 const BAR_HIDE_MS = 600;
+/** How long a notice or the chat gets smooth frames as it appears. */
+const POP_MS = 800;
 /** Quick moments that need more frames than Mochi's usual sleepy pace. */
 const LIVELY = new Set<Anim>(["drag", "fall", "jump", "loved", "dizzy", "chase", "kick", "zoomies", "spin", "roll", "sneeze", "stretch", "hide", "peekaboo", "cake", "bubblegum", "juggle", "hula", "tea", "plane", "headstand", "float"]);
 
@@ -178,11 +180,26 @@ export default function App() {
   const barShown =
     barWanted && !["drag", "fall", "jump", "loved", "peek", "hold_word", "tuck_word", "tucked", "tuck_peek"].includes(state.anim);
 
+  // A notice or the chat pops in smoothly, then Mochi goes back to its usual
+  // pace: a notice may wait for hours, and a chat may be left open.
+  const [popping, setPopping] = useState(false);
+  useEffect(() => {
+    if (!chatOpen && notices.length === 0) return;
+    setPopping(true);
+    const t = setTimeout(() => setPopping(false), POP_MS);
+    return () => {
+      clearTimeout(t);
+      setPopping(false);
+    };
+  }, [chatOpen, notices]);
+
   // Mochi moves slowly, so a few frames a second is plenty and far cheaper:
-  // fewer still while it naps or sits about with nothing open. Whatever you
-  // set off yourself (a drag, a throw, petting, the menu) runs smoothly.
-  const lively = LIVELY.has(state.anim) || hover || expanded || barOpen;
-  const fps = lively ? 30 : ["sleep", "away", "tucked"].includes(state.anim) ? 6 : ["idle", "sit"].includes(state.anim) ? 10 : 15;
+  // fewer still while it naps or sits about. Whatever you set off yourself (a
+  // drag, a throw, petting, the menu) runs smoothly.
+  const lively = LIVELY.has(state.anim) || hover || menuOpen || barOpen || popping;
+  const calm = ["sleep", "away", "tucked"].includes(state.anim) ? 6 : ["idle", "sit"].includes(state.anim) ? 10 : 15;
+  // The chat has little animations of its own, such as while Mochi thinks.
+  const fps = lively ? 30 : chatOpen ? 15 : calm;
   useEffect(() => lowFpsAnimations(fps), [fps]);
 
   function openMenu() {

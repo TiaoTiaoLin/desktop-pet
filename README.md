@@ -4,7 +4,7 @@
 
 ![Mochi walks along the taskbar, hops onto a window and waves, gets tossed and lands dizzy, then sets off through the mossy woods when a focus timer starts](docs/demo.gif)
 
-No account, no cloud, nothing sent anywhere unless you choose. And it's light: about 7% of one CPU core at rest.
+No account, no cloud, nothing sent anywhere unless you choose. And it's light: about 7% of one CPU core while it naps and 11% while it sits about ([measured](docs/using-mochi.md#how-much-it-uses)).
 
 ## What Mochi does
 
@@ -29,7 +29,7 @@ You need Windows 10 or 11 (64-bit) and about 5 GB of disk space for the AI files
 
 **On a Mac or Linux,** Mochi runs too, but there's no download yet: [build it from source](docs/development.md#build-from-source). See [what differs there](docs/using-mochi.md#on-a-mac-or-linux).
 
-1. Download `Mochi_0.9.0_x64-setup.exe` from [Releases](https://github.com/TiaoTiaoLin/desktop-pet/releases) and run it. It doesn't need admin rights. If SmartScreen warns you, choose **More info → Run anyway** (the installer isn't code-signed).
+1. Download `Mochi_0.9.1_x64-setup.exe` from [Releases](https://github.com/TiaoTiaoLin/desktop-pet/releases) and run it. It doesn't need admin rights. If SmartScreen warns you, choose **More info → Run anyway** (the installer isn't code-signed).
 2. Mochi asks before downloading its AI files:
    - **Chat:** about 4.1 GB on NVIDIA cards, or 3.5 GB on AMD and Intel graphics.
    - **Voice:** about 530 MB.

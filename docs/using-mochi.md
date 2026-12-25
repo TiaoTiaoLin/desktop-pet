@@ -15,7 +15,22 @@ Mochi waddles along the taskbar, hops onto your windows and climbs the screen ed
 - **Hiding for a while:** drag Mochi past the left or right edge of the screen and let go. It tucks in there, peeking out, and the garden, cottage and travellers hide until you click it or drag it back out. Reminders and the focus timer still show; other notices wait.
 - **Getting it back:** if it ever ends up somewhere you can't reach, choose **Bring Mochi back** from the taskbar icon's menu.
 
-It's light, too: at rest, with the garden out and "Hi Mochi" listening, it uses about 7% of one CPU core. It slows down while it naps, and the wake word only wakes its model when there's sound.
+### How much it uses
+
+Measured with v0.9.1 on a laptop with an Intel i7-14650HX, an RTX 5070 and a 240 Hz screen. CPU is a share of **one** core (this laptop has 24 logical ones), so yours will differ.
+
+| Mochi is… | CPU | Graphics |
+|---|---|---|
+| napping, garden out | 7–8% | about 1% |
+| sitting about, garden out (with or without a notice waiting) | about 11% | 1–2% |
+| sitting with the chat left open | about 12% | not measured |
+| away on a trip, leaving a signpost | 6–9% | about 1% |
+| walking a trip on the taskbar | about 15% | about 5% |
+
+- **To save power on trips,** turn off **Show trips** in Settings → Mochi. Mochi leaves a signpost instead.
+- **"Hi Mochi"** made no difference we could measure in a quiet room: its model only wakes when there's sound.
+- **Memory:** about 300 MB, and about 60 MB more during a trip on the taskbar.
+- **Chat:** the AI took about 4.1 GB of graphics memory. The first reply started after about 6 seconds while it loaded, and the next one in under half a second. It isn't loaded until you chat.
 
 ## The hover bar and the menu
 

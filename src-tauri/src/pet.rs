@@ -904,6 +904,7 @@ impl Pet {
                 let _ = win.hide();
             }
             self.trail_shown = Some(false);
+            self.tell_trail(false);
             if !aside && self.toy.is_some() {
                 if let Some(w) = &self.toy_win {
                     let _ = w.show();
@@ -1567,6 +1568,9 @@ impl Pet {
                 self.garden_sent = None;
                 self.toy_sent = None;
                 self.trail_sent = None;
+                if let Some(shown) = self.trail_shown {
+                    self.tell_trail(shown);
+                }
                 self.last_sent = None;
                 self.card_sent = None;
                 self.hovering = None;
@@ -3056,7 +3060,8 @@ impl Pet {
     /// The place's scenery around Mochi while it walks a trip on the
     /// taskbar: a click-through strip behind it, along the bottom.
     fn place_trail(&mut self, anim: Anim) {
-        if !self.exploring && self.trail_win.is_some() {
+        // On Windows it's only hidden, so once is enough.
+        if !self.exploring && self.trail_win.is_some() && (!cfg!(windows) || self.trail_shown != Some(false)) {
             Self::close_scenery(&mut self.trail_win);
             self.trail_shown = None;
             self.trail_geometry = None;
@@ -3091,7 +3096,14 @@ impl Pet {
         if self.trail_shown != Some(show) {
             let _ = if show { win.show() } else { win.hide() };
             self.trail_shown = Some(show);
+            self.tell_trail(show);
         }
+    }
+
+    /// Tells the scenery whether it's on screen: a hidden webview isn't told
+    /// by the system, and would keep animating.
+    fn tell_trail(&self, shown: bool) {
+        let _ = self.app.emit_to("trail", "trail-shown", shown);
     }
 }
 
