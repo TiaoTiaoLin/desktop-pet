@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { useFlavour } from "./cake/flavour";
+import TitleBar from "./cake/TitleBar";
 
 // One bundle, nine windows: the pet itself, its toy, its garden, "What Mochi
 // remembers", the adventure journal, the trail scenery, learning English,
@@ -39,7 +40,13 @@ load.then(({ default: Root }) => {
         <Root />
       ) : (
         <Flavoured>
-          <Root />
+          {view ? (
+            <TitleBar>
+              <Root />
+            </TitleBar>
+          ) : (
+            <Root />
+          )}
         </Flavoured>
       )}
     </React.StrictMode>,

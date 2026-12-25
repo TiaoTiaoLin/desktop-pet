@@ -840,7 +840,7 @@ fn show_learn_window(app: &AppHandle, word: Option<&str>) {
     let query = word.map(|w| format!("&word={}", w.replace(|c: char| !c.is_ascii_alphabetic() && c != '-', "%20"))).unwrap_or_default();
     let url = WebviewUrl::App(format!("index.html?view=learn{query}").into());
     tauri::async_runtime::spawn(async move {
-        let _ = WebviewWindowBuilder::new(&app, "learn", url)
+        let _ = app_window(WebviewWindowBuilder::new(&app, "learn", url))
             .title("Learn English with Mochi")
             .inner_size(480.0, 640.0)
             .center()
@@ -867,7 +867,7 @@ fn show_journal_tab(app: &AppHandle, tab: &str) {
     let app = app.clone();
     let url = WebviewUrl::App(format!("index.html?view=journal&tab={tab}").into());
     tauri::async_runtime::spawn(async move {
-        let _ = WebviewWindowBuilder::new(&app, "journal", url)
+        let _ = app_window(WebviewWindowBuilder::new(&app, "journal", url))
             .title("Mochi's adventure journal")
             .inner_size(440.0, 580.0)
             .center()
@@ -1044,13 +1044,31 @@ fn show_window(app: &AppHandle, label: &'static str, title: &'static str, size: 
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let url = WebviewUrl::App(format!("index.html?view={label}").into());
-        let _ = WebviewWindowBuilder::new(&app, label, url)
+        let _ = app_window(WebviewWindowBuilder::new(&app, label, url))
             .title(title)
             .inner_size(size.0, size.1)
             .center()
             .min_inner_size(360.0, 400.0)
             .build();
     });
+}
+
+/// The frame of Mochi's ordinary windows (the journal, settings, Learn,
+/// memories and setup), which draw Mochi's own title bar (cake/TitleBar.tsx).
+/// Windows: no system frame (the bar has its own buttons); the system still
+/// gives it rounded corners, a shadow and resizable edges. macOS: the
+/// system's title bar turns see-through over the page, keeping its traffic
+/// lights, moved to sit in the middle of Mochi's taller bar. Linux: the
+/// system's own frame, since a frameless window there can't always resize.
+fn app_window(builder: WebviewWindowBuilder<'_, tauri::Wry, AppHandle>) -> WebviewWindowBuilder<'_, tauri::Wry, AppHandle> {
+    #[cfg(windows)]
+    let builder = builder.decorations(false).shadow(true);
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true)
+        .traffic_light_position(tauri::LogicalPosition::new(16.0, 17.0));
+    builder
 }
 
 fn send(app: &AppHandle, cmd: Cmd) {

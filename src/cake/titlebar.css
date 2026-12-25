@@ -1,0 +1,117 @@
+/* Mochi's own title bar on its ordinary windows (TitleBar.tsx): a band of
+   pink frosting with a few drips, the title, and round candy buttons. */
+.window-frame {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--bg);
+}
+.window-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.titlebar {
+  position: relative;
+  z-index: 20;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  /* The frosting's wavy edge runs at about 34px, with drips below: the
+     page starts under it (not at 40px), so no strip of the bar's own
+     background ever shows between the frosting and the page. */
+  margin-bottom: -9px;
+  padding: 0 10px 6px 14px;
+  box-sizing: border-box;
+  color: var(--on-frost);
+  font: 600 14px/1 var(--font);
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+/* macOS keeps its traffic lights at the left, over the frosting. */
+.window-frame.mac .titlebar {
+  padding-left: 80px;
+}
+/* Only the bar itself is the drag handle: everything drawn on it lets the
+   mouse through, except the buttons. */
+.titlebar > :not(.titlebar-buttons) {
+  pointer-events: none;
+}
+
+/* The frosting is drawn a little taller than the bar, so its drips hang
+   over the top of the page. */
+.titlebar .frosting {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+}
+.frosting-fill {
+  fill: var(--frost);
+}
+.frosting-ink {
+  fill: var(--ink);
+}
+
+.titlebar-mochi,
+.titlebar-title,
+.titlebar-buttons {
+  position: relative;
+}
+.titlebar-mochi {
+  display: flex;
+  margin-top: 2px;
+}
+.titlebar-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  letter-spacing: 0.1px;
+}
+
+.titlebar-buttons {
+  display: flex;
+  gap: 7px;
+}
+.titlebar-buttons button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 2px 0 var(--ink);
+  cursor: pointer;
+  transition: transform 120ms ease-out, box-shadow 120ms ease-out, background 120ms ease-out;
+}
+.titlebar-buttons button:hover {
+  background: var(--sponge);
+  transform: translateY(-1px);
+  box-shadow: 0 3px 0 var(--ink);
+}
+.titlebar-buttons button:active {
+  transform: translateY(2px);
+  box-shadow: 0 0 0 var(--ink);
+}
+.titlebar-buttons button.close:hover {
+  background: var(--cherry);
+  color: #fff;
+}
+.titlebar-buttons svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

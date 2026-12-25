@@ -12,7 +12,9 @@
   width: 132px;
   padding: 18px 10px;
   box-sizing: border-box;
-  background: var(--frost);
+  /* A softer frosting than the title bar's, so the bar's piped edge and
+     drips stand out as a layer on top in both flavours. */
+  background: color-mix(in srgb, var(--frost) 45%, var(--bg));
   border-right: 2.4px solid var(--ink);
 }
 .settings-app .side button {

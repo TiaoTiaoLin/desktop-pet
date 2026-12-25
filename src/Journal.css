@@ -226,7 +226,9 @@ html:has(.journal) #root {
   display: flex;
   gap: 3px;
   margin: 16px -22px 0;
-  padding: 10px 22px 0;
+  /* Inset past the page's rounded corners (14px, frame "m" in flavour.ts),
+     so every tab stands on the straight part of the page's top edge. */
+  padding: 10px 36px 0;
   background: linear-gradient(var(--bg) 85%, transparent);
 }
 .journal .tabs button {
@@ -252,6 +254,10 @@ html:has(.journal) #root {
 }
 .journal .tabs button.on {
   z-index: 1;
+  /* Reaches down over the page's piped top edge (about 5px of ink), so its
+     sides run into that edge and the tab and page read as one shape. */
+  margin-bottom: -6px;
+  padding-bottom: 10px;
   background: var(--card);
   font-weight: 600;
   transform: none;

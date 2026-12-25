@@ -53,8 +53,27 @@ export function Hoop({ back = false }: { back?: boolean }) {
   );
 }
 
+/**
+ * Sipping tea. Mochi's side arms hide (App.css), and these reach from its
+ * shoulders to the paws on the cup instead, swinging and stretching in step
+ * with the cup (tea-arm-l and tea-arm-r) so the paws never come loose.
+ * An arm is drawn pointing straight down, 20 units from the shoulder to the
+ * paw, and only transformed: no animated shapes, which WebKit can't do.
+ */
+function TeaArm({ side }: { side: "l" | "r" }) {
+  const x = side === "l" ? 16 : 104;
+  return (
+    <g className={`tea-arm tea-arm-${side}`}>
+      <ellipse className="skin" cx={x} cy="68" rx="6.500" ry="13" />
+    </g>
+  );
+}
+
 export function Teacup() {
   return (
+    <>
+    <TeaArm side="l" />
+    <TeaArm side="r" />
     <g className="teacup">
       <g className="tea-steam">
         <path d="M44 58 q -4 -4 0 -8 q 4 -4 0 -8" />
@@ -66,10 +85,12 @@ export function Teacup() {
       <Shade d="M59 67.500 H 67 V 71 C 67 80, 61 84, 55 84 H 50 C 57 80, 59 75, 59 67.500 Z" />
       <path d="M50 79 S 44.500 76 44.500 72.800 A 2.900 2.900 0 0 1 50 71.500 A 2.900 2.900 0 0 1 55.500 72.800 C 55.500 76, 50 79, 50 79 Z" fill="#f0718a" />
       <Gloss d="M37 71 Q 37.500 76 40.500 79" />
-      {[[33, 78], [67, 80]].map(([x, y]) => (
+      {/* The paws: one on the cup, one on its handle. */}
+      {[[33, 78], [72, 74]].map(([x, y]) => (
         <ellipse key={x} className="skin" cx={x} cy={y} rx="6.500" ry="6" />
       ))}
     </g>
+    </>
   );
 }
 

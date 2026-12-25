@@ -2175,6 +2175,36 @@ body,
   46%, 64% { transform: translate(3px, -9px) rotate(20deg); }
   74%, 100% { transform: none; }
 }
+/* The arms holding the cup (TeaArm in Tricks.tsx): each turns about its
+   shoulder and stretches so its paw end stays on the cup's paws, through
+   the cup rising (0%), resting (7-38%, 74-100%) and tipping to sip (46-64%). */
+.anim-tea .arm {
+  visibility: hidden;
+}
+.tea-arm {
+  transform-box: view-box;
+  animation: 5.5s ease-in-out both;
+}
+.tea-arm-l {
+  transform-origin: 16px 58px;
+  animation-name: tea-arm-l;
+}
+.tea-arm-r {
+  transform-origin: 104px 58px;
+  animation-name: tea-arm-r;
+}
+@keyframes tea-arm-l {
+  0% { transform: rotate(-26.6deg) scale(1, 1.9); }
+  7%, 38% { transform: rotate(-40.4deg) scale(1, 1.31); }
+  46%, 64% { transform: rotate(-75.9deg) scale(1, 1.01); }
+  74%, 100% { transform: rotate(-40.4deg) scale(1, 1.31); }
+}
+@keyframes tea-arm-r {
+  0% { transform: rotate(46.8deg) scale(1, 2.19); }
+  7%, 38% { transform: rotate(63.4deg) scale(1, 1.79); }
+  46%, 64% { transform: rotate(64.4deg) scale(1, 1.68); }
+  74%, 100% { transform: rotate(63.4deg) scale(1, 1.79); }
+}
 .tea-steam path {
   fill: none;
   stroke: #fff;
