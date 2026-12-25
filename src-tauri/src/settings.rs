@@ -55,7 +55,7 @@ pub struct Settings {
     pub weather: bool,
     /// Where you are, for the forecast: a city you typed, never looked up from your network.
     pub place: Option<Place>,
-    /// Richer adventures that may use more CPU, like the live trip window. Off by default.
+    /// Richer adventures that may use more CPU, like the live trip window. On by default.
     pub adventure_mode: bool,
     /// Mochi's little cottage at the left end of the garden. On by default.
     pub cottage: bool,
@@ -153,7 +153,7 @@ pub struct Place {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { language: Language::Auto, voice_zh: 3, voice_en: 0, pitch: 1.3, speed: 1.0, weather: false, place: None, adventure_mode: false, cottage: true, garden: true, hide_fullscreen: true, roam: true, wake_word: false, wake_sensitivity: crate::wake::DEFAULT_SENSITIVITY, quiz_pops: Default::default(), word_level: String::new(), word_voice: -1, meanings: Meanings::Both, update_check: false, check_shortcut: true, ai_folder: String::new(), tips: true, pet_size: PetSize::Normal, flavour: Flavour::Auto, playful: Playful::Normal, focus_minutes: 25 }
+        Self { language: Language::Auto, voice_zh: 3, voice_en: 0, pitch: 1.3, speed: 1.0, weather: false, place: None, adventure_mode: true, cottage: true, garden: true, hide_fullscreen: true, roam: true, wake_word: false, wake_sensitivity: crate::wake::DEFAULT_SENSITIVITY, quiz_pops: Default::default(), word_level: String::new(), word_voice: -1, meanings: Meanings::Both, update_check: false, check_shortcut: true, ai_folder: String::new(), tips: true, pet_size: PetSize::Normal, flavour: Flavour::Auto, playful: Playful::Normal, focus_minutes: 25 }
     }
 }
 

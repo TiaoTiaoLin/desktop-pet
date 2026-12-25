@@ -2,11 +2,13 @@
 
 **A sleepy little creature that lives on your desktop. It chats with you, tends a garden on your taskbar, wanders off on adventures while you focus, and helps you learn English. Its AI runs entirely on your own computer.**
 
-![Mochi waving, holding a word card, dancing, carrying a strawberry, and napping in a winter hat](docs/mochi.png)
+![Mochi walks along the taskbar, hops onto a window and waves, gets tossed and lands dizzy, then sets off through the mossy woods when a focus timer starts](docs/demo.gif)
 
 No account, no cloud, nothing sent anywhere unless you choose. And it's light: about 7% of one CPU core at rest.
 
 ## What Mochi does
+
+![Mochi waving, holding a word card, dancing, carrying a strawberry, and napping in a winter hat](docs/mochi.png)
 
 - 🏠 **Lives on your desktop.** It waddles along the taskbar or Dock, hops onto your windows, climbs the screen edges and visits your other screens. Toss it and it gets dizzy; rub it with the cursor to pet it.
 - 💬 **Talks with you**, typed or out loud, in English or 中文. It remembers you, sets reminders (*"remind me at 3 to call mum"*) and runs focus timers. [More →](docs/using-mochi.md)
