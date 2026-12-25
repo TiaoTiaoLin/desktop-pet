@@ -40,7 +40,7 @@ Hover over Mochi for its tray: **Chat**, **Focus**, **Trips** and **Menu**. Righ
 - **Talk**, **My screen** (ask about it), **Fix a text** (check or translate text you copied), **English** and **Memories**
 - **To-do**, your list
 - play ball, or give a strawberry or a slice of cake
-- settings, under the cog, and, if you use "Hi Mochi", a little Mochi face beside it that hushes it
+- settings, under the cog, and, if you use "Hi Mochi", a little Mochi face beside it that hushes it: Mochi's ears shrink until you turn it back on
 
 While music plays, the tray also has buttons for previous, pause and next (not on a Mac).
 

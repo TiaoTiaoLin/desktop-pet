@@ -322,7 +322,7 @@ export default function App() {
         onDoubleClick={() => openChat()}
         onContextMenu={() => (menuOpen ? setMenuOpen(false) : openMenu())}
       >
-        <Pet anim={state.anim} facing={state.facing} feel={state.feel} tired={state.tired} gaze={gaze} outfit={outfit} weapon={weapon} hat={hat} item={state.item ?? null} held={state.held} word={word} badge={badge} listening={!!wake?.on && wake.listening} heard={heard} />
+        <Pet anim={state.anim} facing={state.facing} feel={state.feel} tired={state.tired} gaze={gaze} outfit={outfit} weapon={weapon} hat={hat} item={state.item ?? null} held={state.held} word={word} badge={badge} listening={!!wake?.on && !wake.paused && wake.listening} heard={heard} />
         {focus && <FocusTimer session={focus} />}
       </div>
       {!!state.edge && <div className={`tuck-hint ${state.edge < 0 ? "left" : "right"}`}>Let go to tuck in</div>}

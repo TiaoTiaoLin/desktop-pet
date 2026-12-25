@@ -1556,6 +1556,14 @@ body,
   transform-origin: 50% 100%;
   transition: transform 0.35s ease-out;
 }
+/* Not listening, whether it's off, hushed or waiting: small, but still
+   showing beside a hat. */
+.pet .ear-left {
+  transform: translate(-0.5px, -1px) scale(0.88);
+}
+.pet .ear-right {
+  transform: translate(0.5px, -1px) scale(0.88);
+}
 .pet.listening .ear-left {
   transform: translate(-1px, -4px) rotate(-12deg);
   animation: ear-twitch-left 5s ease-in-out infinite;

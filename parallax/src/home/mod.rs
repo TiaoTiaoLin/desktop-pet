@@ -173,7 +173,7 @@ impl Stage {
             }),
             ("focus-state", "focus_state", |s, v, _| s.focus = Focus::read(v)),
             ("wake-state", "wake_state", |s, v, _| {
-                s.look.listening = v["on"] == true && v["listening"] == true;
+                s.look.listening = v["on"] == true && v["paused"] != true && v["listening"] == true;
                 s.wake_paused = (v["on"] == true).then(|| v["paused"] == true);
             }),
         ];
