@@ -26,7 +26,8 @@ fn view(label: &str, query: &str, window: &mut Window, cx: &mut App) -> AnyView 
         "main" => cx.new(|cx| home::Stage::new(window, cx)).into(),
         "journal" => cx.new(|cx| journal::Journal::new(query, window, cx)).into(),
         "learn" => cx.new(|cx| learn::Learn::new(query, window, cx)).into(),
-        "memories" => cx.new(|cx| memories::Memories::new(window, cx)).into(),
+        // No to-do window here yet: Memories shows the to-dos that have a time.
+        "memories" | "todo" => cx.new(|cx| memories::Memories::new(window, cx)).into(),
         "settings" => cx.new(|cx| prefs::Settings::new(window, cx)).into(),
         "setup" => cx.new(|cx| prefs::Setup::new(window, cx)).into(),
         "garden" => cx.new(scenery::Garden::new).into(),

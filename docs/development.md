@@ -67,12 +67,23 @@ npx tauri build --no-bundle --config '{"identifier":"com.desktoppet.perf","bundl
 - Note what Mochi is doing. A nap costs less than sitting about, and anything open above its head can change the frame rate, so check for notices too.
 - Any view that stays on screen should step its animations with `lowFpsAnimations` ([src/lowFps.ts](../src/lowFps.ts)). Otherwise it redraws at the screen's full refresh rate.
 
+## Testing to-do phrases
+
+`jot.rs` has a list of things people might say, in English and 中文, and what each should put on the to-do list. After changing its prompt or the chat model, run it against the real model:
+
+```powershell
+runtime\llama\llama-server.exe -m models\Qwen3.5-4B-Q4_K_M.gguf --port 8123 -ngl 99 -c 16384 -np 1 --jinja --reasoning off
+# in another window, from src-tauri
+$env:MOCHI_EVAL_PORT = 8123; cargo test --lib todo_phrases -- --ignored --nocapture
+```
+
 ## Project layout
 
 | Path | What's there |
 |---|---|
 | `src-tauri/src/pet.rs` | The pet's body: physics, behaviour, window climbing, toys, garden chores and picking words off the screen |
 | `src-tauri/src/brain.rs`, `llm.rs`, `actions.rs` | Chat, persona, memory, and the llama-server process |
+| `src-tauri/src/todo.rs`, `jot.rs` | The to-do list and its reminders, and hearing to-dos in what you say |
 | `src-tauri/src/voice.rs`, `numbers.rs` | Listening and speaking |
 | `src-tauri/src/wake.rs`, `mic.rs` | The opt-in "Hi Mochi" wake word, and which apps are using the mic |
 | `src-tauri/src/check.rs` | "Help with this": the Ctrl+Alt+M shortcut, reading your selection with UI Automation, checking or translating it, and the clipboard |
@@ -90,7 +101,7 @@ npx tauri build --no-bundle --config '{"identifier":"com.desktoppet.perf","bundl
 | `src-tauri/src/setup.rs` | The installed app's AI file downloader |
 | `src-tauri/src/fullscreen.rs` | Spotting a fullscreen game, video or presentation, so Mochi steps aside and stops listening |
 | `src-tauri/src/files.rs` | Where the AI files live, and moving them to a folder you pick (links, like a dev setup's junctions, are never moved) |
-| `src/` | The React views: the pet, chat, hover bar, toy, garden, cottage and room, trail, journal, Learn English, memories and settings, and Mochi's drawn icons (`Icons.tsx`) |
+| `src/` | The React views: the pet, chat, hover bar, toy, garden, cottage and room, trail, journal, Learn English, the to-do list, memories and settings, and Mochi's drawn icons (`Icons.tsx`) |
 | `src/cake/` | The Pastel Cake look: its colours, piped frames and the slice that focus sessions bake |
 | `src/turn.ts` | Turning Mochi round in 3D |
 | `scripts/fetch-ai.ps1` | Downloads the AI runtime and models for dev mode |

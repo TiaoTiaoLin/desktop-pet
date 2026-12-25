@@ -49,6 +49,8 @@ export type IconName =
   | "pencil"
   | "search"
   | "bookmark"
+  | "todo"
+  | "clock"
   | "left"
   | "right";
 
@@ -404,6 +406,25 @@ const SHAPES: Record<IconName, ReactNode> = {
       <path className="thick-in" d="m15 15 5 5" />
       <circle className="f-blue" cx="10.3" cy="10.3" r="6.5" />
       <path className="gloss" d="M6.5 10c.2-1.8 1.4-3 3-3.3" />
+    </>
+  ),
+  todo: (
+    <>
+      <rect className="f-cream" x="4" y="3" width="16" height="18.5" rx="2.6" />
+      <path className="shade" d="M16.5 3h.9A2.6 2.6 0 0 1 20 5.6v13.3a2.6 2.6 0 0 1-2.6 2.6H6.6a2.6 2.6 0 0 1-2.4-1.6c7 .3 11.6-4 12.3-16.9Z" />
+      <path className="f-pink" d="M8.6 1.8h6.8v3.4H8.6z" />
+      <path className="line" d="m7 10 1.4 1.5L10.8 8.7M7 16l1.4 1.5 2.4-2.8" />
+      <path className="line thin" d="M13.4 10.3h3.4M13.4 16.3h3.4" />
+    </>
+  ),
+  clock: (
+    <>
+      <path className="line" d="m6.6 18.6-1.8 2.2M17.4 18.6l1.8 2.2" />
+      <circle className="f-pink" cx="5.6" cy="5.4" r="2.7" />
+      <circle className="f-pink" cx="18.4" cy="5.4" r="2.7" />
+      <circle className="f-cream" cx="12" cy="12.6" r="8.2" />
+      <path className="shade" d="M20 11c1 5.4-3 9.8-8 9.8-2.9 0-5.3-1.3-6.7-3.4 6.4 1.5 12.4-.8 14.7-6.4Z" />
+      <path className="line" d="M12 8.2v4.6l3 1.9" />
     </>
   ),
   bookmark: (

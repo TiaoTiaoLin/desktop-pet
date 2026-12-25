@@ -4,14 +4,10 @@ import { listen } from "@tauri-apps/api/event";
 import "./Memories.css";
 
 type Fact = { id: number; text: string; created_at: number };
-type Reminder = { id: number; text: string; due_at: number };
-type Memories = { facts: Fact[]; reminders: Reminder[]; messages: number };
+type Memories = { facts: Fact[]; messages: number };
 
-function formatDate(unix: number, withTime = false) {
-  const d = new Date(unix * 1000);
-  return withTime
-    ? d.toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
-    : d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+function formatDate(unix: number) {
+  return new Date(unix * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
 /** The "What Mochi remembers" window: see, add and delete what Mochi keeps. */
@@ -49,7 +45,7 @@ export default function MemoriesView() {
   }
 
   function forgetEverything() {
-    if (window.confirm("Forget all remembered facts and the whole conversation? Reminders are kept.")) {
+    if (window.confirm("Forget all remembered facts and the whole conversation? Your to-do list is kept.")) {
       run("forget_everything", {});
     }
   }
@@ -90,25 +86,6 @@ export default function MemoriesView() {
             Add
           </button>
         </form>
-      </section>
-
-      <section>
-        <h2>Upcoming reminders</h2>
-        {data.reminders.length === 0 ? (
-          <p className="empty">None. Ask Mochi, e.g. "remind me in 20 minutes to stretch".</p>
-        ) : (
-          <ul>
-            {data.reminders.map((r) => (
-              <li key={r.id}>
-                <span className="text">{r.text}</span>
-                <span className="meta">{formatDate(r.due_at, true)}</span>
-                <button onClick={() => run("reminder_cancel", { id: r.id })} aria-label="Cancel reminder" title="Cancel">
-                  ×
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
       </section>
 
       <footer>

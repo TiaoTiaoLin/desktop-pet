@@ -25,6 +25,7 @@ A fix in `src-tauri`, a drawing or its CSS reaches both apps. A change to a wind
 ## Different from the Tauri app
 
 - Colours, sizes and switches change at once instead of sliding, and the ears and eyes don't ease between poses.
+- There's no to-do window yet: **To-do list…** opens Memories, which shows the to-dos that have a time.
 - There are no italics: Fredoka has none, and the web view fakes them.
 - Text in the windows can't be selected.
 - Linux and Windows need their own window code in `shim/tauri/src` (`mac.rs` is the Mac's).

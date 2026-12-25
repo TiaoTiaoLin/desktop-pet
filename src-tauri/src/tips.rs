@@ -46,6 +46,7 @@ pub const TIPS: &[Tip] = &[
         try_it: Some(("tip:settings", "Open Settings")),
     },
     Tip { key: "reminder", text: "Tell me “remind me at 3 to call mum” and I'll tap you on the shoulder when it's time.", try_it: None },
+    Tip { key: "todo", text: "Lots to remember? Put it on your to-do list, or just tell me “add buy milk to my list”.", try_it: Some(("todo:open", "Open list")) },
     Tip { key: "focus", text: "Got work to do? Start a focus timer and I'll keep you company, then remind you to take a break.", try_it: Some(("focus:start:25", "Focus 25 min")) },
     Tip {
         key: "screen",
@@ -162,7 +163,7 @@ fn note_past_use(app: &AppHandle) {
             .query_row(&format!("SELECT EXISTS(SELECT 1 FROM {table})"), [], |r| r.get::<_, bool>(0))
             .unwrap_or(false)
     };
-    let past = [("chat", has_rows("messages") || has_rows("facts")), ("reminder", has_rows("reminders")), ("learn", has_rows("words"))];
+    let past = [("chat", has_rows("messages") || has_rows("facts")), ("reminder", has_rows("reminders") || has_rows("todos")), ("learn", has_rows("words"))];
     for (key, done) in past {
         if done {
             used(app, key);

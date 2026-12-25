@@ -5,6 +5,7 @@
   "windows": [
     "main",
     "memories",
+    "todo",
     "settings",
     "toy",
     "garden",

@@ -1,5 +1,5 @@
 //! Mochi's local memory: a SQLite file in the app data folder holding chat
-//! history, long-term facts, reminders and mood. Screen content is never
+//! history, long-term facts, your to-do list (todo.rs) and mood. Screen content is never
 //! stored, only the title of what was looked at.
 
 use std::path::Path;
@@ -23,13 +23,6 @@ pub struct Fact {
     pub created_at: i64,
 }
 
-#[derive(Clone, Serialize, Debug, PartialEq)]
-pub struct Reminder {
-    pub id: i64,
-    pub text: String,
-    pub due_at: i64,
-}
-
 #[derive(Clone, Debug)]
 pub struct StoredMessage {
     pub role: String,
@@ -40,9 +33,9 @@ pub struct StoredMessage {
 
 pub struct Db(Mutex<Connection>);
 
-type Res<T> = Result<T, String>;
+pub(crate) type Res<T> = Result<T, String>;
 
-fn err(e: rusqlite::Error) -> String {
+pub(crate) fn err(e: rusqlite::Error) -> String {
     format!("database error: {e}")
 }
 
@@ -93,6 +86,7 @@ impl Db {
                  text TEXT NOT NULL,
                  created_at INTEGER NOT NULL
              );
+             -- Reminders from before the to-do list (see todo.rs).
              CREATE TABLE IF NOT EXISTS reminders (
                  id INTEGER PRIMARY KEY,
                  text TEXT NOT NULL,
@@ -106,6 +100,7 @@ impl Db {
              );",
         )
         .map_err(err)?;
+        crate::todo::create_table(&conn).map_err(err)?;
         crate::words::book::create_table(&conn).map_err(err)?;
         crate::words::sentences::create_table(&conn).map_err(err)?;
         crate::words::chunks::create_table(&conn).map_err(err)?;
@@ -208,53 +203,6 @@ impl Db {
         self.conn().execute("DELETE FROM facts", []).map_err(err).map(|_| ())
     }
 
-    // ---- reminders ----
-
-    pub fn add_reminder(&self, text: &str, due_at: i64) -> Res<i64> {
-        let c = self.conn();
-        c.execute(
-            "INSERT INTO reminders (text, due_at, created_at) VALUES (?1, ?2, ?3)",
-            params![text.trim(), due_at, now()],
-        )
-        .map_err(err)?;
-        Ok(c.last_insert_rowid())
-    }
-
-    /// Reminders that have not gone off yet, soonest first.
-    pub fn pending_reminders(&self) -> Res<Vec<Reminder>> {
-        let c = self.conn();
-        let mut stmt = c
-            .prepare("SELECT id, text, due_at FROM reminders WHERE fired = 0 ORDER BY due_at")
-            .map_err(err)?;
-        let rows = stmt
-            .query_map([], |r| Ok(Reminder { id: r.get(0)?, text: r.get(1)?, due_at: r.get(2)? }))
-            .map_err(err)?
-            .filter_map(Result::ok)
-            .collect();
-        Ok(rows)
-    }
-
-    /// Marks reminders due by `now` as fired and returns them.
-    pub fn take_due(&self, now: i64) -> Res<Vec<Reminder>> {
-        let due: Vec<Reminder> = self.pending_reminders()?.into_iter().filter(|r| r.due_at <= now).collect();
-        let c = self.conn();
-        for r in &due {
-            c.execute("UPDATE reminders SET fired = 1 WHERE id = ?1", params![r.id]).map_err(err)?;
-        }
-        Ok(due)
-    }
-
-    pub fn snooze_reminder(&self, id: i64, due_at: i64) -> Res<()> {
-        self.conn()
-            .execute("UPDATE reminders SET due_at = ?1, fired = 0 WHERE id = ?2", params![due_at, id])
-            .map_err(err)
-            .map(|_| ())
-    }
-
-    pub fn delete_reminder(&self, id: i64) -> Res<()> {
-        self.conn().execute("DELETE FROM reminders WHERE id = ?1", params![id]).map_err(err).map(|_| ())
-    }
-
     // ---- small key/value state (mood) ----
 
     pub fn get_state(&self, key: &str) -> Option<String> {
@@ -309,17 +257,6 @@ mod tests {
         assert!(db.add_fact("The user likes peaches.").unwrap());
         assert!(!db.add_fact("the user likes  peaches").unwrap());
         assert_eq!(db.facts().unwrap().len(), 1);
-    }
-
-    #[test]
-    fn due_reminders_fire_once_and_can_snooze() {
-        let db = Db::in_memory();
-        let id = db.add_reminder("drink water", 100).unwrap();
-        db.add_reminder("later", 10_000).unwrap();
-        assert_eq!(db.take_due(200).unwrap().len(), 1);
-        assert!(db.take_due(200).unwrap().is_empty());
-        db.snooze_reminder(id, 300).unwrap();
-        assert_eq!(db.take_due(300).unwrap()[0].text, "drink water");
     }
 
     #[test]

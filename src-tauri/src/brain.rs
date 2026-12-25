@@ -1,10 +1,10 @@
 //! Conversation: persona, mood-aware system prompt, history (kept on disk),
 //! long-term facts, what Mochi has seen on screen, and acting on the model's
-//! tags (animations, reminders, focus timer).
+//! tags (animations, focus timer).
 
 use std::sync::{Arc, Mutex};
 
-use chrono::{Local, TimeZone, Timelike};
+use chrono::{DateTime, Local, TimeZone, Timelike};
 use serde::Serialize;
 use serde_json::json;
 use tauri::ipc::Channel;
@@ -13,8 +13,10 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::actions::{Action, ActionParser};
 use crate::db::{self, Db};
 use crate::focus::Focus;
+use crate::jot;
 use crate::llm::{self, Llm, Message};
 use crate::settings::SettingsStore;
+use crate::todo::day_and_time;
 use crate::mood::SharedMood;
 use crate::pet::{Cmd, PetHandle};
 use crate::screen::{Look, LookInfo};
@@ -24,6 +26,8 @@ const DEFAULT_PERSONA: &str = include_str!("../persona.md");
 const HISTORY_LIMIT: usize = 16;
 /// Facts included in each prompt (the newest ones).
 const FACTS_IN_PROMPT: usize = 40;
+/// To-dos included in each prompt (the soonest ones).
+const TODOS_IN_PROMPT: usize = 20;
 
 /// Added when your human spoke out loud: the reply will be read aloud too.
 const VOICE_RULES: &str = "\
@@ -43,7 +47,7 @@ rule does not apply; still write plain text without markdown, though line breaks
 Never copy the screen text back or write <screen> tags yourself: just answer.";
 
 /// The daily hello (see greeting.rs).
-const GREET_RULES: &str = "This message is not from your human: it tells you they just sat down at the computer for the first time today. Greet them in one or two short sentences, warm and in character, fitting the time of day. If they have reminders today, mention them briefly. If the weather is given and matters (rain, snow, very cold or hot), add a short caring tip. If something from your memories or recent chats deserves a gentle follow-up (a plan, an event, how something went), you may ask about one thing. Don't recite everything you know, and don't use action tags.";
+const GREET_RULES: &str = "This message is not from your human: it tells you they just sat down at the computer for the first time today. Greet them in one or two short sentences, warm and in character, fitting the time of day. If something on their to-do list is for today or overdue, mention it briefly. If the weather is given and matters (rain, snow, very cold or hot), add a short caring tip. If something from your memories or recent chats deserves a gentle follow-up (a plan, an event, how something went), you may ask about one thing. Don't recite everything you know, and don't use action tags.";
 
 const STORY_RULES: &str = "This message is not from your human: you just got home from a little adventure. Tell your human about it in two or three short sentences, in the first person, cozy, playful and in character. Mention where you went and everything you found. If you had a weapon, you used it only for something harmless and silly: nobody gets hurt, and there is no real fighting. Don't use action tags.";
 
@@ -157,12 +161,14 @@ impl Brain {
             }
         }
 
-        let reminders = self.db.pending_reminders().unwrap_or_default();
-        if !reminders.is_empty() {
-            prompt.push_str("\n\nReminders you have already set for your human:");
-            for r in reminders.iter().take(10) {
-                let at = Local.timestamp_opt(r.due_at, 0).single().unwrap_or(now);
-                prompt.push_str(&format!("\n- {}: {}", at.format("%a %H:%M"), r.text));
+        let todos = self.db.todos_open().unwrap_or_default();
+        if !todos.is_empty() {
+            prompt.push_str("\n\nWhat is on your human's to-do list now (with the time you will remind them, if there is one):");
+            for t in todos.iter().take(TODOS_IN_PROMPT) {
+                prompt.push_str(&format!("\n- {}", todo_line(t, now)));
+            }
+            if todos.len() > TODOS_IN_PROMPT {
+                prompt.push_str(&format!("\n- and {} more", todos.len() - TODOS_IN_PROMPT));
             }
         }
 
@@ -222,6 +228,22 @@ impl Brain {
         let image = look.as_ref().filter(|_| llm::vision_available(app)).map(|l| l.image.clone());
         let seen_title = look.as_ref().map(|l| l.title.clone());
         let last_chat_at = self.last_chat_at.lock().ok().and_then(|mut t| t.replace(db::now()));
+        // To-dos first, so the reply knows what was saved.
+        let jotted = self.jot(app, &text).await;
+        let todo_rule = jotted.as_ref().map(|(items, change)| jot::rule(items, *change, Local::now()));
+        // Shown under the reply, whatever Mochi says about it.
+        let mut receipt: String = jotted
+            .iter()
+            .flat_map(|(items, _)| items)
+            .map(|i| match i.due {
+                Some(due) => format!("\n⏰ {} · {}", day_and_time(due, Local::now()), i.text),
+                None => format!("\n☐ {}", i.text),
+            })
+            .collect();
+        let saved = !receipt.is_empty();
+        if let Some((items, change)) = &jotted {
+            receipt.push_str(if *change { jot::change_note(&text) } else { jot::time_note(items, &text) });
+        }
         let settings = app.state::<SettingsStore>().get();
         let weather = weather_line(app);
         let season = crate::season::chat_line(app);
@@ -235,6 +257,7 @@ impl Brain {
             .chain(music.as_deref())
             .chain(adventure.as_deref())
             .chain(spoken.then_some(VOICE_RULES))
+            .chain(todo_rule.as_deref())
             .collect();
 
         let messages = {
@@ -268,6 +291,9 @@ impl Brain {
                 if !rest.is_empty() {
                     let _ = events.send(ChatEvent::Delta { text: rest });
                 }
+                if !receipt.is_empty() {
+                    let _ = events.send(ChatEvent::Delta { text: receipt });
+                }
                 let _ = self.db.add_message("assistant", &reply, None);
                 if let Ok(mut history) = self.history.lock() {
                     history.push(Turn { role: "assistant".into(), text: reply, seen: None });
@@ -285,6 +311,8 @@ impl Brain {
                 if let Ok(mut history) = self.history.lock() {
                     history.pop();
                 }
+                // What was saved stays saved, so say so before a retry.
+                let message = if !saved { message } else { format!("{message}\nAlready on your to-do list:{receipt}") };
                 let _ = events.send(ChatEvent::Error { message });
             }
         }
@@ -448,19 +476,17 @@ impl Brain {
         let settings = app.state::<SettingsStore>().get();
         let chinese = settings.language == crate::settings::Language::Zh;
 
-        // Reminders before the next day starts (5 am).
+        // To-dos with a time before the next day starts (5 am), and overdue ones.
         let day_end = (now - chrono::Duration::hours(5)).date_naive().succ_opt().and_then(|d| d.and_hms_opt(5, 0, 0));
         let day_end = day_end.and_then(|t| Local.from_local_datetime(&t).earliest()).map_or(i64::MAX, |t| t.timestamp());
         let today: Vec<String> = self
             .db
-            .pending_reminders()
+            .todos_open()
             .unwrap_or_default()
-            .into_iter()
-            .filter(|r| r.due_at < day_end)
-            .map(|r| {
-                let at = Local.timestamp_opt(r.due_at, 0).single().unwrap_or(now);
-                format!("{} {}", at.format("%H:%M"), r.text)
-            })
+            .iter()
+            .filter(|t| t.due_at.is_some_and(|due| due < day_end))
+            .take(TODOS_IN_PROMPT)
+            .map(|t| todo_line(t, now))
             .collect();
 
         let last_chat_at = self.last_chat_at.lock().ok().and_then(|t| *t);
@@ -481,10 +507,10 @@ impl Brain {
         for m in self.db.recent_messages(8).unwrap_or_default().into_iter().filter(|m| m.created_at >= since) {
             messages.push(Message::new(&m.role, m.text));
         }
-        let reminders = if today.is_empty() { "none".to_string() } else { today.join("; ") };
+        let todos = if today.is_empty() { "none".to_string() } else { today.join("; ") };
         messages.push(Message::new(
             "user",
-            format!("[Your human just sat down at the computer for the first time today. Today's reminders: {reminders}.]"),
+            format!("[Your human just sat down at the computer for the first time today. To do today: {todos}.]"),
         ));
 
         let reply = self.llm.stream_chat(app, &messages, |_| {}).await.ok().map(|r| {
@@ -515,19 +541,6 @@ impl Brain {
             Action::Anim(anim) => {
                 let _ = pet_tx.send(Cmd::Act(anim));
             }
-            Action::Remind { when, text } => {
-                let due = when.resolve(Local::now());
-                if self.db.add_reminder(&text, due.timestamp()).is_ok() {
-                    crate::tips::used(app, "reminder");
-                    let _ = events.send(ChatEvent::Delta { text: format!("\n⏰ {} · {}", due.format("%a %H:%M"), text) });
-                    let _ = app.emit("memories-changed", ());
-                }
-            }
-            Action::BadRemind => {
-                let _ = events.send(ChatEvent::Delta {
-                    text: "\n(I couldn't work out when to remind you. Try \"in 20 minutes\" or \"at 15:30\".)".into(),
-                });
-            }
             Action::Focus { minutes } => app.state::<Focus>().start(app, minutes),
             Action::Gesture => {}
             Action::SaveWord(word) => {
@@ -540,6 +553,35 @@ impl Brain {
                 let _ = app.emit("words-changed", ());
             }
         }
+    }
+
+    /// Puts what you asked for on the to-do list. None if the message didn't
+    /// sound like that, or the AI couldn't be used (then the reply says so).
+    async fn jot(&self, app: &AppHandle, said: &str) -> Option<(Vec<jot::Item>, bool)> {
+        if !jot::might_ask(said) {
+            return None;
+        }
+        let now = Local::now();
+        let (messages, schema, heard) = {
+            let history = self.history.lock().unwrap_or_else(|e| e.into_inner());
+            let recent = &history[history.len().saturating_sub(2)..];
+            let recent: Vec<_> = recent.iter().map(|t| (t.role.as_str(), t.text.as_str())).collect();
+            let heard = recent.iter().map(|t| t.1).chain([said]).collect::<Vec<_>>().join("\n");
+            let (messages, schema) = jot::request(said, &recent, now);
+            (messages, schema, heard)
+        };
+        let answer = self.llm.complete_json_with(app, &messages, schema, 0.0, 500).await.ok()?;
+        let mut items = jot::items(&answer, &heard, now);
+        items.retain(|i| self.db.todo_add(&i.text, i.due.map(|d| d.timestamp())).is_ok());
+        for i in &items {
+            crate::tips::used(app, if i.due.is_some() { "reminder" } else { "todo" });
+        }
+        if !items.is_empty() {
+            crate::todos_changed(app);
+        }
+        // Something was added, so the note about changes would only confuse.
+        let change = items.is_empty() && jot::asks_change(&answer, said);
+        Some((items, change))
     }
 
     /// Picks durable facts out of a message and stores new ones.
@@ -593,6 +635,14 @@ fn weather_line(app: &AppHandle) -> Option<String> {
 }
 
 /// A plain hello for when the model isn't available.
+/// A to-do for the model: "Fri 15:00: call mum", "Mon 09:00 (overdue): essay" or "buy milk".
+fn todo_line(t: &crate::todo::Todo, now: DateTime<Local>) -> String {
+    match t.due_at.and_then(|d| Local.timestamp_opt(d, 0).single()) {
+        Some(due) => format!("{}{}: {}", day_and_time(due, now), if due < now { " (overdue)" } else { "" }, t.text),
+        None => t.text.clone(),
+    }
+}
+
 fn fallback_greeting(hour: u32, chinese: bool, today: &[String]) -> String {
     let hello = match (hour, chinese) {
         (5..=11, false) => "Good morning!",
@@ -605,6 +655,24 @@ fn fallback_greeting(hour: u32, chinese: bool, today: &[String]) -> String {
     match (today.is_empty(), chinese) {
         (true, _) => hello.to_string(),
         (false, false) => format!("{hello} Today: {}.", today.join("; ")),
-        (false, true) => format!("{hello} 今天的提醒：{}。", today.join("；")),
+        (false, true) => format!("{hello} 今天要做的事：{}。", today.join("；")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::Duration;
+
+    #[test]
+    fn todo_lines_for_the_model() {
+        let now = Local.with_ymd_and_hms(2026, 12, 9, 16, 0, 0).unwrap();
+        let line = |due: Option<DateTime<Local>>| {
+            todo_line(&crate::todo::Todo { id: 1, text: "essay".into(), due_at: due.map(|d| d.timestamp()), done_at: None, created_at: 0 }, now)
+        };
+        assert_eq!(line(None), "essay");
+        assert_eq!(line(Some(now + Duration::days(2))), "Fri 16:00: essay");
+        assert_eq!(line(Some(now + Duration::days(9))), "Fri 2026-12-18 16:00: essay");
+        assert_eq!(line(Some(now - Duration::hours(1))), "Wed 15:00 (overdue): essay");
     }
 }

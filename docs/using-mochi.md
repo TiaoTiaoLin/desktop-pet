@@ -38,14 +38,26 @@ Hover over Mochi for its tray: **Chat**, **Focus**, **Trips** and **Menu**. Righ
 - how happy and energetic Mochi is
 - the focus timer, with its length: 15, 25, 45 or 60 minutes
 - **Talk**, **My screen** (ask about it), **Fix a text** (check or translate text you copied), **English** and **Memories**
-- play ball, give a strawberry or a slice of cake, and **Hush**, which pauses "Hi Mochi"
-- settings, under the cog
+- **To-do**, your list
+- play ball, or give a strawberry or a slice of cake
+- settings, under the cog, and, if you use "Hi Mochi", a little Mochi face beside it that hushes it
 
 While music plays, the tray also has buttons for previous, pause and next (not on a Mac).
 
 Near the top of the screen, the tray, the menu and Mochi's bubbles open under its feet instead.
 
 The **taskbar icon's menu** (right-click it) has much of this too, along with Bring Mochi back, Forget conversation, Download AI files and Quit.
+
+## Your to-do list ✅
+
+Choose **To-do** in Mochi's menu. Type something and press Enter, or press the clock first to be reminded.
+- **Or just tell Mochi,** typed or out loud: *"add buy milk to my list"*, *"remind me on Friday at 3 to call mum"*, *"明天下午三点提醒我开会"*. What it saved shows under its reply. A day without a time means 9:00.
+- **When it's time,** Mochi hops up with **Done**, **In 10 min** and **Later**. If Mochi was closed, it tells you when it's back.
+- **Nothing gets lost:** only ticking something finishes it. Until then it stays on the list, as overdue once its time has passed.
+- **Click an item** to change its words or time, or to delete it. Ticked items wait under **Done** in case you want one back.
+- **The tomato** starts a focus session of your usual length.
+
+Mochi can't tick, change or delete items from the chat. It can't repeat a reminder yet, either.
 
 ## Focus sessions 🍅
 
@@ -59,8 +71,8 @@ Start one from the tray, the menu or the chat, and Mochi sets off on an [adventu
 - **Talk out loud**, and it answers in its own voice (English or 中文).
 - **Say "Hi Mochi"** to start talking hands-free (off by default). Mochi perks up its ears while it listens, and steps aside while another app uses the mic.
 - **Ask about your screen:** translate, summarise or explain whatever's showing.
-- **Reminders and focus timers** in plain words: *"remind me at 3 to call mum"*.
-- **On its own,** Mochi says a good-morning hello with today's reminders, and nudges you when you've sat too long.
+- **To-dos, reminders and focus timers** in plain words: *"remind me at 3 to call mum"*. See [your to-do list](#your-to-do-list-).
+- **On its own,** Mochi says a good-morning hello with what's on your list for today, and nudges you when you've sat too long.
 - **Tips:** at most once a day, Mochi points out something it can do that you haven't tried yet. Press **No more tips** on one, or turn them off in Settings → Mochi.
 
 The chat's AI leaves your graphics card's memory after 15 minutes without use, so the next reply takes a little longer to start.
@@ -69,7 +81,7 @@ The chat's AI leaves your graphics card's memory after 15 minutes without use, s
 
 ### What Mochi remembers
 
-Mochi picks up facts about you from what you type, never from your screen. Choose **Memories** in its menu to see them, add one or delete one, and to cancel reminders. **Forget everything** clears those facts and your chats; reminders, the journal and the garden stay.
+Mochi picks up facts about you from what you type, never from your screen. Choose **Memories** in its menu to see them, add one or delete one. **Forget everything** clears those facts and your chats; your to-do list, the journal and the garden stay.
 
 ## Play 🎵
 
@@ -115,7 +127,7 @@ See [Adventures](adventures.md) and [The garden and home](garden-and-home.md).
 
 ### Backing up and restoring
 
-**Back up…** in Settings → System saves one file with everything Mochi knows and has: its memories, journal, gear and garden. The AI files aren't in it; they can be downloaded again.
+**Back up…** in Settings → System saves one file with everything Mochi knows and has: its memories, your to-do list, its journal, gear and garden. The AI files aren't in it; they can be downloaded again.
 
 **Restore…** replaces what Mochi has now with the backup, then restarts Mochi. What you had before is kept beside it, as `mochi.db.before-restore`.
 

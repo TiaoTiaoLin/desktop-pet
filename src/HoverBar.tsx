@@ -9,6 +9,7 @@ export type BarAction =
   | "look"
   | "focus"
   | "focus-stop"
+  | "todo"
   | "memories"
   | "journal"
   | "learn"

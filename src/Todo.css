@@ -1,0 +1,205 @@
+/* The to-do window, on top of what every window shares (Memories.css). */
+.todo .add {
+  margin-top: 14px;
+}
+.todo h2.late,
+.todo .meta.late,
+.todo .todo-past {
+  color: var(--bad);
+}
+.todo .todo-past {
+  margin: 8px 2px 0;
+  font-size: 12.5px;
+}
+.todo li {
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px 8px;
+}
+.todo li button {
+  color: inherit;
+  font: inherit;
+}
+.todo li button:hover {
+  color: inherit;
+}
+
+/* The box to tick */
+.todo .todo-box {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+}
+.todo .todo-box svg {
+  width: 21px;
+  height: 21px;
+  box-sizing: border-box;
+  border: 2.2px solid var(--ink);
+  border-radius: 7px;
+  background: var(--cream);
+  transition: transform 160ms var(--ease-out), background 160ms;
+}
+html[data-flavour="chocolate"] .todo .todo-box svg {
+  border-color: var(--muted);
+}
+.todo .todo-box path {
+  fill: none;
+  stroke: #1a1212;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+}
+.todo .todo-box:hover svg {
+  transform: scale(1.1);
+}
+.todo .todo-box:hover path {
+  opacity: 0.3;
+}
+.todo .todo-box[aria-checked="true"] svg {
+  background: var(--sweet);
+}
+.todo .todo-box[aria-checked="true"] path {
+  opacity: 1;
+}
+.todo li.done .text {
+  padding: 5px 4px;
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+/* What it is and when: click to change it */
+.todo li .todo-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 5px 4px;
+  line-height: 1.35;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.todo .todo-focus {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  opacity: 0.45;
+  transition: opacity 160ms, transform 160ms var(--ease-out);
+}
+.todo .todo-focus .icon {
+  width: 21px;
+  height: 21px;
+  margin: 0;
+}
+.todo .todo-focus:hover,
+.todo .todo-focus:focus-visible {
+  opacity: 1;
+  transform: scale(1.1);
+}
+
+/* Adding a time */
+.todo .add .todo-clock {
+  padding: 0 8px 3px;
+  border-image: var(--piped-sponge-b);
+}
+.todo .add .todo-clock:active,
+.todo .add .todo-clock[aria-expanded="true"] {
+  padding: 2px 8px 0;
+  border-image: var(--piped-sponge-b-down);
+}
+.todo .todo-clock .icon {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+.todo-when {
+  margin-top: 9px;
+}
+.todo-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.todo .todo-quick button {
+  padding: 4px 10px;
+  border: 1.6px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  font: 500 12.5px/1.3 var(--font);
+  cursor: pointer;
+}
+.todo .todo-quick button:hover {
+  background: var(--tint);
+}
+.todo .todo-quick button[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--sweet);
+  color: var(--on-sweet);
+}
+.todo-pickers {
+  display: flex;
+  gap: 8px;
+  margin-top: 9px;
+}
+
+/* Changing an item */
+.todo-edit {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 4px 3px;
+}
+.todo .todo-edit > input {
+  width: 100%;
+}
+.todo-edit-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+.todo li .todo-delete {
+  margin-right: auto;
+  padding: 4px 2px;
+  color: var(--bad);
+  font-size: 13px;
+}
+.todo li .todo-delete:hover {
+  color: var(--bad);
+  text-decoration: underline;
+}
+.todo li .pc-btn {
+  font: 600 13px/1 var(--font);
+  line-height: 1;
+}
+.todo li .pc-btn.cherry,
+.todo li .pc-btn.cherry:hover {
+  color: var(--on-cherry);
+}
+
+.todo-done-head {
+  display: flex;
+  justify-content: space-between;
+  margin: 24px 0 8px;
+}
+.todo-done-head button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.todo-done-head svg {
+  transition: transform 160ms var(--ease-out);
+}
+.todo-done-head [aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}

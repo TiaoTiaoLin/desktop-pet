@@ -11,7 +11,7 @@ No account, no cloud, nothing sent anywhere unless you choose. And it's light: a
 ![Mochi waving, holding a word card, dancing, carrying a strawberry, and napping in a winter hat](docs/mochi.png)
 
 - 🏠 **Lives on your desktop.** It waddles along the taskbar or Dock, hops onto your windows, climbs the screen edges and visits your other screens. Toss it and it gets dizzy; rub it with the cursor to pet it.
-- 💬 **Talks with you**, typed or out loud, in English or 中文. It remembers you, sets reminders (*"remind me at 3 to call mum"*) and runs focus timers. [More →](docs/using-mochi.md)
+- 💬 **Talks with you**, typed or out loud, in English or 中文. It remembers you, keeps your to-do list, reminds you of things (*"remind me at 3 to call mum"*) and runs focus timers. [More →](docs/using-mochi.md)
 - 🗺 **Goes on adventures** while you focus, and comes home with treasures, gear, new friends and a little story of its trip. [More →](docs/adventures.md)
 - 🌻 **Tends a garden** of strawberries, sunflowers and seasonal plants that grow in real time, beside a cottage you can furnish. [More →](docs/garden-and-home.md)
 - 🍂 **Follows the seasons:** blossoms in spring, snow in winter, and a little gift on Spring Festival and Christmas.

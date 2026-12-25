@@ -10,6 +10,7 @@ mod focus;
 mod garden;
 mod greeting;
 mod input;
+mod jot;
 mod llm;
 #[cfg(target_os = "macos")]
 mod mac_windows;
@@ -27,6 +28,7 @@ mod settings;
 mod setup;
 mod storage;
 mod tips;
+mod todo;
 mod toy;
 mod update;
 mod voice;
@@ -34,6 +36,7 @@ mod wake;
 mod weather;
 mod words;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -93,8 +96,12 @@ fn pointer_up(pet: State<PetHandle>) {
     let _ = pet.tx.send(Cmd::PointerUp);
 }
 
+/// Whether Mochi's windows have started listening for events.
+static LISTENING: AtomicBool = AtomicBool::new(false);
+
 #[tauri::command]
 fn pet_ready(pet: State<PetHandle>) {
+    LISTENING.store(true, Ordering::Relaxed);
     let _ = pet.tx.send(Cmd::Resync);
 }
 
@@ -190,13 +197,17 @@ fn brain_status(brain: State<Brain>) -> llm::Status {
 #[derive(Serialize)]
 struct Memories {
     facts: Vec<db::Fact>,
-    reminders: Vec<db::Reminder>,
+    /// To-dos with a time, for the native Mac version (parallax/), which shows
+    /// them in this window until it has a to-do window of its own.
+    reminders: Vec<todo::Todo>,
     messages: i64,
 }
 
 #[tauri::command]
 fn memories_list(db: State<Arc<Db>>) -> Result<Memories, String> {
-    Ok(Memories { facts: db.facts()?, reminders: db.pending_reminders()?, messages: db.message_count() })
+    let mut reminders = db.todos_open()?;
+    reminders.retain(|t| t.due_at.is_some());
+    Ok(Memories { facts: db.facts()?, reminders, messages: db.message_count() })
 }
 
 #[tauri::command]
@@ -215,9 +226,7 @@ fn fact_delete(app: AppHandle, db: State<Arc<Db>>, id: i64) -> Result<(), String
 
 #[tauri::command]
 fn reminder_cancel(app: AppHandle, db: State<Arc<Db>>, id: i64) -> Result<(), String> {
-    db.delete_reminder(id)?;
-    let _ = app.emit("memories-changed", ());
-    Ok(())
+    todo_delete(app, db, id)
 }
 
 #[tauri::command]
@@ -229,6 +238,76 @@ fn forget_everything(app: AppHandle, brain: State<Brain>) {
 #[tauri::command]
 fn open_memories(app: AppHandle) {
     show_memories_window(&app);
+}
+
+// ---- to-do list ----
+
+/// Tells the windows that show to-dos to read them again.
+pub(crate) fn todos_changed(app: &AppHandle) {
+    let _ = app.emit("todos-changed", ());
+    let _ = app.emit("memories-changed", ());
+}
+
+#[derive(Serialize)]
+struct Todos {
+    open: Vec<todo::Todo>,
+    done: Vec<todo::Todo>,
+}
+
+#[tauri::command]
+fn todos_list(db: State<Arc<Db>>) -> Result<Todos, String> {
+    Ok(Todos { open: db.todos_open()?, done: db.todos_done()? })
+}
+
+#[tauri::command]
+fn todo_add(app: AppHandle, db: State<Arc<Db>>, text: String, due_at: Option<i64>) -> Result<(), String> {
+    db.todo_add(&text, due_at)?;
+    tips::used(&app, "todo");
+    todos_changed(&app);
+    Ok(())
+}
+
+#[tauri::command]
+fn todo_edit(app: AppHandle, db: State<Arc<Db>>, id: i64, text: String, due_at: Option<i64>) -> Result<(), String> {
+    db.todo_edit(id, &text, due_at)?;
+    todos_changed(&app);
+    Ok(())
+}
+
+#[tauri::command]
+fn todo_tick(app: AppHandle, id: i64, done: bool) -> Result<(), String> {
+    tick(&app, id, done)
+}
+
+/// Ticks a to-do (a little hop from Mochi) or puts it back.
+fn tick(app: &AppHandle, id: i64, done: bool) -> Result<(), String> {
+    if app.state::<Arc<Db>>().todo_tick(id, done, db::now())? && done {
+        if let Ok(mut m) = app.state::<Brain>().mood.lock() {
+            m.cheer(2.0);
+        }
+        send(app, Cmd::Act(pet::Anim::Happy));
+    }
+    todos_changed(app);
+    Ok(())
+}
+
+#[tauri::command]
+fn todo_delete(app: AppHandle, db: State<Arc<Db>>, id: i64) -> Result<(), String> {
+    db.todo_delete(id)?;
+    todos_changed(&app);
+    Ok(())
+}
+
+#[tauri::command]
+fn todos_clear_done(app: AppHandle, db: State<Arc<Db>>) -> Result<(), String> {
+    db.todos_clear_done()?;
+    todos_changed(&app);
+    Ok(())
+}
+
+#[tauri::command]
+fn open_todo(app: AppHandle) {
+    show_todo_window(&app);
 }
 
 // ---- adventures ----
@@ -542,9 +621,11 @@ fn notice_action(app: AppHandle, action: String) -> Result<(), String> {
     match parts.as_slice() {
         ["snooze", id] => {
             let id: i64 = id.parse().map_err(|_| "bad reminder id")?;
-            app.state::<Arc<Db>>().snooze_reminder(id, db::now() + 10 * 60)?;
-            let _ = app.emit("memories-changed", ());
+            app.state::<Arc<Db>>().todo_snooze(id, db::now() + 10 * 60)?;
+            todos_changed(&app);
         }
+        ["todo", "open"] => show_todo_window(&app),
+        ["todo", "done", id] => tick(&app, id.parse().map_err(|_| "bad to-do id")?, true)?,
         ["focus", "start", minutes] => app.state::<Focus>().start(&app, minutes.parse().unwrap_or(25)),
         ["focus", "stop"] => app.state::<Focus>().stop(&app),
         ["journal", "open"] => show_journal_window(&app),
@@ -583,25 +664,33 @@ fn notice_action(app: AppHandle, action: String) -> Result<(), String> {
 
 // ---- background clocks ----
 
-/// Fires due reminders, including ones that came due while the app was closed.
+/// Reminds you of to-dos whose time has come, including ones that came due
+/// while the app was closed. They stay on the list until you tick them.
 fn spawn_reminder_clock(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
+        // Each reminder is told once, so not before there's a window to show it.
+        while !LISTENING.load(Ordering::Relaxed) {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+        tokio::time::sleep(Duration::from_secs(3)).await;
         loop {
             let db = app.state::<Arc<Db>>();
             let now = db::now();
-            for r in db.take_due(now).unwrap_or_default() {
-                let mut text = r.text.clone();
-                if now - r.due_at > 120 {
-                    let due = Local.timestamp_opt(r.due_at, 0).single().map(|t| t.format("%a %H:%M").to_string());
+            for t in db.todos_take_due(now).unwrap_or_default() {
+                let mut text = t.text.clone();
+                let due_at = t.due_at.unwrap_or(now);
+                if now - due_at > 120 {
+                    let due = Local.timestamp_opt(due_at, 0).single().map(|t| t.format("%a %H:%M").to_string());
                     text = format!("{text}\n(This was due {}; I was asleep, sorry!)", due.unwrap_or_default());
                 }
                 notice::show(
                     &app,
-                    Notice::new(format!("reminder-{}", r.id), "⏰", text)
-                        .button("dismiss", "Done")
-                        .button(format!("snooze:{}", r.id), "Snooze 10 min"),
+                    Notice::new(format!("reminder-{}", t.id), "⏰", text)
+                        .button(format!("todo:done:{}", t.id), "Done")
+                        .button(format!("snooze:{}", t.id), "In 10 min")
+                        .button("dismiss", "Later"),
                 );
-                let _ = app.emit("memories-changed", ());
+                todos_changed(&app);
             }
             tokio::time::sleep(Duration::from_secs(5)).await;
         }
@@ -628,6 +717,10 @@ fn save_mood(app: &AppHandle, mood: &mood::SharedMood) {
 
 fn show_memories_window(app: &AppHandle) {
     show_window(app, "memories", "What Mochi remembers", (440.0, 560.0));
+}
+
+fn show_todo_window(app: &AppHandle) {
+    show_window(app, "todo", "To-do", (440.0, 560.0));
 }
 
 // ---- learning English ----
@@ -1080,6 +1173,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let talk = item("talk", "Talk to Mochi")?;
     let focus = item("focus", "Start focusing")?;
     let focus_stop = item("focus_stop", "Stop focus timer")?;
+    let todo = item("todo", "To-do list…")?;
     let memories = item("memories", "What Mochi remembers…")?;
     let journal = item("journal", "Adventure journal…")?;
     let learn = item("learn", "Learn English…")?;
@@ -1093,7 +1187,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let sep3 = PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(
         app,
-        &[&talk, &journal, &learn, &memories, &settings, &setup, &sep1, &focus, &focus_stop, &sep2, &reset, &forget, &sep3, &quit],
+        &[&talk, &todo, &journal, &learn, &memories, &settings, &setup, &sep1, &focus, &focus_stop, &sep2, &reset, &forget, &sep3, &quit],
     )?;
 
     let mut tray = TrayIconBuilder::with_id("pet-tray")
@@ -1103,6 +1197,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             "talk" => {
                 let _ = app.emit("open-chat", ());
             }
+            "todo" => show_todo_window(app),
             "memories" => show_memories_window(app),
             "journal" => show_journal_window(app),
             "learn" => show_learn_window(app, None),
@@ -1225,6 +1320,13 @@ pub fn run() {
             reminder_cancel,
             forget_everything,
             open_memories,
+            todos_list,
+            todo_add,
+            todo_edit,
+            todo_tick,
+            todo_delete,
+            todos_clear_done,
+            open_todo,
             open_journal,
             adventure_view,
             adventure_explore,

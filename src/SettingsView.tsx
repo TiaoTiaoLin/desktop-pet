@@ -705,7 +705,7 @@ function StorageSection() {
         <li>
           <div className="storage-text">
             <span className="choice-label">Mochi</span>
-            <span className="meta">{formatBytes(status.data_bytes)} · chats, memories, reminders, journal, gear and garden</span>
+            <span className="meta">{formatBytes(status.data_bytes)} · chats, memories, to-dos, journal, gear and garden</span>
           </div>
         </li>
         {ai && (
@@ -781,7 +781,7 @@ function StorageSection() {
       </div>
       {confirm === "restore" && (
         <p className="storage-confirm wide">
-          Restoring replaces Mochi's memories, journal, gear and garden with the backup, then restarts Mochi. (The current
+          Restoring replaces Mochi's memories, your to-do list, its journal, gear and garden with the backup, then restarts Mochi. (The current
           data is kept beside it as mochi.db.before-restore.){" "}
           <button className="danger" disabled={busy} onClick={() => act("storage_restore")}>
             Choose a backup…

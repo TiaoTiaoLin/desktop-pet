@@ -73,6 +73,15 @@ export default function MenuCard({ canTalk, canLook, focus, focusMinutes, onFocu
       <div ref={card} role="dialog" aria-label="Mochi's menu" tabIndex={-1} onKeyDown={onKeyDown}>
         <header className="menu-head">
           <span>{status ? feeling(status) : "Mochi"}</span>
+          {wakePaused !== null && (
+            <button
+              title={wakePaused ? "Listen for “Hi Mochi” again" : "Hush: pause “Hi Mochi”"}
+              aria-label={wakePaused ? "Listen for Hi Mochi again" : "Pause Hi Mochi"}
+              onClick={() => onAction(wakePaused ? "wake-resume" : "wake-pause")}
+            >
+              <EarsIcon perked={!wakePaused} />
+            </button>
+          )}
           <button title="Settings" aria-label="Settings" onClick={() => onAction("settings")}>
             <Icon name="cog" />
           </button>
@@ -120,14 +129,13 @@ export default function MenuCard({ canTalk, canLook, focus, focusMinutes, onFocu
         <div className="menu-grid">
           {canTalk ? item("voice", <Icon name="mic" />, "Talk") : item("chat", <Icon name="chat" />, "Chat")}
           {canLook && item("look", <Icon name="eye" />, "My screen", "Ask about what's on your screen")}
+          {item("todo", <Icon name="todo" />, "To-do", "Your to-do list and reminders")}
           {item("check", <Icon name="pencil" />, "Fix a text", "Check or translate the text you copied")}
           {item("learn", <Icon name="letters" />, "English", "Learn English")}
           {item("memories", <Icon name="notebook" />, "Memories", "What Mochi remembers")}
           {item("ball", <Icon name="ball" />, "Play ball")}
           {item("strawberry", <Icon name="strawberry" />, "Strawberry", "Give Mochi a strawberry")}
           {item("slice", <Icon name="cake" />, slices ? `Cake × ${slices}` : "No cake yet", slices ? "Share a slice you baked" : "Finish a focus session to bake a slice", slices === 0)}
-          {wakePaused !== null &&
-            item(wakePaused ? "wake-resume" : "wake-pause", <EarsIcon perked={!wakePaused} />, wakePaused ? "Listen" : "Hush", wakePaused ? "Listen for “Hi Mochi” again" : "Pause “Hi Mochi”")}
         </div>
       </div>
     </Fondant>

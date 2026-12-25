@@ -893,7 +893,8 @@ body,
 .menu-head button:hover {
   transform: translateY(-1.5px) scale(1.08);
 }
-.menu-head .icon {
+.menu-head .icon,
+.menu-head .ears-icon {
   width: 19px;
   height: 19px;
 }

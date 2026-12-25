@@ -231,6 +231,8 @@ export default function App() {
         return invoke("focus_start", { minutes: focusMinutes });
       case "focus-stop":
         return invoke("focus_stop");
+      case "todo":
+        return invoke("open_todo");
       case "memories":
         return invoke("open_memories");
       case "learn":
