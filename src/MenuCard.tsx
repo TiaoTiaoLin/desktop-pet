@@ -94,7 +94,7 @@ export default function MenuCard({ canTalk, canLook, focus, focusMinutes, onFocu
 
         {focus ? (
           <div className="menu-baking">
-            <BakingCake progress={progress} size={84} />
+            <BakingCake progress={progress} size={74} />
             <div>
               <strong>{clock}</strong>
               <span>{focus.phase === "break" ? "Break time, cake's ready" : bakingStep(progress)}</span>

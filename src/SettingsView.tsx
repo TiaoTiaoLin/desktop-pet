@@ -3,7 +3,6 @@ import { EarsIcon, Icon } from "./Icons";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Outfit } from "./Pet";
-import type { PetSize } from "./petSize";
 import { Speaker, type VoiceStatus } from "./voice";
 import MochiPortrait, { type Pose } from "./MochiPortrait";
 import { lowFpsAnimations } from "./lowFps";
@@ -43,8 +42,8 @@ export type Settings = {
   ai_folder: string;
   /** Now and then, a tip about something Mochi can do that you haven't tried. */
   tips: boolean;
-  /** How big Mochi is on the desktop. */
-  pet_size: PetSize;
+  /** How big Mochi is on the desktop, times its normal size (0.7 to 1.5). */
+  size: number;
   /** The windows' colours: strawberry (light), chocolate (dark), or like the system. */
   flavour: FlavourChoice;
   /** How often Mochi runs about, plays and shows off. */
@@ -106,11 +105,6 @@ const SAMPLE = {
   en: "Hi there! Don't forget to drink some water and take a little break.",
 };
 
-const SIZES: { value: PetSize; label: string }[] = [
-  { value: "small", label: "Small" },
-  { value: "normal", label: "Normal" },
-  { value: "large", label: "Large" },
-];
 const FLAVOURS: { value: FlavourChoice; label: string }[] = [
   { value: "auto", label: "Match system" },
   { value: "strawberry", label: "Strawberry" },
@@ -252,7 +246,8 @@ export default function SettingsView() {
         {section === "mochi" && (
           <>
             <Group>
-              <Choice label="Size" items={SIZES} value={settings.pet_size} onChange={(pet_size) => save({ pet_size })} />
+              {/* Mochi changes size once you let go: its windows change with it. */}
+              <Slider label="Size" min={0.7} max={1.5} step={0.05} value={settings.size} format={(v) => (Math.abs(v - 1) < 0.01 ? "normal" : `${Math.round(v * 100)}%`)} onChange={(size) => setSettings({ ...settings, size })} onDone={(size) => save({ size })} />
               <Choice label="Energy" items={PLAYFUL} value={settings.playful} onChange={(playful) => save({ playful })} />
               <Choice label="Flavour" items={FLAVOURS} value={settings.flavour} onChange={(flavour) => save({ flavour })} />
             </Group>

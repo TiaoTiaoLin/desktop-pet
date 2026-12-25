@@ -724,7 +724,7 @@ pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::R
         w: 160.0,
         h: 160.0,
         dpi: 1.0,
-        size: app.state::<crate::settings::SettingsStore>().get().pet_size.factor(),
+        size: app.state::<crate::settings::SettingsStore>().get().size,
         playful: app.state::<crate::settings::SettingsStore>().get().playful,
         looked_at: None,
         scale: 1.0,
@@ -3156,10 +3156,9 @@ mod tests {
 
     #[test]
     fn the_window_fits_mochi_at_every_size() {
-        use crate::settings::PetSize;
         assert_eq!(window_size(1.0, false, false), PET_SIZE);
         assert_eq!(window_size(1.0, true, false), CHAT_SIZE);
-        for size in [PetSize::Small, PetSize::Normal, PetSize::Large].map(PetSize::factor) {
+        for size in [0.7, 0.8, 1.0, 1.25, 1.5] {
             let (w, h) = window_size(size, false, false);
             // Room for the hover bar, for Mochi, and for a hat above it.
             assert!(w >= PET_SIZE.0 && w >= PET_SIZE.0 * size);

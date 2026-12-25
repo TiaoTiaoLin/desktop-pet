@@ -137,7 +137,8 @@ export function Slider({ value, min, max, step, onChange, onDone, label, format 
     const r = el.current!.getBoundingClientRect();
     const x = e.clientX - r.left;
     const past = x < 0 ? x : x > r.width ? x - r.width : 0;
-    const d = 24;
+    // At most this far past an end, so the cherry never leaves the bar.
+    const d = 6;
     S.offset = past === 0 ? 0 : Math.sign(past) * (1 - 1 / ((Math.abs(past) * 0.55) / d + 1)) * d;
     const now = performance.now();
     const vx = (e.clientX - S.x) / Math.max(8, now - S.t);

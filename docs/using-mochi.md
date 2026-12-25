@@ -106,7 +106,7 @@ See [Adventures](adventures.md) and [The garden and home](garden-and-home.md).
 ## Settings
 
 - **Mochi**
-  - its size: small, normal or large. Its toys, garden, cottage and trips follow, while chat and bubbles stay the same.
+  - its size, from 70% to 150%. Its toys, garden, cottage and trips follow, while chat and bubbles stay the same.
   - its energy (how playful it is), and the strawberry (light) or chocolate (dark) flavour
   - what shows on your desktop: the garden, its cottage, and trips on the taskbar. Turn them off for just Mochi.
   - stepping aside for fullscreen games, videos and presentations, visiting other screens, and tips

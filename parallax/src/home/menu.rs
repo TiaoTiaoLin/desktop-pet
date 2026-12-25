@@ -68,7 +68,7 @@ impl Stage {
 
         let middle: Div = if let Some(f) = self.focus {
             let doing = if f.on_break { "Break time, cake's ready" } else { baking_step(f.progress()) };
-            div().flex().items_center().gap(px(12.)).mt(px(8.)).child(baking_cake(f.progress(), 84.)).child(
+            div().flex().items_center().gap(px(12.)).mt(px(11.)).child(baking_cake(f.progress(), 74.)).child(
                 div()
                     .flex()
                     .flex_col()
@@ -139,7 +139,7 @@ impl Stage {
             Some(false) => items.push(("wake-pause", "ears", "Hush".into(), "Pause “Hi Mochi”", true)),
             None => {}
         }
-        let mut grid = div().grid().grid_cols(3).gap_x(px(4.)).gap_y(px(2.)).mt(px(5.));
+        let mut grid = div().grid().grid_cols(3).gap_x(px(4.)).gap_y(px(2.)).mt(px(3.));
         for (action, picture, label, about, on) in items {
             let group: SharedString = format!("item-{action}").into();
             let mut item = div()

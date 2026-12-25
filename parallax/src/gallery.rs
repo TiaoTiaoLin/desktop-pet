@@ -68,7 +68,7 @@ pub fn scenery(cx: &mut App) {
                 .collect();
             g.hear("season", &today);
             g.hear("home", &json!({ "placed": { "window": "lace_curtains", "lamp": "candle" }, "keepsakes": [] }));
-            g.hear("settings-changed", &json!({ "cottage": true, "pet_size": "normal" }));
+            g.hear("settings-changed", &json!({ "cottage": true, "size": 1.0 }));
             g.hear("garden", &json!(plants));
             g
         });

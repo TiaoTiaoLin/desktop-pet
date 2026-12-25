@@ -269,11 +269,7 @@ impl Stage {
     }
 
     fn settings(&mut self, v: &Value, cx: &mut Context<Self>) {
-        self.size = match v["pet_size"].as_str() {
-            Some("small") => 0.8,
-            Some("large") => 1.25,
-            _ => 1.,
-        };
+        self.size = v["size"].as_f64().unwrap_or(1.) as f32;
         self.focus_minutes = v["focus_minutes"].as_i64().unwrap_or(25);
         cake::set_flavour(v, cx);
     }

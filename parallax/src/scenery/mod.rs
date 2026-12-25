@@ -43,11 +43,7 @@ fn follow<V: Hears>(window: &'static str, events: &[&'static str], asks: &[(&'st
 
 /// Times Mochi's normal size, from the settings.
 fn size_of(settings: &Value) -> f32 {
-    match settings["pet_size"].as_str() {
-        Some("small") => 0.8,
-        Some("large") => 1.25,
-        _ => 1.,
-    }
+    settings["size"].as_f64().unwrap_or(1.) as f32
 }
 
 fn is_night() -> bool {

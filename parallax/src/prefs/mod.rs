@@ -213,6 +213,7 @@ pub struct Settings {
     pitch: Entity<Slider>,
     speed: Entity<Slider>,
     sensitivity: Entity<Slider>,
+    size: Entity<Slider>,
 
     wake: Value,
     /// The microphone, if it's a Bluetooth headset.
@@ -254,6 +255,8 @@ impl Settings {
         let pitch = slider("cuteness", "Cuteness", (1., 1.6, 0.05), natural, "pitch", cx);
         let speed = slider("speed", "Speed", (0.7, 1.4, 0.05), |v| format!("{v:.2}×"), "speed", cx);
         let sensitivity = slider("sensitivity", "Sensitivity", (1., 5., 1.), eager, "wake_sensitivity", cx);
+        let percent = |v: f32| if (v - 1.).abs() < 0.01 { "normal".to_owned() } else { format!("{}%", (v * 100.).round()) };
+        let size = slider("size", "Size", (0.7, 1.5, 0.05), percent, "size", cx);
 
         let city = cx.new(|cx| field("city", "Your city, e.g. Sudbury, Ontario", cx));
         cx.subscribe(&city, |s, _, e: &TextFieldEvent, cx| match e {
@@ -317,6 +320,7 @@ impl Settings {
             pitch,
             speed,
             sensitivity,
+            size,
             wake: Value::Null,
             bluetooth: None,
             progress: None,
@@ -417,7 +421,7 @@ impl Settings {
     fn show_choices(&mut self, cx: &mut Context<Self>) {
         let Some(v) = &self.settings else { return };
         let number = |k: &str| v[k].as_f64().unwrap_or(1.) as f32;
-        for (slider, key) in [(&self.pitch, "pitch"), (&self.speed, "speed"), (&self.sensitivity, "wake_sensitivity")] {
+        for (slider, key) in [(&self.pitch, "pitch"), (&self.speed, "speed"), (&self.sensitivity, "wake_sensitivity"), (&self.size, "size")] {
             slider.update(cx, |s, cx| s.show(number(key), cx));
         }
         for (state, key) in [(&self.voice_zh, "voice_zh"), (&self.voice_en, "voice_en"), (&self.word_voice, "word_voice"), (&self.word_level, "word_level")] {
@@ -623,7 +627,7 @@ impl Settings {
 
     fn mochi(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let looks = boxed(cx)
-            .child(self.choice("pet_size", "Size", &[("small", "Small", ""), ("normal", "Normal", ""), ("large", "Large", "")], cx))
+            .child(self.size.clone())
             .child(self.choice(
                 "playful",
                 "Energy",

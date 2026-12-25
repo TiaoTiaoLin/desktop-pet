@@ -80,7 +80,7 @@ impl Slider {
         let x = x - f32::from(b.origin.x);
         let past = if x < 0. { x } else { (x - wide).max(0.) };
         // Pulled past an end, it follows less and less.
-        self.offset = past.signum() * (1. - 1. / (past.abs() * 0.55 / 24. + 1.)) * 24.;
+        self.offset = past.signum() * (1. - 1. / (past.abs() * 0.55 / 6. + 1.)) * 6.;
         self.at = (x / wide).clamp(0., 1.);
         let value = self.snap(self.at);
         if value != self.value {

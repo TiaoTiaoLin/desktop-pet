@@ -857,7 +857,7 @@ body,
   from { opacity: 0; transform: translateY(8px) scale(0.95); }
 }
 .menu-body > div {
-  padding: 0 12px 10px;
+  padding: 0 12px 7px;
 }
 /* The menu itself takes the keyboard first; its buttons show the ring. */
 .panel .menu-body > div:focus-visible,
@@ -919,7 +919,7 @@ body,
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-top: 8px;
+  margin-top: 11px; /* clear of the frosting's drips */
 }
 .menu-baking > div {
   display: flex;
@@ -940,7 +940,7 @@ body,
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 2px 4px;
-  margin-top: 5px;
+  margin-top: 3px;
 }
 .menu-item,
 .bar-btn {

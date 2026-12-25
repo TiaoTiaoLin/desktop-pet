@@ -18,26 +18,8 @@ pub enum Language {
     En,
 }
 
-/// How big Mochi is on the desktop, with its toys, garden and trips.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum PetSize {
-    Small,
-    #[default]
-    Normal,
-    Large,
-}
-
-impl PetSize {
-    /// Times the normal size. The webviews use the same numbers (petSize.ts).
-    pub fn factor(self) -> f64 {
-        match self {
-            PetSize::Small => 0.8,
-            PetSize::Normal => 1.0,
-            PetSize::Large => 1.25,
-        }
-    }
-}
+/// The smallest and largest Mochi, times its normal size.
+pub const SIZES: std::ops::RangeInclusive<f64> = 0.7..=1.5;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -90,8 +72,9 @@ pub struct Settings {
     pub ai_folder: String,
     /// Now and then, a tip about something Mochi can do that you haven't tried. On by default.
     pub tips: bool,
-    /// How big Mochi is on the desktop.
-    pub pet_size: PetSize,
+    /// How big Mochi is on the desktop, with its toys, garden and trips: times
+    /// its normal size.
+    pub size: f64,
     /// The colours of Mochi's windows and bubbles.
     pub flavour: Flavour,
     /// How often Mochi shows off: spins, zoomies, hide and seek.
@@ -153,7 +136,7 @@ pub struct Place {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { language: Language::Auto, voice_zh: 3, voice_en: 0, pitch: 1.3, speed: 1.0, weather: false, place: None, adventure_mode: true, cottage: true, garden: true, hide_fullscreen: true, roam: true, wake_word: false, wake_sensitivity: crate::wake::DEFAULT_SENSITIVITY, quiz_pops: Default::default(), word_level: String::new(), word_voice: -1, meanings: Meanings::Both, update_check: false, check_shortcut: true, ai_folder: String::new(), tips: true, pet_size: PetSize::Normal, flavour: Flavour::Auto, playful: Playful::Normal, focus_minutes: 25 }
+        Self { language: Language::Auto, voice_zh: 3, voice_en: 0, pitch: 1.3, speed: 1.0, weather: false, place: None, adventure_mode: true, cottage: true, garden: true, hide_fullscreen: true, roam: true, wake_word: false, wake_sensitivity: crate::wake::DEFAULT_SENSITIVITY, quiz_pops: Default::default(), word_level: String::new(), word_voice: -1, meanings: Meanings::Both, update_check: false, check_shortcut: true, ai_folder: String::new(), tips: true, size: 1.0, flavour: Flavour::Auto, playful: Playful::Normal, focus_minutes: 25 }
     }
 }
 
@@ -172,6 +155,8 @@ impl Settings {
         }
         self.pitch = if self.pitch.is_finite() { self.pitch.clamp(1.0, 1.6) } else { 1.3 };
         self.speed = if self.speed.is_finite() { self.speed.clamp(0.7, 1.4) } else { 1.0 };
+        // Whole steps of 5%, as on the slider.
+        self.size = if self.size.is_finite() { (self.size.clamp(*SIZES.start(), *SIZES.end()) * 20.0).round() / 20.0 } else { 1.0 };
         self.focus_minutes = self.focus_minutes.clamp(5, 120);
         self.wake_sensitivity = self.wake_sensitivity.clamp(1, 5);
         if self.word_voice != -1 && !EN_VOICES.contains(&self.word_voice) {
@@ -201,9 +186,24 @@ impl Settings {
 
 pub struct SettingsStore(Mutex<Settings>);
 
+/// Reads saved settings. Up to v0.9.1, Mochi's size was one of three names.
+/// The number has a name of its own, so those versions can still read the rest.
+fn read(saved: &str) -> Option<Settings> {
+    let mut v: serde_json::Value = serde_json::from_str(saved).ok()?;
+    if v.get("size").is_none() {
+        let size = match v["pet_size"].as_str() {
+            Some("small") => 0.8,
+            Some("large") => 1.25,
+            _ => 1.0,
+        };
+        v.as_object_mut()?.insert("size".into(), size.into());
+    }
+    serde_json::from_value(v).ok()
+}
+
 impl SettingsStore {
     pub fn load(db: &Db) -> Self {
-        let saved = db.get_state(KEY).and_then(|s| serde_json::from_str::<Settings>(&s).ok()).unwrap_or_default();
+        let saved = db.get_state(KEY).and_then(|s| read(&s)).unwrap_or_default();
         Self(Mutex::new(saved.clamped()))
     }
 
@@ -237,6 +237,21 @@ mod tests {
         assert_eq!(saved.voice_zh, 3);
         assert_eq!(saved.pitch, 1.6);
         assert_eq!(SettingsStore::load(&db).get(), saved);
+    }
+
+    #[test]
+    fn the_old_sizes_carry_over() {
+        for (old, size) in [(r#""pet_size":"small","#, 0.8), (r#""pet_size":"normal","#, 1.0), (r#""pet_size":"large","#, 1.25), ("", 1.0)] {
+            let db = Db::in_memory();
+            db.set_state(KEY, &format!(r#"{{{old}"pitch":1.1,"focus_minutes":45}}"#)).unwrap();
+            let s = SettingsStore::load(&db).get();
+            assert_eq!((s.size, s.pitch, s.focus_minutes), (size, 1.1, 45), "{old}");
+        }
+        // A size picked since wins over an old name.
+        assert_eq!(read(r#"{"pet_size":"small","size":1.4}"#).unwrap().size, 1.4);
+        for (given, kept) in [(0.1, 0.7), (9.0, 1.5), (1.13, 1.15), (f64::NAN, 1.0)] {
+            assert_eq!(Settings { size: given, ..Settings::default() }.clamped().size, kept);
+        }
     }
 
     #[test]
