@@ -379,10 +379,14 @@ pub enum Anim {
     // "Catch me!" play mode.
     /// Bouncing around the desktop in play mode.
     PlayBounce,
-    /// Brief elastic stretch right after springing out of a gummy squish.
+    /// Brief elastic stretch right after springing out of a gummy squish, roll-pop, or mid-air boing.
     PlayLaunch,
     /// Squashed on a surface for a beat before leaping again.
     PlayCharge,
+    /// Drifting gently downward under a leaf parachute during play mode.
+    PlayFloat,
+    /// Rolling across the floor or a window top like a plump mochi ball before popping up.
+    PlayRoll,
     /// Cushioned squash-and-rebound touchdown on a screen edge before walking.
     PlayWallLand,
     /// Scampering sideways along a wall or upside-down along the ceiling.
@@ -3161,8 +3165,10 @@ impl Pet {
             Mode::Climbing { hang_until: None, .. } => Anim::Climb,
             Mode::Climbing { .. } => Anim::Hang,
             Mode::Play(p) => match p.phase {
-                PlayPhase::Hop { launch_until: Some(_) } => Anim::PlayLaunch,
-                PlayPhase::Hop { launch_until: None } => Anim::PlayBounce,
+                PlayPhase::Hop { launch_until: Some(_), .. } => Anim::PlayLaunch,
+                PlayPhase::Hop { launch_until: None, .. } => Anim::PlayBounce,
+                PlayPhase::Float { .. } => Anim::PlayFloat,
+                PlayPhase::Roll { .. } => Anim::PlayRoll,
                 PlayPhase::Rest { .. } => Anim::PlayCharge,
                 PlayPhase::WallLand { .. } => Anim::PlayWallLand,
                 PlayPhase::WallRun { .. } => Anim::PlayWallRun,

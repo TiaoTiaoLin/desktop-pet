@@ -43,7 +43,7 @@ const BAR_HIDE_MS = 600;
 /** How long a notice or the chat gets smooth frames as it appears. */
 const POP_MS = 800;
 /** Quick moments that need more frames than Mochi's usual sleepy pace. */
-const LIVELY = new Set<Anim>(["drag", "fall", "jump", "loved", "dizzy", "chase", "kick", "zoomies", "spin", "roll", "sneeze", "stretch", "hide", "peekaboo", "cake", "bubblegum", "juggle", "hula", "tea", "plane", "headstand", "float", "play_bounce", "play_launch", "play_charge", "play_wall_land", "play_wall_run", "play_squish"]);
+const LIVELY = new Set<Anim>(["drag", "fall", "jump", "loved", "dizzy", "chase", "kick", "zoomies", "spin", "roll", "sneeze", "stretch", "hide", "peekaboo", "cake", "bubblegum", "juggle", "hula", "tea", "plane", "headstand", "float", "play_bounce", "play_launch", "play_charge", "play_float", "play_roll", "play_wall_land", "play_wall_run", "play_squish"]);
 
 /** Pop-up feedback emitted by Rust each time Mochi is caught in Catch me!. */
 type CatchPop = { seq: number; score: number; combo: number; mid_air: boolean; wall: PlayWall };
@@ -82,7 +82,7 @@ export default function App() {
   const [focusMinutes, setFocusMinutes] = useState(25);
   const [catchPop, setCatchPop] = useState<CatchPop | null>(null);
   const catchTimer = useRef<number | undefined>(undefined);
-  const playing = state.anim === "play_bounce" || state.anim === "play_launch" || state.anim === "play_charge" || state.anim === "play_wall_land" || state.anim === "play_wall_run" || state.anim === "play_squish";
+  const playing = state.anim.startsWith("play_");
   const platform = usePlatform();
   useReportPointer(platform.pointer);
   const hitRef = useRef<HTMLDivElement>(null);
@@ -210,7 +210,7 @@ export default function App() {
   }, [tucked, later]);
 
   const barShown =
-    barWanted && !["drag", "fall", "jump", "loved", "peek", "hold_word", "tuck_word", "tucked", "tuck_peek", "play_bounce", "play_launch", "play_charge", "play_wall_land", "play_wall_run", "play_squish"].includes(state.anim);
+    barWanted && !playing && !["drag", "fall", "jump", "loved", "peek", "hold_word", "tuck_word", "tucked", "tuck_peek"].includes(state.anim);
 
   // A notice or the chat pops in smoothly, then Mochi goes back to its usual
   // pace: a notice may wait for hours, and a chat may be left open.

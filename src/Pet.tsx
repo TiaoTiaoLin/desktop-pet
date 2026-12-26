@@ -84,6 +84,8 @@ export type Anim =
   | "play_bounce"
   | "play_launch"
   | "play_charge"
+  | "play_float"
+  | "play_roll"
   | "play_wall_land"
   | "play_wall_run"
   | "play_squish";
@@ -164,6 +166,7 @@ export default function Pet({
   const gearHat = trail ? hat : anim === "hat_play" ? playing : null;
   const gearClass = !playing ? "" : anim === "gear_play" ? ` w-${playing}` : anim === "hat_play" ? ` h-${playing}` : ` c-${playing}`;
   const eyesShut = ["sleep", "yawn", "dizzy", "shake", "melt"].includes(anim);
+  const rollingBall = anim === "play_roll";
   // Real SVG path morph for plump mochi squish: keeps strokes, ears and face crisp & cute!
   const s = anim === "play_squish" ? Math.max(0, Math.min(1, squish / 100)) : anim === "play_charge" ? 0.32 : 0;
   const sq = mochiMorph(s);
@@ -184,9 +187,53 @@ export default function Pet({
         <clipPath id="mochi-body">
           <path d={sq.body} />
         </clipPath>
+        {rollingBall && (
+          <clipPath id="mochi-ball">
+            <circle cx="60" cy="57" r="37.6" />
+          </clipPath>
+        )}
         <g className="pet-orient">
-        <ellipse className="shadow" cx="60" cy="97" rx={44 + 14 * s} ry="4" />
+        <ellipse className="shadow" cx="60" cy="97" rx={rollingBall ? 31 : 44 + 14 * s} ry="4" />
         <g className="facing">
+          {rollingBall ? (
+            <>
+              <g className="roll-shell">
+                <g className="roll-ball">
+                  <circle className="skin" cx="60" cy="57" r="39" />
+                  <g clipPath="url(#mochi-ball)">
+                    <ellipse className="belly" cx="58" cy="79" rx="28" ry="15" />
+                    <g transform="translate(5 3)">
+                      <g className="eyes">
+                        <Eyes anim="play_roll" />
+                      </g>
+                      <ellipse className="blush" cx="32" cy="54" rx="6" ry="3" />
+                      <ellipse className="blush" cx="78" cy="54" rx="6" ry="3" />
+                      <Mouth anim="play_roll" feel={feel} />
+                    </g>
+                    <ellipse className="skin roll-paw" cx="43" cy="74" rx="8" ry="5" transform="rotate(22 43 74)" />
+                    <ellipse className="skin roll-paw" cx="77" cy="74" rx="8" ry="5" transform="rotate(-22 77 74)" />
+                  </g>
+                  <circle className="roll-rim" cx="60" cy="57" r="39" />
+                  <g className="roll-sprout">
+                    <path className="stem" d="M60 19 Q 57 17.5 54 18" />
+                    <path className="leaf" d="M55 18.5 C 48 15.5, 42 18, 43 21.5 C 47.5 23, 53 21.5, 55 18.5 Z" />
+                    <path className="leaf-vein" d="M52 19 Q 48 18.5 45.5 20" />
+                  </g>
+                </g>
+                {/* Stationary 3D spherical lighting: always lit from screen top-left. */}
+                <g clipPath="url(#mochi-ball)" transform={facing > 0 ? "matrix(-1 0 0 1 120 0)" : undefined}>
+                  <Shade d="M87.6 29.4 A 39 39 0 0 1 32.4 84.6 C 70 93, 93 70, 87.6 29.4 Z" o={0.14} />
+                  <Gloss d="M32 45 Q 36 33 48 29" w={3.4} o={0.44} />
+                  <circle cx="54" cy="27.5" r="1.8" fill="#fff" opacity="0.52" stroke="none" />
+                </g>
+              </g>
+              <g className="roll-trails">
+                <path d="M104 82 H 115" />
+                <path d="M107 90 H 116" />
+              </g>
+            </>
+          ) : (
+            <>
           {anim === "snowman" && (
             <g className="snowman">
               <circle cx="138" cy="86" r="10" />
@@ -218,7 +265,7 @@ export default function Pet({
             </g>
           )}
           <g className="body-group">
-            {anim === "float" && <Parachute />}
+            {(anim === "float" || anim === "play_float") && <Parachute />}
             {anim === "hula" && <Hoop back />}
             {/* Leaf sprout */}
             <g transform={s > 0 ? `translate(0 ${sq.headDy})` : undefined}>
@@ -388,6 +435,8 @@ export default function Pet({
               <ellipse className="pot-rim" cx="42" cy="81" rx="16" ry="3.5" />
               <ellipse className="soup" cx="42" cy="81" rx="13" ry="2.2" />
             </g>
+          )}
+            </>
           )}
         </g>
         {anim === "eat" && (
@@ -791,6 +840,8 @@ function Eyes({ anim, deepSquish = false }: { anim: Anim; deepSquish?: boolean }
         </g>
       );
     case "play_charge":
+    case "play_float":
+    case "play_roll":
     case "play_wall_land":
     case "play_wall_run":
     case "happy":
@@ -947,11 +998,13 @@ function Mouth({ anim, feel }: { anim: Anim; feel: Feel }) {
     case "stash":
     case "cook":
     case "play_squish":
+    case "play_float":
       // Adorable tiny puffy "ω" mochi smile!
       return <path className="line-path" d="M49 56 Q 52 60.5 55 56.5 Q 58 60.5 61 56" />;
     case "play_bounce":
     case "play_launch":
     case "play_charge":
+    case "play_roll":
     case "play_wall_land":
     case "play_wall_run":
       // Open, beaming smile.
