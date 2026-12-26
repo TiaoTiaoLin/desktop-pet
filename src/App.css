@@ -2370,8 +2370,113 @@ body,
 .anim-play_bounce .shadow,
 .anim-play_launch .shadow,
 .anim-play_float .shadow,
+.anim-play_frenzy .shadow,
+.anim-play_frenzy_slow .shadow,
 .anim-play_squish .shadow {
   opacity: 0;
+}
+/* Berserk frenzy mode when ignored too long: overheated flush, fiery glow, and manic wobble! */
+.anim-play_frenzy .body-group {
+  transform-box: view-box;
+  transform-origin: 60px 57px;
+  filter: drop-shadow(0 0 6px rgba(255, 78, 80, 0.72));
+  animation: play-frenzy 0.13s ease-in-out infinite;
+}
+.anim-play_frenzy_slow .body-group {
+  transform-box: view-box;
+  transform-origin: 60px 57px;
+  filter: drop-shadow(0 0 7px rgba(255, 110, 96, 0.65));
+  animation: play-frenzy-slow 0.85s ease-in-out infinite;
+}
+.anim-play_frenzy .skin,
+.anim-play_frenzy_slow .skin {
+  fill: #e89cb8;
+}
+.anim-play_frenzy .arm-l {
+  animation: frenzy-arm-l 0.14s ease-in-out infinite alternate;
+}
+.anim-play_frenzy .arm-r {
+  animation: frenzy-arm-r 0.14s ease-in-out infinite alternate;
+}
+.anim-play_frenzy_slow .arm-l {
+  transform: rotate(125deg);
+}
+.anim-play_frenzy_slow .arm-r {
+  transform: rotate(-125deg);
+}
+.anim-play_frenzy .sprout {
+  animation: sway 0.16s ease-in-out infinite;
+}
+.anim-play_frenzy_slow .sprout {
+  animation: sway 1.2s ease-in-out infinite;
+}
+.anim-play_frenzy .blush,
+.anim-play_frenzy_slow .blush,
+.anim-pout .blush {
+  fill: #ff5c7c;
+  opacity: 0.95;
+}
+/* Grounded grumpy pout after landing from a frenzy round. */
+.anim-pout .body-group {
+  transform-box: view-box;
+  transform-origin: 60px 96px;
+  animation: pout-huff 1.05s ease-in-out infinite;
+}
+.anim-pout .arm-l {
+  transform: rotate(-18deg);
+}
+.anim-pout .arm-r {
+  transform: rotate(18deg);
+}
+.anim-pout .sprout {
+  animation: sway 0.7s ease-in-out infinite;
+}
+@keyframes play-frenzy-slow {
+  0%, 100% { transform: scale(1.03, 0.97) rotate(-3deg); }
+  50% { transform: scale(0.98, 1.03) rotate(3deg); }
+}
+@keyframes pout-huff {
+  0%, 100% { transform: scale(1, 1); }
+  35% { transform: scale(1.07, 0.94); }
+  65% { transform: scale(0.98, 1.03); }
+}
+.frenzy-mark path {
+  fill: none;
+  stroke: #e63946;
+  stroke-width: 2.3;
+  stroke-linecap: round;
+}
+.frenzy-mark {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: frenzy-pop 0.24s ease-in-out infinite alternate;
+}
+.frenzy-spark {
+  fill: none;
+  stroke: #ff6b35;
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  animation: frenzy-spark 0.18s ease-in-out infinite alternate;
+}
+@keyframes play-frenzy {
+  0%, 100% { transform: scale(0.90, 1.13) rotate(-9deg); }
+  50% { transform: scale(1.10, 0.92) rotate(9deg); }
+}
+@keyframes frenzy-arm-l {
+  from { transform: rotate(138deg); }
+  to { transform: rotate(172deg); }
+}
+@keyframes frenzy-arm-r {
+  from { transform: rotate(-172deg); }
+  to { transform: rotate(-138deg); }
+}
+@keyframes frenzy-pop {
+  from { transform: scale(0.88); }
+  to { transform: scale(1.16); }
+}
+@keyframes frenzy-spark {
+  from { opacity: 0.35; }
+  to { opacity: 1; }
 }
 /* Leaf parachute float during Boing: gentle swaying descent. */
 .anim-play_float .body-group {

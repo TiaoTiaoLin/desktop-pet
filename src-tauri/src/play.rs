@@ -33,6 +33,14 @@ pub const COMBO_WINDOW: f64 = 3.8;
 /// Floaty, plush gravity so arcs hang gracefully near the apex instead of
 /// ricocheting like a pinball.
 pub const GRAVITY: f64 = 1080.0;
+/// Seconds of ignoring Mochi in Boing mode before it loses patience and goes berserk!
+pub const FRENZY_AFTER_SECS: f64 = 15.0;
+/// Turbo gravity during frenzy mode for frantic full-screen pinball ricochets.
+pub const FRENZY_GRAVITY: f64 = 2450.0;
+/// Number of missed clicks allowed during frenzy mode before Boing ends.
+pub const FRENZY_MAX_MISSES: u8 = 3;
+/// Dramatic slow-motion time scale during sudden frenzy tease beats.
+pub const FRENZY_SLOW_SCALE: f64 = 0.24;
 /// Probability of latching onto a side wall to waddle along it on impact.
 pub const WALL_RUN_CHANCE: f64 = 0.34;
 /// Probability of flipping upside-down to waddle across the top edge on impact.
@@ -127,6 +135,10 @@ pub struct HudState {
     pub combo: u32,
     /// Current energy tier: 1 (warm-up), 2 (bouncy), 3 (hyper).
     pub stage: u8,
+    /// True once Mochi has been ignored long enough to go into wild frenzy mode!
+    pub frenzy: bool,
+    /// Remaining miss chances before frenzy mode ends (`0` when not in frenzy; `1..=3` in frenzy).
+    pub frenzy_left: u8,
 }
 
 /// Sent to the pet window on every catch to trigger the floating `+1` pop.
@@ -157,6 +169,8 @@ pub struct RoundSummary {
     pub best: u32,
     pub new_best: bool,
     pub reason: EndReason,
+    /// True if the round ended while Mochi was still in berserk frenzy mode.
+    pub frenzy: bool,
 }
 
 /// Optional mid-air surprise armed for the current `Phase::Hop`.
@@ -266,6 +280,16 @@ pub struct Play {
     pub skip_left: u8,
     /// Most recent movement style, used to avoid repeating the same move back-to-back.
     pub last_style: Option<BounceStyle>,
+    /// Last time the player interacted with Mochi (start or catch/release).
+    pub idle_since: Instant,
+    /// Berserk pinball mode triggered if left untouched for `FRENZY_AFTER_SECS`.
+    pub frenzy: bool,
+    /// Missed clicks accumulated while in frenzy mode (ends on the 3rd miss).
+    pub frenzy_misses: u8,
+    /// While `Some(t)` with `now < t`, frenzy drops into sudden slow-motion to tease the player!
+    pub frenzy_slow_until: Option<Instant>,
+    /// Earliest time the next sudden frenzy slow-motion beat may trigger.
+    pub next_frenzy_slow: Option<Instant>,
 }
 
 /// Inputs describing Mochi's current body & screen geometry (all physical px).
@@ -303,11 +327,38 @@ impl Play {
             seq: 0,
             skip_left: 0,
             last_style: None,
+            idle_since: now,
+            frenzy: false,
+            frenzy_misses: 0,
+            frenzy_slow_until: None,
+            next_frenzy_slow: None,
         }
     }
 
     pub fn is_squishing(&self) -> bool {
         matches!(self.phase, Phase::Squish { .. })
+    }
+
+    /// True during the brief dramatic slow-motion tease inside frenzy mode.
+    pub fn is_frenzy_slow(&self, now: Instant) -> bool {
+        self.frenzy && self.frenzy_slow_until.is_some_and(|t| now < t)
+    }
+
+    /// Records a missed click outside Mochi's body.
+    /// Returns `true` if the round should end, or `false` if frenzy mode absorbs the miss.
+    pub fn register_miss(&mut self, now: Instant) -> bool {
+        if !self.frenzy {
+            return true;
+        }
+        self.frenzy_misses = self.frenzy_misses.saturating_add(1);
+        if self.frenzy_misses >= FRENZY_MAX_MISSES {
+            return true;
+        }
+        // Missed during slow-mo? Snap straight back to full manic speed!
+        if self.frenzy_slow_until.take().is_some() {
+            self.next_frenzy_slow = Some(now + Duration::from_secs_f64(1.8));
+        }
+        false
     }
 
     /// Which wall Mochi is currently oriented against (`Floor` when upright).
@@ -359,6 +410,8 @@ impl Play {
             new_best: self.score > 0 && self.score > self.best_before,
             combo: self.active_combo(now),
             stage: self.stage(),
+            frenzy: self.frenzy,
+            frenzy_left: if self.frenzy { FRENZY_MAX_MISSES.saturating_sub(self.frenzy_misses) } else { 0 },
         }
     }
 
@@ -421,6 +474,11 @@ impl Play {
         self.last_catch = Some(now);
         self.button_down = true;
         self.skip_left = 0;
+        self.idle_since = now;
+        self.frenzy = false;
+        self.frenzy_misses = 0;
+        self.frenzy_slow_until = None;
+        self.next_frenzy_slow = None;
 
         *vx = 0.0;
         *vy = 0.0;
@@ -462,10 +520,25 @@ impl Play {
         let area_w = (ctx.area.right - ctx.area.left).max(400.0 * ctx.scale);
         let area_h = (ctx.area.bottom - ctx.area.top - ctx.body_h * ctx.scale).max(260.0 * ctx.scale);
 
+        // Ignored too long? Snap straight into wild frenzy pinball mode!
+        if !self.frenzy && !self.is_squishing() && ctx.now.duration_since(self.idle_since).as_secs_f64() >= FRENZY_AFTER_SECS {
+            self.frenzy = true;
+            self.frenzy_misses = 0;
+            self.frenzy_slow_until = None;
+            let delay = rand::rng().random_range(1.6..2.6);
+            self.next_frenzy_slow = Some(ctx.now + Duration::from_secs_f64(delay));
+            self.skip_left = 0;
+            *x = x.clamp(min_x, max_x);
+            *y = y.clamp(ceiling, ground);
+            self.launch_frenzy(ctx, *x + ctx.w / 2.0, vx, vy, facing);
+            return;
+        }
+
         match self.phase {
             Phase::Squish { started, wall, launch_dir, anchor, .. } => {
                 *vx = 0.0;
                 *vy = 0.0;
+                self.idle_since = ctx.now;
                 let elapsed = ctx.now.duration_since(started).as_secs_f64();
                 let t = (elapsed / FULL_SQUISH_SECS).clamp(0.0, 1.0);
                 let charge = 0.18 + 0.82 * (1.0 - (1.0 - t) * (1.0 - t));
@@ -699,9 +772,36 @@ impl Play {
 
         let stage = self.stage();
         let prev_feet = *y + ctx.h;
-        *vy += GRAVITY * ctx.scale * ctx.dt;
-        *x += *vx * ctx.dt;
-        *y += *vy * ctx.dt;
+        let gravity = if self.frenzy { FRENZY_GRAVITY } else { GRAVITY };
+
+        // Sudden dramatic slow-motion tease beats during frenzy mode!
+        let mut slowed = false;
+        if self.frenzy {
+            if let Some(until) = self.frenzy_slow_until {
+                if ctx.now < until {
+                    slowed = true;
+                } else {
+                    self.frenzy_slow_until = None;
+                    let cooldown = rand::rng().random_range(2.2..3.6);
+                    self.next_frenzy_slow = Some(ctx.now + Duration::from_secs_f64(cooldown));
+                }
+            } else if self.next_frenzy_slow.is_some_and(|t| ctx.now >= t)
+                && *x > min_x + 40.0 * ctx.scale
+                && *x < max_x - 40.0 * ctx.scale
+                && *y > ceiling + 30.0 * ctx.scale
+                && *y < ground - 50.0 * ctx.scale
+            {
+                let dur = rand::rng().random_range(0.65..1.05);
+                self.frenzy_slow_until = Some(ctx.now + Duration::from_secs_f64(dur));
+                self.next_frenzy_slow = None;
+                slowed = true;
+            }
+        }
+
+        let eff_dt = if slowed { ctx.dt * FRENZY_SLOW_SCALE } else { ctx.dt };
+        *vy += gravity * ctx.scale * eff_dt;
+        *x += *vx * eff_dt;
+        *y += *vy * eff_dt;
 
         if vx.abs() > 25.0 * ctx.scale {
             *facing = vx.signum() as i8;
@@ -710,7 +810,8 @@ impl Play {
         // Mid-air tricks activate gracefully once Mochi crests the apex and starts descending.
         match trick {
             AirTrick::LeafFloat
-                if *vy >= 25.0 * ctx.scale
+                if !self.frenzy
+                    && *vy >= 25.0 * ctx.scale
                     && (ground - *y) >= area_h * 0.30
                     && *x > min_x + 24.0 * ctx.scale
                     && *x < max_x - 24.0 * ctx.scale =>
@@ -719,7 +820,18 @@ impl Play {
                 return;
             }
             AirTrick::DoubleBoing
-                if *vy >= 120.0 * ctx.scale
+                if self.frenzy
+                    && !slowed
+                    && *vy >= 60.0 * ctx.scale
+                    && *y >= ceiling + area_h * 0.12
+                    && *y <= ground - area_h * 0.16 =>
+            {
+                self.trigger_frenzy_juke(ctx, *x + ctx.w / 2.0, area_w, area_h, vx, vy, facing);
+                return;
+            }
+            AirTrick::DoubleBoing
+                if !self.frenzy
+                    && *vy >= 120.0 * ctx.scale
                     && *y >= ceiling + area_h * 0.16
                     && *y <= ground - area_h * 0.24 =>
             {
@@ -729,52 +841,84 @@ impl Play {
             _ => {}
         }
 
-        // Side walls: probabilistically latch on and scamper sideways, or rebound softly.
-        let wall_bounce = match stage {
-            1 => 0.78,
-            2 => 0.82,
-            _ => 0.86,
-        };
-        let min_vx = (area_w
-            * match stage {
-                1 => 0.19,
-                2 => 0.23,
-                _ => 0.27,
-            })
-            .clamp(240.0 * ctx.scale, 540.0 * ctx.scale);
+        // Side walls: frantic pinball ricochets in frenzy, or gentle rebound / wall-run normally.
+        if self.frenzy {
+            let max_vx = 2250.0 * ctx.scale;
+            let min_vx = (area_w * 0.65).clamp(840.0 * ctx.scale, 1800.0 * ctx.scale);
+            if *x < min_x {
+                *x = min_x;
+                *vx = (vx.abs() * 1.03).clamp(min_vx, max_vx);
+                *facing = 1;
+                if *vy > -520.0 * ctx.scale {
+                    *vy -= rand::rng().random_range(420.0..780.0) * ctx.scale;
+                }
+                self.phase = Phase::Hop { launch_until, trick };
+            } else if *x > max_x {
+                *x = max_x;
+                *vx = -(vx.abs() * 1.03).clamp(min_vx, max_vx);
+                *facing = -1;
+                if *vy > -520.0 * ctx.scale {
+                    *vy -= rand::rng().random_range(420.0..780.0) * ctx.scale;
+                }
+                self.phase = Phase::Hop { launch_until, trick };
+            }
 
-        if *x < min_x {
-            if self.maybe_start_wall_run(PlayWall::Left, ctx, x, y, vx, vy, facing) {
-                return;
+            if *y < ceiling {
+                *y = ceiling;
+                if *vy < 0.0 {
+                    *vy = (-*vy * 0.92).max(520.0 * ctx.scale);
+                }
+                let jitter = rand::rng().random_range(0.92..1.12);
+                let sign = if *vx >= 0.0 { 1.0 } else { -1.0 };
+                *vx = sign * (vx.abs() * jitter).clamp(min_vx, max_vx);
             }
-            *x = min_x;
-            *vx = (vx.abs() * wall_bounce).max(min_vx);
-            *facing = 1;
-            if *vy > -220.0 * ctx.scale {
-                *vy -= rand::rng().random_range(180.0..320.0) * ctx.scale;
-            }
-            self.phase = Phase::Hop { launch_until, trick };
-        } else if *x > max_x {
-            if self.maybe_start_wall_run(PlayWall::Right, ctx, x, y, vx, vy, facing) {
-                return;
-            }
-            *x = max_x;
-            *vx = -(vx.abs() * wall_bounce).max(min_vx);
-            *facing = -1;
-            if *vy > -220.0 * ctx.scale {
-                *vy -= rand::rng().random_range(180.0..320.0) * ctx.scale;
-            }
-            self.phase = Phase::Hop { launch_until, trick };
-        }
+        } else {
+            let wall_bounce = match stage {
+                1 => 0.78,
+                2 => 0.82,
+                _ => 0.86,
+            };
+            let min_vx = (area_w
+                * match stage {
+                    1 => 0.19,
+                    2 => 0.23,
+                    _ => 0.27,
+                })
+                .clamp(240.0 * ctx.scale, 540.0 * ctx.scale);
 
-        // Ceiling: probabilistically flip upside-down and run across the top, or ricochet softly.
-        if *y < ceiling {
-            if self.maybe_start_wall_run(PlayWall::Top, ctx, x, y, vx, vy, facing) {
-                return;
+            if *x < min_x {
+                if self.maybe_start_wall_run(PlayWall::Left, ctx, x, y, vx, vy, facing) {
+                    return;
+                }
+                *x = min_x;
+                *vx = (vx.abs() * wall_bounce).max(min_vx);
+                *facing = 1;
+                if *vy > -220.0 * ctx.scale {
+                    *vy -= rand::rng().random_range(180.0..320.0) * ctx.scale;
+                }
+                self.phase = Phase::Hop { launch_until, trick };
+            } else if *x > max_x {
+                if self.maybe_start_wall_run(PlayWall::Right, ctx, x, y, vx, vy, facing) {
+                    return;
+                }
+                *x = max_x;
+                *vx = -(vx.abs() * wall_bounce).max(min_vx);
+                *facing = -1;
+                if *vy > -220.0 * ctx.scale {
+                    *vy -= rand::rng().random_range(180.0..320.0) * ctx.scale;
+                }
+                self.phase = Phase::Hop { launch_until, trick };
             }
-            *y = ceiling;
-            if *vy < 0.0 {
-                *vy = (-*vy * 0.62).max(160.0 * ctx.scale);
+
+            // Ceiling: probabilistically flip upside-down and run across the top, or ricochet softly.
+            if *y < ceiling {
+                if self.maybe_start_wall_run(PlayWall::Top, ctx, x, y, vx, vy, facing) {
+                    return;
+                }
+                *y = ceiling;
+                if *vy < 0.0 {
+                    *vy = (-*vy * 0.62).max(160.0 * ctx.scale);
+                }
             }
         }
 
@@ -800,6 +944,13 @@ impl Play {
     ) {
         *y = landed_y;
         let fx = *x + ctx.w / 2.0;
+
+        // Frenzy mode: zero chill — instant explosive rebound on every single touchdown!
+        if self.frenzy {
+            self.launch_frenzy(ctx, fx, vx, vy, facing);
+            return;
+        }
+
         let min_x = ctx.area.left - ctx.side_margin;
         let max_x = (ctx.area.right + ctx.side_margin - ctx.w).max(min_x);
         let mut rng = rand::rng();
@@ -1095,6 +1246,67 @@ impl Play {
         *facing = dir;
         self.last_style = Some(BounceStyle::DoubleBoing);
         self.phase = Phase::Hop { launch_until: None, trick: AirTrick::DoubleBoing };
+    }
+
+    /// Launches Mochi into wild, frantic full-screen pinball hops during frenzy mode!
+    fn launch_frenzy(
+        &mut self,
+        ctx: &StepCtx<'_>,
+        feet_x: f64,
+        vx: &mut f64,
+        vy: &mut f64,
+        facing: &mut i8,
+    ) {
+        let mut rng = rand::rng();
+        let area_w = (ctx.area.right - ctx.area.left).max(400.0 * ctx.scale);
+        let area_h = (ctx.area.bottom - ctx.area.top - ctx.body_h * ctx.scale).max(260.0 * ctx.scale);
+        let dir = if rng.random_bool(0.25) {
+            if rng.random_bool(0.5) { 1 } else { -1 }
+        } else {
+            pick_dir(feet_x, ctx.area, &mut rng)
+        };
+        let jump_h = (area_h * rng.random_range(0.75..1.45)).clamp(area_h * 0.70, area_h * 1.50);
+        let up = (2.0 * FRENZY_GRAVITY * ctx.scale * jump_h).sqrt();
+        let speed_x = (area_w * rng.random_range(0.68..1.18)).clamp(860.0 * ctx.scale, 2250.0 * ctx.scale);
+        let trick = if rng.random_bool(0.42) { AirTrick::DoubleBoing } else { AirTrick::None };
+
+        *vx = dir as f64 * speed_x;
+        *vy = -up;
+        *facing = dir;
+        self.phase = Phase::Hop { launch_until: None, trick };
+    }
+
+    /// Wild mid-air zig-zag boing during frenzy mode!
+    fn trigger_frenzy_juke(
+        &mut self,
+        ctx: &StepCtx<'_>,
+        feet_x: f64,
+        area_w: f64,
+        area_h: f64,
+        vx: &mut f64,
+        vy: &mut f64,
+        facing: &mut i8,
+    ) {
+        let mut rng = rand::rng();
+        let cur_dir = if vx.abs() > 15.0 * ctx.scale { vx.signum() as i8 } else { *facing };
+        let span = (ctx.area.right - ctx.area.left).max(1.0);
+        let frac = ((feet_x - ctx.area.left) / span).clamp(0.0, 1.0);
+        let new_dir = if frac < 0.16 {
+            1
+        } else if frac > 0.84 {
+            -1
+        } else if rng.random_bool(0.70) {
+            -cur_dir
+        } else {
+            cur_dir
+        };
+        let jump_h = (area_h * rng.random_range(0.45..0.85)).clamp(320.0 * ctx.scale, area_h * 0.92);
+        let up = (2.0 * FRENZY_GRAVITY * ctx.scale * jump_h).sqrt();
+        let speed_x = (area_w * rng.random_range(0.70..1.15)).clamp(900.0 * ctx.scale, 2200.0 * ctx.scale);
+        *vx = new_dir as f64 * speed_x;
+        *vy = -up;
+        *facing = new_dir;
+        self.phase = Phase::Hop { launch_until: None, trick: AirTrick::None };
     }
 
     /// Fires the playful mid-air second bounce with elastic stretch & boing lines!
@@ -1650,8 +1862,13 @@ fn pick_dir(feet_x: f64, area: Area, rng: &mut impl Rng) -> i8 {
     if rng.random_bool(right_prob) { 1 } else { -1 }
 }
 
-/// Builds the cozy summary message shown once Mochi lands after a round ends.
-pub fn summary_text(s: RoundSummary) -> (&'static str, String) {
+/// Builds the cozy (or hilariously grumpy, after a frenzy!) summary message
+/// shown once Mochi lands after a round ends.
+pub fn summary_text(s: RoundSummary, chinese: bool) -> (&'static str, String) {
+    if s.frenzy {
+        return frenzy_summary_text(s, chinese);
+    }
+
     let icon = if s.new_best {
         "🎉"
     } else if s.score >= 10 {
@@ -1703,6 +1920,72 @@ pub fn summary_text(s: RoundSummary) -> (&'static str, String) {
         format!("{} · {quip}", details.join(" · "))
     };
     (icon, format!("{head}\n{body}"))
+}
+
+/// Cute, huffy "angry" lines Mochi mutters upon landing after going berserk!
+fn frenzy_summary_text(s: RoundSummary, chinese: bool) -> (&'static str, String) {
+    let lines: &[&str] = match (chinese, s.reason) {
+        (true, EndReason::Missed) => &[
+            "哼！三次都没抓到我！晾了我半天还不认真玩，气鼓鼓！",
+            "呜哇——我都故意慢下来让你抓了，三次还全抓空！麻薯也是有脾气的！",
+            "三次全空！哼，谁让你把我晾在一边自己跳到暴走的，腿都跳酸了啦！",
+            "气鼓鼓！叫你一直不理我，现在抓不住了吧，罚你等会儿喂我草莓！",
+            "哼哼！不陪你玩了……好吧，哄我一下我就考虑原谅你！",
+        ],
+        (true, EndReason::Stopped) => &[
+            "哼！把我晾到暴走，刚跳上头你就叫停，太过分啦！",
+            "气鼓鼓！自己跳了半天都没人理，现在还想偷偷按停止！",
+            "呜……晾着我跳这么久才叫停，麻薯有点小委屈！",
+        ],
+        (false, EndReason::Missed) => &[
+            "Hmph! Three misses in a row! You left me bouncing all by myself!",
+            "Hey! I even slowed down for you and you STILL missed three times! Hmph!",
+            "*huff* Ignored me till I went berserk, then whiffed all three tries! Mochi is officially grumpy.",
+            "Three swings, three misses! My little feet are tired and I'm pouting now!",
+            "Hmph! Don't just start Boing and leave me hanging! I demand a strawberry apology.",
+        ],
+        (false, EndReason::Stopped) => &[
+            "Hmph! You ignored me until I went berserk, and THEN hit stop?!",
+            "*pout* Left me bouncing all alone and now you're running away!",
+            "Hey! Mochi worked up all that steam for nothing! Hmph!",
+        ],
+    };
+    let line = lines[rand::rng().random_range(0..lines.len())];
+
+    let footer = if s.score > 0 {
+        if chinese {
+            if s.new_best {
+                format!("抓到 {} 次 · 新纪录！", s.score)
+            } else if s.best > 0 {
+                format!("抓到 {} 次（最高 {}）", s.score, s.best)
+            } else {
+                format!("抓到 {} 次", s.score)
+            }
+        } else {
+            let times = if s.score == 1 { "time" } else { "times" };
+            if s.new_best {
+                format!("Caught {} {times} · New best!", s.score)
+            } else if s.best > 0 {
+                format!("Caught {} {times} (Best: {})", s.score, s.best)
+            } else {
+                format!("Caught {} {times}", s.score)
+            }
+        }
+    } else if s.reason == EndReason::Missed {
+        if chinese {
+            "暴走中连空 3 次 · 0 次命中".to_string()
+        } else {
+            "3 misses in frenzy · 0 catches".to_string()
+        }
+    } else {
+        String::new()
+    };
+
+    if footer.is_empty() {
+        ("💢", line.to_string())
+    } else {
+        ("💢", format!("{line}\n{footer}"))
+    }
 }
 
 #[cfg(test)]
@@ -1993,6 +2276,86 @@ mod tests {
         assert!(max_seen_x - min_seen_x > 650.0, "horizontal range too small: {}", max_seen_x - min_seen_x);
         assert!(min_seen_y < 520.0, "vertical reach too small: min_y={min_seen_y}");
         assert!(max_abs_vx <= 1050.0, "horizontal speed too manic: {max_abs_vx}");
+    }
+
+    #[test]
+    fn ignored_mochi_enters_frenzy_and_catching_calms_it_down() {
+        let t0 = Instant::now();
+        let mut play = Play::start(t0, 0, false);
+        let (mut x, mut y, mut vx, mut vy, mut facing) = (840.0, 850.0, 0.0, 0.0, 1);
+
+        // Still calm just before FRENZY_AFTER_SECS.
+        let t_before = t0 + Duration::from_secs_f64(FRENZY_AFTER_SECS - 0.5);
+        play.step(&ctx(t_before, false, None, &[]), &mut x, &mut y, &mut vx, &mut vy, &mut facing);
+        assert!(!play.frenzy);
+        assert!(!play.hud(t_before).frenzy);
+
+        // Once ignored for FRENZY_AFTER_SECS, snaps straight into wild frenzy bouncing!
+        let t_frenzy = t0 + Duration::from_secs_f64(FRENZY_AFTER_SECS + 0.05);
+        play.step(&ctx(t_frenzy, false, None, &[]), &mut x, &mut y, &mut vx, &mut vy, &mut facing);
+        assert!(play.frenzy, "expected frenzy mode after idle timeout");
+        assert!(play.hud(t_frenzy).frenzy);
+        assert_eq!(play.hud(t_frenzy).frenzy_left, FRENZY_MAX_MISSES);
+        assert!(vx.abs() >= 840.0, "expected wild frenzy horizontal speed, got {vx}");
+        assert!(vy < -1400.0, "expected explosive frenzy launch, got {vy}");
+
+        // Stays in bounds, hits at least one dramatic slow-motion beat, and keeps pinballing.
+        let mut now = t_frenzy;
+        let mut saw_slow = false;
+        for _ in 0..320 {
+            now += Duration::from_millis(16);
+            play.step(&ctx(now, false, None, &[]), &mut x, &mut y, &mut vx, &mut vy, &mut facing);
+            assert!(play.frenzy);
+            if play.is_frenzy_slow(now) {
+                saw_slow = true;
+            }
+            assert!(x >= -80.0 && x <= 1920.0 + 80.0 - 240.0, "frenzy x out of bounds: {x}");
+            assert!(y >= 80.0 - 190.0 - 0.5 && y <= 1040.0 - 190.0 + 0.5, "frenzy y out of bounds: {y}");
+        }
+        assert!(saw_slow, "expected frenzy mode to trigger at least one sudden slow-motion beat");
+
+        // Frenzy absorbs the first 2 misses and only ends on the 3rd miss!
+        assert!(!play.register_miss(now), "1st miss in frenzy should not end Boing");
+        assert_eq!(play.hud(now).frenzy_left, 2);
+        assert!(!play.register_miss(now), "2nd miss in frenzy should not end Boing");
+        assert_eq!(play.hud(now).frenzy_left, 1);
+
+        // Catching Mochi immediately calms frenzy and resets misses!
+        let pop = play.catch(now, x + 120.0, AREA, None, &mut vx, &mut vy).expect("catch frenzy mochi");
+        assert_eq!(pop.score, 1);
+        assert!(!play.frenzy, "catching Mochi should calm it down from frenzy");
+        assert_eq!(play.frenzy_misses, 0);
+        assert!(!play.hud(now).frenzy);
+        assert_eq!(play.hud(now).frenzy_left, 0);
+
+        // Back in calm mode, 1 miss ends Boing immediately.
+        assert!(play.register_miss(now), "normal mode should end on 1st miss");
+    }
+
+    #[test]
+    fn frenzy_third_miss_ends_round_and_produces_grumpy_summary() {
+        let t0 = Instant::now();
+        let mut play = Play::start(t0, 0, false);
+        play.frenzy = true;
+        assert!(!play.register_miss(t0));
+        assert!(!play.register_miss(t0));
+        assert!(play.register_miss(t0), "3rd miss in frenzy should end Boing");
+
+        let s = RoundSummary {
+            score: 0,
+            max_combo: 0,
+            air_catches: 0,
+            best: 5,
+            new_best: false,
+            reason: EndReason::Missed,
+            frenzy: true,
+        };
+        let (icon_zh, text_zh) = summary_text(s, true);
+        assert_eq!(icon_zh, "💢");
+        assert!(!text_zh.is_empty());
+        let (icon_en, text_en) = summary_text(s, false);
+        assert_eq!(icon_en, "💢");
+        assert!(!text_en.is_empty());
     }
 
     #[test]

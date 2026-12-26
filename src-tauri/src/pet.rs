@@ -387,6 +387,12 @@ pub enum Anim {
     PlayFloat,
     /// Rolling across the floor or a window top like a plump mochi ball before popping up.
     PlayRoll,
+    /// Ignored too long in Boing mode: berserk pinball frenzy!
+    PlayFrenzy,
+    /// Brief dramatic slow-motion tease during frenzy mode.
+    PlayFrenzySlow,
+    /// Grounded pout/huff after landing from a frenzy round.
+    Pout,
     /// Cushioned squash-and-rebound touchdown on a screen edge before walking.
     PlayWallLand,
     /// Scampering sideways along a wall or upside-down along the ceiling.
@@ -737,6 +743,8 @@ struct Pet {
     play_geometry: Option<(i32, i32, u32, u32)>,
     /// Dropping straight to the ground after a miss/stop in Catch me!.
     play_drop: bool,
+    /// Pouting angrily on landing after a frenzy round ends.
+    play_pout: bool,
     /// Summary notice queued to show the moment Mochi touches down.
     pending_play_notice: Option<Notice>,
 }
@@ -847,6 +855,7 @@ pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::R
         play_win: None,
         play_geometry: None,
         play_drop: false,
+        play_pout: false,
         pending_play_notice: None,
     };
     // The size Mochi expects, whatever the window was created at.
@@ -1602,6 +1611,7 @@ impl Pet {
                     return;
                 }
                 self.play_drop = false;
+                self.play_pout = false;
                 if let Some(notice) = self.pending_play_notice.take() {
                     let _ = self.app.emit("notice", notice);
                 }
@@ -2241,6 +2251,9 @@ impl Pet {
         }
         if std::mem::take(&mut self.jumping) {
             return Mode::Grounded { anim: Anim::Happy, until: Instant::now() + Duration::from_millis(900) };
+        }
+        if std::mem::take(&mut self.play_pout) {
+            return Mode::Grounded { anim: Anim::Pout, until: Instant::now() + Duration::from_millis(3400) };
         }
         if std::mem::take(&mut self.hard_landing) {
             return Mode::Grounded { anim: Anim::Dizzy, until: Instant::now() + Duration::from_millis(2600) };
@@ -3089,14 +3102,15 @@ impl Pet {
     /// The webview can't tell this itself: a click-through window gets no
     /// mouse-leave when the cursor slips off it.
     fn update_click_through(&mut self, cursor: Option<(f64, f64)>) {
-        let play_wall = match &self.mode {
-            Mode::Play(p) => Some(p.wall()),
+        let play_hover = match &self.mode {
+            Mode::Play(p) => Some((p.wall(), p.frenzy)),
             _ => None,
         };
-        let in_play = play_wall.is_some();
+        let in_play = play_hover.is_some();
         let hovering = cursor.is_some_and(|(cx, cy)| {
-            if let Some(wall) = play_wall {
-                return Play::hits_body(cx, cy, self.x, self.y, self.w, self.h, BODY_W, BODY_H, self.scale, 1.35, wall);
+            if let Some((wall, frenzy)) = play_hover {
+                let expand = if frenzy { 1.45 } else { 1.35 };
+                return Play::hits_body(cx, cy, self.x, self.y, self.w, self.h, BODY_W, BODY_H, self.scale, expand, wall);
             }
             let lx = (cx - self.x) / self.dpi;
             let ly = (cy - self.window_top()) / self.dpi;
@@ -3165,6 +3179,9 @@ impl Pet {
             Mode::Climbing { hang_until: None, .. } => Anim::Climb,
             Mode::Climbing { .. } => Anim::Hang,
             Mode::Play(p) => match p.phase {
+                PlayPhase::Squish { .. } => Anim::PlaySquish,
+                _ if p.is_frenzy_slow(Instant::now()) => Anim::PlayFrenzySlow,
+                _ if p.frenzy => Anim::PlayFrenzy,
                 PlayPhase::Hop { launch_until: Some(_), .. } => Anim::PlayLaunch,
                 PlayPhase::Hop { launch_until: None, .. } => Anim::PlayBounce,
                 PlayPhase::Float { .. } => Anim::PlayFloat,
@@ -3172,7 +3189,6 @@ impl Pet {
                 PlayPhase::Rest { .. } => Anim::PlayCharge,
                 PlayPhase::WallLand { .. } => Anim::PlayWallLand,
                 PlayPhase::WallRun { .. } => Anim::PlayWallRun,
-                PlayPhase::Squish { .. } => Anim::PlaySquish,
             },
         };
         let (squish, wall) = match &self.mode {
@@ -3282,6 +3298,7 @@ impl Pet {
         self.jumping = false;
         self.floating = false;
         self.play_drop = false;
+        self.play_pout = false;
         self.pending_play_notice = None;
         self.surface = Surface::Floor;
         let best = play::load_stats(&self.app.state::<Arc<Db>>()).best;
@@ -3312,6 +3329,7 @@ impl Pet {
         }
         self.play_geometry = None;
         self.play_drop = false;
+        self.play_pout = false;
         self.pending_play_notice = None;
         self.vx = 0.0;
         self.vy = 0.0;
@@ -3334,14 +3352,17 @@ impl Pet {
         let down = input::left_button_down();
         if down && !play.button_down && !play.is_squishing() {
             let hit = cursor.is_some_and(|(cx, cy)| {
-                Play::hits_body(cx, cy, self.x, self.y, self.w, self.h, BODY_W, BODY_H, self.scale, 1.18, play.wall())
+                let expand = if play.frenzy { 1.28 } else { 1.18 };
+                Play::hits_body(cx, cy, self.x, self.y, self.w, self.h, BODY_W, BODY_H, self.scale, expand, play.wall())
             });
             if hit {
                 if let Some(pop) = play.catch(now, self.feet_x(), self.area, cursor, &mut self.vx, &mut self.vy) {
                     let _ = self.app.emit_to("main", "play-catch", pop);
                 }
             } else if !self.over_play_hud(cursor) && now >= play.grace_until {
-                return self.finish_play(play, EndReason::Missed);
+                if play.register_miss(now) {
+                    return self.finish_play(play, EndReason::Missed);
+                }
             }
         }
         play.button_down = down;
@@ -3373,12 +3394,13 @@ impl Pet {
         }
         self.play_geometry = None;
 
-        let show_summary = reason == EndReason::Missed || play.score > 0;
+        let show_summary = reason == EndReason::Missed || play.score > 0 || play.frenzy;
         let notice = if show_summary {
             let (stats, new_best) = play::save_round(&self.app.state::<Arc<Db>>(), play.score);
             if let Ok(mut mood) = self.mood.lock() {
                 mood.played(play.score);
             }
+            let chinese = self.app.state::<crate::settings::SettingsStore>().get().language == crate::settings::Language::Zh;
             let summary = RoundSummary {
                 score: play.score,
                 max_combo: play.max_combo,
@@ -3386,12 +3408,18 @@ impl Pet {
                 best: stats.best,
                 new_best,
                 reason,
+                frenzy: play.frenzy,
             };
-            let (icon, text) = play::summary_text(summary);
+            let (icon, text) = play::summary_text(summary, chinese);
+            let (again_label, rest_label) = if play.frenzy {
+                if chinese { ("再陪它玩", "哄哄它") } else { ("Play again", "Sorry, Mochi!") }
+            } else {
+                ("Play again", "Let it rest")
+            };
             Some(
                 Notice::new("play-result", icon, text)
-                    .button("play:start", "Play again")
-                    .button("dismiss", "Let it rest"),
+                    .button("play:start", again_label)
+                    .button("dismiss", rest_label),
             )
         } else {
             None
@@ -3399,10 +3427,12 @@ impl Pet {
 
         self.vx *= 0.15;
         self.vy = self.vy.max(220.0 * self.scale);
-        let dizzy = play.score >= 5;
+        let pout = play.frenzy;
+        let dizzy = !pout && play.score >= 5;
         if self.y < self.ground() - 4.0 {
             self.thrown = false;
             self.hard_landing = dizzy;
+            self.play_pout = pout;
             self.play_drop = true;
             self.pending_play_notice = notice;
             Mode::Airborne
@@ -3410,13 +3440,14 @@ impl Pet {
             self.vx = 0.0;
             self.vy = 0.0;
             self.play_drop = false;
+            self.play_pout = false;
             self.pending_play_notice = None;
             if let Some(n) = notice {
                 let _ = self.app.emit("notice", n);
             }
             Mode::Grounded {
-                anim: if dizzy { Anim::Dizzy } else { Anim::Sit },
-                until: Instant::now() + Duration::from_millis(if dizzy { 2200 } else { 1400 }),
+                anim: if pout { Anim::Pout } else if dizzy { Anim::Dizzy } else { Anim::Sit },
+                until: Instant::now() + Duration::from_millis(if pout { 3400 } else if dizzy { 2200 } else { 1400 }),
             }
         }
     }

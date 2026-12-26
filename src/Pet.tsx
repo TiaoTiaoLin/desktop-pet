@@ -86,6 +86,9 @@ export type Anim =
   | "play_charge"
   | "play_float"
   | "play_roll"
+  | "play_frenzy"
+  | "play_frenzy_slow"
+  | "pout"
   | "play_wall_land"
   | "play_wall_run"
   | "play_squish";
@@ -535,6 +538,20 @@ export default function Pet({
             <path d="M60 95 L 60 105" />
           </g>
         )}
+        {(anim === "play_frenzy" || anim === "play_frenzy_slow" || anim === "pout") && (
+          <g className="frenzy-fx">
+            {/* Cute manga pop mark (+ crackling energy sparks during full-speed frenzy) */}
+            <g className="frenzy-mark" transform="translate(94 22)">
+              <path d="M-5 -2 Q -2 -2 -2 -5" />
+              <path d="M2 -5 Q 2 -2 5 -2" />
+              <path d="M-5 2 Q -2 2 -2 5" />
+              <path d="M2 5 Q 2 2 5 2" />
+            </g>
+            {anim === "play_frenzy" && (
+              <path className="frenzy-spark" d="M12 34 L 2 26 M 10 56 L -1 58 M 108 46 L 119 40 M 106 72 L 118 78 M 20 82 L 10 92" />
+            )}
+          </g>
+        )}
         {anim === "wave" && (
           <text className="hello" x="92" y="20">
             !
@@ -915,6 +932,35 @@ function Eyes({ anim, deepSquish = false }: { anim: Anim; deepSquish?: boolean }
           <circle className="shine" cx="66.6" cy="41.8" r="1.5" />
         </g>
       );
+    case "play_frenzy":
+    case "pout":
+      // Fierce wide eyes with slanted angry-excited eyebrows!
+      return (
+        <g>
+          <circle className="ink" cx="41" cy="46" r="5.2" />
+          <circle className="ink" cx="69" cy="46" r="5.2" />
+          <circle className="shine" cx="39.5" cy="44.2" r="2.1" />
+          <circle className="shine" cx="67.5" cy="44.2" r="2.1" />
+          <g className="line">
+            <path d="M33 37 L 48 41.5" />
+            <path d="M77 37 L 62 41.5" />
+          </g>
+        </g>
+      );
+    case "play_frenzy_slow":
+      // Cheeky narrowed glaring eyes during the sudden slow-motion tease!
+      return (
+        <g>
+          <ellipse className="ink" cx="41" cy="47" rx="5.2" ry="3.2" />
+          <ellipse className="ink" cx="69" cy="47" rx="5.2" ry="3.2" />
+          <circle className="shine" cx="39.5" cy="46" r="1.4" />
+          <circle className="shine" cx="67.5" cy="46" r="1.4" />
+          <g className="line">
+            <path d="M33 39.5 L 48 43" />
+            <path d="M77 39.5 L 62 43" />
+          </g>
+        </g>
+      );
     case "fall":
     case "drag":
     case "play_bounce":
@@ -1001,6 +1047,15 @@ function Mouth({ anim, feel }: { anim: Anim; feel: Feel }) {
     case "play_float":
       // Adorable tiny puffy "ω" mochi smile!
       return <path className="line-path" d="M49 56 Q 52 60.5 55 56.5 Q 58 60.5 61 56" />;
+    case "play_frenzy":
+      // Wild excited roaring mouth!
+      return <path className="mouth-open" d="M47 54 Q 55 52 63 54 Q 62 65 55 65 Q 48 65 47 54 Z" />;
+    case "play_frenzy_slow":
+      // Cheeky teasing smirk during sudden slow-mo!
+      return <path className="line-path" d="M49 57 Q 56 61.5 62 55.5" />;
+    case "pout":
+      // Cute puffy indignant pout!
+      return <path className="line-path" d="M49 59.5 Q 55 54 61 59.5" />;
     case "play_bounce":
     case "play_launch":
     case "play_charge":

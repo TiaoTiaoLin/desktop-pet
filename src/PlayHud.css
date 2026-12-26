@@ -28,6 +28,49 @@ body,
   animation: hud-in 200ms var(--ease-out);
 }
 
+.hud-pill.frenzy {
+  animation: hud-frenzy-shake 220ms ease-in-out infinite;
+}
+
+.hud-frenzy {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e63946;
+  color: #fffdf7;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+  white-space: nowrap;
+  animation: hud-bump 220ms var(--ease-out);
+}
+
+.hud-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.hud-pips i {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 253, 247, 0.32);
+}
+
+.hud-pips i.on {
+  background: #fffdf7;
+}
+
+@keyframes hud-frenzy-shake {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  25% { transform: translate(-1.5px, 0.5px) rotate(-0.8deg); }
+  75% { transform: translate(1.5px, -0.5px) rotate(0.8deg); }
+}
+
 .hud-body {
   display: flex;
   align-items: center;

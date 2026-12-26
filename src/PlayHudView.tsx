@@ -11,9 +11,11 @@ type HudState = {
   new_best: boolean;
   combo: number;
   stage: number;
+  frenzy?: boolean;
+  frenzy_left?: number;
 };
 
-const INITIAL: HudState = { score: 0, best: 0, new_best: false, combo: 0, stage: 1 };
+const INITIAL: HudState = { score: 0, best: 0, new_best: false, combo: 0, stage: 1, frenzy: false, frenzy_left: 0 };
 
 /** Floating score and streak pill shown at the top of the screen during Catch me!. */
 export default function PlayHudView() {
@@ -34,7 +36,7 @@ export default function PlayHudView() {
 
   return (
     <div className="hud-stage" onContextMenu={(e) => e.preventDefault()}>
-      <Fondant className="hud-pill" bodyClass="hud-body" fill="var(--card)" depth={4} radius={16} line={2.2} seed="play-hud" role="status" aria-label="Boing score">
+      <Fondant className={`hud-pill${hud.frenzy ? " frenzy" : ""}`} bodyClass="hud-body" fill="var(--card)" depth={4} radius={16} line={2.2} seed="play-hud" role="status" aria-label="Boing score">
         <span className="hud-group">
           <Icon name="catch" className="hud-icon" />
           <strong key={hud.score} className="hud-score">
@@ -49,7 +51,16 @@ export default function PlayHudView() {
         )}
 
         <span className="hud-meta">
-          {hud.new_best ? (
+          {hud.frenzy ? (
+            <span key={hud.frenzy_left ?? 3} className="hud-frenzy" title="3 misses to stop frenzy">
+              FRENZY!
+              <span className="hud-pips" aria-label={`${hud.frenzy_left ?? 3} tries left`}>
+                {[0, 1, 2].map((i) => (
+                  <i key={i} className={i < (hud.frenzy_left ?? 3) ? "on" : ""} />
+                ))}
+              </span>
+            </span>
+          ) : hud.new_best ? (
             <span className="hud-new-best">New best!</span>
           ) : hud.best > 0 ? (
             <span className="hud-best" title={`Best score: ${hud.best}`}>

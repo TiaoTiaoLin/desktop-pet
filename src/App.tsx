@@ -43,7 +43,7 @@ const BAR_HIDE_MS = 600;
 /** How long a notice or the chat gets smooth frames as it appears. */
 const POP_MS = 800;
 /** Quick moments that need more frames than Mochi's usual sleepy pace. */
-const LIVELY = new Set<Anim>(["drag", "fall", "jump", "loved", "dizzy", "chase", "kick", "zoomies", "spin", "roll", "sneeze", "stretch", "hide", "peekaboo", "cake", "bubblegum", "juggle", "hula", "tea", "plane", "headstand", "float", "play_bounce", "play_launch", "play_charge", "play_float", "play_roll", "play_wall_land", "play_wall_run", "play_squish"]);
+const LIVELY = new Set<Anim>(["drag", "fall", "jump", "loved", "dizzy", "chase", "kick", "zoomies", "spin", "roll", "sneeze", "stretch", "hide", "peekaboo", "cake", "bubblegum", "juggle", "hula", "tea", "plane", "headstand", "float", "pout", "play_bounce", "play_launch", "play_charge", "play_float", "play_roll", "play_frenzy", "play_frenzy_slow", "play_wall_land", "play_wall_run", "play_squish"]);
 
 /** Pop-up feedback emitted by Rust each time Mochi is caught in Catch me!. */
 type CatchPop = { seq: number; score: number; combo: number; mid_air: boolean; wall: PlayWall };
