@@ -102,6 +102,9 @@
   gap: 6px;
   padding: 8px 4px;
 }
+.settings .choice-row.sub {
+  padding-left: 24px;
+}
 .settings .voice-row {
   display: grid;
   grid-template-columns: 84px minmax(0, 1fr) auto;

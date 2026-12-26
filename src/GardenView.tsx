@@ -13,6 +13,10 @@ import { CritterArt, DRAWN } from "./Critters";
 
 type Stage = "seed" | "sprout" | "bush" | "flower" | "fruit";
 type Plant = { id: number; x: number; kind: Kind; stage: Stage; fruits: number; open: boolean; dormant: boolean };
+type GardenSide = "left" | "right";
+type GardenSettings = { cottage: boolean; garden_side: GardenSide; garden_compact: boolean };
+
+const COMPACT_MAX_PLANTS = 3;
 
 /** Where fruit hangs on a bush. */
 const FRUIT_SPOTS = [
@@ -31,6 +35,8 @@ export default function GardenView() {
   const today = useToday();
   const [width, setWidth] = useState(0);
   const [cottage, setCottage] = useState(false);
+  const [side, setSide] = useState<GardenSide>("left");
+  const [compact, setCompact] = useState(false);
   const [home, setHome] = useState<HomeLook | null>(null);
   const [night, setNight] = useState(isNight);
   const svg = useRef<SVGSVGElement>(null);
@@ -45,12 +51,17 @@ export default function GardenView() {
   // Slow, gentle swaying: a few frames a second is plenty, and this window
   // spans the whole screen.
   useEffect(() => lowFpsAnimations(6), []);
-  // The cottage: whether it's out (Settings), what's in the room, and dusk.
+  // Garden layout settings (cottage, corner side, compact mode), room look, and dusk.
   useEffect(() => {
-    invoke<{ cottage: boolean }>("settings_get").then((s) => setCottage(s.cottage));
+    const apply = (s: GardenSettings) => {
+      setCottage(s.cottage);
+      setSide(s.garden_side ?? "left");
+      setCompact(!!s.garden_compact);
+    };
+    invoke<GardenSettings>("settings_get").then(apply);
     invoke<HomeLook>("home_look").then(setHome);
     const offs = [
-      listen<{ cottage: boolean }>("settings-changed", (e) => setCottage(e.payload.cottage)),
+      listen<GardenSettings>("settings-changed", (e) => apply(e.payload)),
       listen<HomeLook>("home", (e) => setHome(e.payload)),
     ];
     const clock = setInterval(() => setNight(isNight()), 60_000);
@@ -69,21 +80,34 @@ export default function GardenView() {
 
   const season = today?.season;
   const holiday = today?.holiday ?? null;
-  const xs = plants.map((p) => p.x).sort((a, b) => a - b);
+  const showCottage = cottage && !compact && (side === "left" || width > 0);
+  const visiblePlants = compact ? plants.slice(0, COMPACT_MAX_PLANTS) : plants;
+  const xs = visiblePlants.map((p) => p.x).sort((a, b) => a - b);
   return (
-    <svg ref={svg} className={`garden${season ? ` season-${season}` : ""}`} aria-hidden>
-      {cottage && <Cottage look={home} season={season ?? null} holiday={holiday} night={night} />}
-      {holiday === "christmas" && <Lights xs={xs} />}
-      {plants.map((p, i) => (
-        <g key={p.id} transform={`translate(${p.x} 60)`}>
+    <svg ref={svg} className={`garden${season ? ` season-${season}` : ""}${compact ? " compact" : ""}`} aria-hidden>
+      {showCottage && (
+        <Cottage
+          look={home}
+          season={season ?? null}
+          holiday={holiday}
+          night={night}
+          x={side === "right" ? width - 40 : 40}
+          flip={side === "right"}
+        />
+      )}
+      {!compact && holiday === "christmas" && <Lights xs={xs} />}
+      {visiblePlants.map((p, i) => (
+        <g key={p.id} transform={compact ? `translate(${p.x} 60) scale(0.85)` : `translate(${p.x} 60)`}>
           <PlantArt plant={p} />
-          {season && <SeasonTouch season={season} i={i} />}
-          {holiday && <HolidayTouch holiday={holiday} i={i} />}
+          {!compact && season && <SeasonTouch season={season} i={i} />}
+          {!compact && holiday && <HolidayTouch holiday={holiday} i={i} />}
         </g>
       ))}
-      {season && <Falling season={season} xs={xs} />}
-      {today?.snail && width > 0 && <Shelby x={shelbySpot(xs, width)} />}
-      {today?.visitor && width > 0 && <FriendVisit id={today.visitor.id} icon={today.visitor.icon} x={friendSpot(xs, width, cottage)} />}
+      {!compact && season && <Falling season={season} xs={xs} />}
+      {!compact && today?.snail && width > 0 && <Shelby x={shelbySpot(xs, width, side)} />}
+      {!compact && today?.visitor && width > 0 && (
+        <FriendVisit id={today.visitor.id} icon={today.visitor.icon} x={friendSpot(xs, width, showCottage, side)} />
+      )}
     </svg>
   );
 }
@@ -205,18 +229,30 @@ function Falling({ season, xs }: { season: Season; xs: number[] }) {
   );
 }
 
-/** Where Shelby sets up: near the right edge, clear of the plants (its sign stands to its left). */
-function shelbySpot(xs: number[], width: number) {
+/** Where Shelby sets up: near the opposite edge from the garden corner, clear of the plants (its sign stands to its left). */
+function shelbySpot(xs: number[], width: number, side: GardenSide) {
   const clear = (x: number) => xs.every((p) => p < x - 80 || p > x + 40);
+  if (side === "right") {
+    for (let x = 90; x < width - 60; x += 20) {
+      if (clear(x)) return x;
+    }
+    return 90;
+  }
   for (let x = width - 60; x > 90; x -= 20) {
     if (clear(x)) return x;
   }
   return width - 60;
 }
 
-/** Where a visiting friend sits: toward the left, between the plants. */
-function friendSpot(xs: number[], width: number, cottage: boolean) {
+/** Where a visiting friend sits: near the garden corner, between the plants. */
+function friendSpot(xs: number[], width: number, cottage: boolean, side: GardenSide) {
   const clear = (x: number) => xs.every((p) => Math.abs(p - x) > 40);
+  if (side === "right") {
+    for (let x = width - (cottage ? 110 : 70); x > 160; x -= 10) {
+      if (clear(x)) return x;
+    }
+    return width - 40;
+  }
   for (let x = cottage ? 110 : 70; x < width - 160; x += 10) {
     if (clear(x)) return x;
   }

@@ -574,11 +574,25 @@ function starPath(x: number, y: number, outer: number, inner: number) {
 
 /** Mochi's little cottage in the garden: its window shows the room's
  * curtains or lanterns, lit by the room's lamp in the evening. */
-export function Cottage({ look, season, holiday, night }: { look: HomeLook | null; season: Season | null; holiday: Holiday | null; night: boolean }) {
+export function Cottage({
+  look,
+  season,
+  holiday,
+  night,
+  x = 40,
+  flip = false,
+}: {
+  look: HomeLook | null;
+  season: Season | null;
+  holiday: Holiday | null;
+  night: boolean;
+  x?: number;
+  flip?: boolean;
+}) {
   const decor = look?.placed.window ?? null;
   const glow = GLOW[look?.placed.lamp ?? "candle"] ?? "#ffd27a";
   return (
-    <g transform="translate(40 58)" className={`cottage${night ? " night" : ""}`}>
+    <g transform={flip ? `translate(${x} 58) scale(-1 1)` : `translate(${x} 58)`} className={`cottage${night ? " night" : ""}`}>
       {/* Chimney and smoke */}
       <rect className="c-chimney" x="10" y="-49" width="7" height="14" />
       <g className="c-smoke">

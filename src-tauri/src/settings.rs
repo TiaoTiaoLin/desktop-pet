@@ -39,11 +39,16 @@ pub struct Settings {
     pub place: Option<Place>,
     /// Richer adventures that may use more CPU, like the live trip window. On by default.
     pub adventure_mode: bool,
-    /// Mochi's little cottage at the left end of the garden. On by default.
+    /// Mochi's little cottage at the garden's corner. On by default.
     pub cottage: bool,
     /// The garden strip along the bottom of the screen. Off: plants keep
     /// growing out of sight, and Mochi doesn't walk over to tend them. On by default.
     pub garden: bool,
+    /// Which bottom corner the garden and cottage sit on. Left by default.
+    pub garden_side: GardenSide,
+    /// Compact garden mode: up to 3 plants, hides the desktop cottage,
+    /// visitors and extra seasonal/holiday clutter. Off by default.
+    pub garden_compact: bool,
     /// Mochi and everything it puts on the desktop step aside while a
     /// fullscreen game, video or presentation is up. On by default.
     pub hide_fullscreen: bool,
@@ -81,6 +86,15 @@ pub struct Settings {
     pub playful: Playful,
     /// How long a focus session is.
     pub focus_minutes: u32,
+}
+
+/// Which bottom corner of the screen the garden and cottage anchor to.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GardenSide {
+    #[default]
+    Left,
+    Right,
 }
 
 /// Strawberry is light, Chocolate is dark; Auto follows the system.
@@ -136,7 +150,7 @@ pub struct Place {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { language: Language::Auto, voice_zh: 3, voice_en: 0, pitch: 1.3, speed: 1.0, weather: false, place: None, adventure_mode: true, cottage: true, garden: true, hide_fullscreen: true, roam: true, wake_word: false, wake_sensitivity: crate::wake::DEFAULT_SENSITIVITY, quiz_pops: Default::default(), word_level: String::new(), word_voice: -1, meanings: Meanings::Both, update_check: false, check_shortcut: true, ai_folder: String::new(), tips: true, size: 1.0, flavour: Flavour::Auto, playful: Playful::Normal, focus_minutes: 25 }
+        Self { language: Language::Auto, voice_zh: 3, voice_en: 0, pitch: 1.3, speed: 1.0, weather: false, place: None, adventure_mode: true, cottage: true, garden: true, garden_side: GardenSide::Left, garden_compact: false, hide_fullscreen: true, roam: true, wake_word: false, wake_sensitivity: crate::wake::DEFAULT_SENSITIVITY, quiz_pops: Default::default(), word_level: String::new(), word_voice: -1, meanings: Meanings::Both, update_check: false, check_shortcut: true, ai_folder: String::new(), tips: true, size: 1.0, flavour: Flavour::Auto, playful: Playful::Normal, focus_minutes: 25 }
     }
 }
 
@@ -259,5 +273,19 @@ mod tests {
         let s: Settings = serde_json::from_str(r#"{"language":"en"}"#).unwrap();
         assert_eq!(s.language, Language::En);
         assert_eq!(s.pitch, 1.3);
+        assert_eq!(s.garden_side, GardenSide::Left);
+        assert!(!s.garden_compact);
+    }
+
+    #[test]
+    fn garden_corner_and_compact_round_trip() {
+        let db = Db::in_memory();
+        let store = SettingsStore::load(&db);
+        let saved = store
+            .set(&db, Settings { garden_side: GardenSide::Right, garden_compact: true, ..Settings::default() })
+            .unwrap();
+        assert_eq!(saved.garden_side, GardenSide::Right);
+        assert!(saved.garden_compact);
+        assert_eq!(SettingsStore::load(&db).get(), saved);
     }
 }

@@ -425,7 +425,17 @@ fn settings_set(app: AppHandle, settings: Settings) -> Result<Settings, String> 
     send(&app, Cmd::AdventureMode(saved.adventure_mode));
     send(&app, Cmd::Size(saved.size));
     send(&app, Cmd::Playful(saved.playful));
-    send(&app, Cmd::Desktop { garden: saved.garden, cottage: saved.cottage, hide_fullscreen: saved.hide_fullscreen, roam: saved.roam });
+    send(
+        &app,
+        Cmd::Desktop {
+            garden: saved.garden,
+            cottage: saved.cottage,
+            garden_side: saved.garden_side,
+            garden_compact: saved.garden_compact,
+            hide_fullscreen: saved.hide_fullscreen,
+            roam: saved.roam,
+        },
+    );
     app.state::<wake::Wake>().configure(&app, saved.wake_word, saved.wake_sensitivity);
     check::apply_settings(&app);
     Ok(saved)

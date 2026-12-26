@@ -23,7 +23,7 @@ use crate::db::Db;
 use crate::garden::{self, Garden, Kind, PlantView};
 use crate::toy::{self, Bounds, Toy, ToyKind};
 use crate::notice::Notice;
-use crate::settings::Playful;
+use crate::settings::{GardenSide, Playful};
 use crate::weather::Outfit;
 use crate::words::WordCard;
 
@@ -91,9 +91,9 @@ const ZOOM_SPEED: f64 = 330.0;
 const ROLL_SPEED: f64 = 75.0;
 /// The garden strip along the bottom of the screen (logical px).
 pub const GARDEN_HEIGHT: f64 = 60.0;
-/// Mochi's cottage sits at the garden's left end; plants keep right of this,
-/// and Mochi naps by its door with its feet here (logical px from the left).
-const COTTAGE_CLEAR: f64 = 100.0;
+/// Mochi's cottage sits at the garden's corner; plants keep clear of this,
+/// and Mochi naps by its door with its feet here (logical px from that edge).
+const COTTAGE_CLEAR: f64 = 120.0;
 const NAP_BY_COTTAGE: f64 = 118.0;
 /// The scenery strip around Mochi on a trip in adventure mode, logical px.
 pub const TRAIL_SIZE: (f64, f64) = (640.0, 170.0);
@@ -199,9 +199,16 @@ pub enum Cmd {
     Cook,
     /// Adventure mode on or off: trips are walked on the taskbar, or away.
     AdventureMode(bool),
-    /// The garden shown on the desktop, Mochi's cottage in it, and whether
-    /// everything steps aside for a fullscreen game or video.
-    Desktop { garden: bool, cottage: bool, hide_fullscreen: bool, roam: bool },
+    /// The garden shown on the desktop, its corner and compact mode, Mochi's
+    /// cottage in it, and whether everything steps aside for a fullscreen game or video.
+    Desktop {
+        garden: bool,
+        cottage: bool,
+        garden_side: GardenSide,
+        garden_compact: bool,
+        hide_fullscreen: bool,
+        roam: bool,
+    },
     /// How big Mochi is: times the normal size.
     Size(f64),
     /// How often Mochi shows off.
@@ -641,10 +648,14 @@ struct Pet {
     garden_shown: Option<bool>,
     /// Shelby is visiting, so the garden shows even with nothing planted.
     visitor: bool,
-    /// Mochi's cottage is out, so the garden always shows (only with the garden on).
+    /// Mochi's cottage is out, so the garden always shows (only with the garden on and not compact).
     cottage: bool,
     /// The garden is on the desktop. Off: hidden, and Mochi leaves it be.
     garden_on: bool,
+    /// Which bottom corner the garden and cottage sit on.
+    garden_side: GardenSide,
+    /// Compact garden mode: up to 3 plants, hides desktop cottage, visitors and clutter.
+    garden_compact: bool,
     /// Step aside while a fullscreen game, video or presentation is up.
     hide_fullscreen: bool,
     /// Stepped aside for one right now: every window hidden, and the loop resting.
@@ -766,9 +777,11 @@ pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::R
         visitor: false,
         cottage: {
             let s = app.state::<crate::settings::SettingsStore>().get();
-            s.cottage && s.garden
+            s.cottage && s.garden && !s.garden_compact
         },
         garden_on: app.state::<crate::settings::SettingsStore>().get().garden,
+        garden_side: app.state::<crate::settings::SettingsStore>().get().garden_side,
+        garden_compact: app.state::<crate::settings::SettingsStore>().get().garden_compact,
         hide_fullscreen: app.state::<crate::settings::SettingsStore>().get().hide_fullscreen,
         stepped_aside: false,
         tuck: None,
@@ -819,6 +832,8 @@ pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::R
         pet.screen = screens::at(&pet.screens, x * pet.dpi, y * pet.dpi, pet.screen);
     }
     pet.size_toy_window();
+    pet.garden.side = pet.garden_side;
+    pet.garden.compact = pet.garden_compact;
     pet.keep_cottage_clear();
     pet.home = pet.screen;
     pet.enter_screen(pet.screen);
@@ -1319,7 +1334,7 @@ impl Pet {
             && !self.stepped_aside
             && !self.is_filled(self.home)
             && self.tuck.is_none()
-            && (!self.garden.plants.is_empty() || self.visitor || self.cottage);
+            && (!self.garden.plants.is_empty() || (!self.garden_compact && self.visitor) || self.cottage);
         // Just stepped aside: only hidden, so it's back in a moment.
         if !show && !self.stepped_aside && !self.is_filled(self.home) && self.garden_win.is_some() {
             Self::close_scenery(&mut self.garden_win);
@@ -1381,6 +1396,19 @@ impl Pet {
     /// The garden's length, in the same coordinates.
     fn garden_width(&self) -> f64 {
         (self.area.right - self.area.left) / self.dpi
+    }
+
+    /// The garden's length on its home screen (logical px).
+    fn home_garden_width(&self) -> f64 {
+        self.screens.get(self.home).map_or(self.garden_width(), |s| (s.work.right - s.work.left) / s.scale)
+    }
+
+    /// Where Mochi naps next to its cottage (logical px from the screen's left).
+    fn nap_by_cottage_x(&self) -> f64 {
+        match self.garden_side {
+            GardenSide::Left => NAP_BY_COTTAGE * self.size,
+            GardenSide::Right => (self.garden_width() - NAP_BY_COTTAGE * self.size).max(0.0),
+        }
     }
 
     /// New plants stay clear of the cottage, which grows with Mochi.
@@ -1673,12 +1701,27 @@ impl Pet {
                 self.visitor = here;
                 self.place_garden();
             }
-            Cmd::Desktop { garden, cottage, hide_fullscreen, roam } => {
+            Cmd::Desktop { garden, cottage, garden_side, garden_compact, hide_fullscreen, roam } => {
+                let next_cottage = cottage && garden && !garden_compact;
+                let layout_changed = self.garden_side != garden_side || self.garden_compact != garden_compact || self.cottage != next_cottage;
                 self.roam = roam;
                 self.hide_fullscreen = hide_fullscreen;
                 self.garden_on = garden;
-                self.cottage = cottage && garden;
+                self.garden_side = garden_side;
+                self.garden_compact = garden_compact;
+                self.cottage = next_cottage;
+                self.garden.side = garden_side;
+                self.garden.compact = garden_compact;
                 self.keep_cottage_clear();
+                if layout_changed {
+                    let width = self.home_garden_width();
+                    if self.garden.realign_to_side(width) {
+                        if matches!(self.task, Some(Task::Plant { .. })) {
+                            let _ = self.drop_task();
+                        }
+                        self.update_garden(true);
+                    }
+                }
                 self.place_garden();
             }
             Cmd::Size(size) => self.set_pet_size(size),
@@ -2706,7 +2749,7 @@ impl Pet {
             // Garden hidden on the way: give up (a strawberry gets eaten, a seed goes back).
             Some(Task::Plant { x, .. }) => self.garden_on.then_some(x),
             Some(Task::Harvest { id }) => self.garden.plants.iter().find(|p| p.id == id).map(|p| p.x).filter(|_| self.garden_on),
-            Some(Task::Nap) => self.cottage.then_some(NAP_BY_COTTAGE * self.size),
+            Some(Task::Nap) => self.cottage.then(|| self.nap_by_cottage_x()),
             None => None,
         };
         let Some(target) = target.filter(|_| Instant::now() < until && self.surface == Surface::Floor && self.at_home()) else {
@@ -2747,7 +2790,10 @@ impl Pet {
                 },
                 Some(Task::Nap) => {
                     // Curls up facing out, its back to the cottage.
-                    self.facing = 1;
+                    self.facing = match self.garden_side {
+                        GardenSide::Left => 1,
+                        GardenSide::Right => -1,
+                    };
                     let secs = rand::rng().random_range(40.0..120.0);
                     Mode::Grounded { anim: Anim::Sleep, until: Instant::now() + Duration::from_secs_f64(secs) }
                 }

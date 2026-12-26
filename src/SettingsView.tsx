@@ -25,6 +25,8 @@ export type Settings = {
   adventure_mode: boolean;
   cottage: boolean;
   garden: boolean;
+  garden_side: "left" | "right";
+  garden_compact: boolean;
   hide_fullscreen: boolean;
   roam: boolean;
   wake_word: boolean;
@@ -120,6 +122,10 @@ const LANGUAGES: { value: Language; label: string; hint: string }[] = [
   { value: "zh", label: "中文", hint: "只听中文，也只说中文。" },
   { value: "en", label: "English", hint: "Listens for English only, and replies in English." },
 ];
+const GARDEN_SIDES: { value: Settings["garden_side"]; label: string }[] = [
+  { value: "left", label: "Bottom-left" },
+  { value: "right", label: "Bottom-right" },
+];
 
 type Section = "mochi" | "voice" | "weather" | "learning" | "system";
 const SECTIONS: { id: Section; icon: ReactNode; label: string; title: string; pose: { pose?: Pose; away?: boolean } }[] = [
@@ -141,10 +147,10 @@ function Group({ title, children }: { title?: string; children: ReactNode }) {
 }
 
 /** A setting with a few choices: its name, the choices, and what the chosen one does. */
-function Choice<T extends string>({ label, items, value, onChange, hint }: { label: string; items: { value: T; label: string; hint?: string }[]; value: T; onChange: (v: T) => void; hint?: string }) {
+function Choice<T extends string>({ label, items, value, onChange, hint, sub }: { label: string; items: { value: T; label: string; hint?: string }[]; value: T; onChange: (v: T) => void; hint?: string; sub?: boolean }) {
   const note = items.find((i) => i.value === value)?.hint ?? hint;
   return (
-    <div className="choice-row">
+    <div className={sub ? "choice-row sub" : "choice-row"}>
       <span className="pc-row-label">{label}</span>
       <Tabs label={label} seed={label} items={items} value={value} onChange={onChange} />
       {note && <span className="pc-note">{note}</span>}
@@ -253,7 +259,33 @@ export default function SettingsView() {
             </Group>
             <Group title="On your desktop">
               <ToggleRow label="Garden" note="What Mochi plants grows along the bottom of the screen" on={settings.garden} onChange={(garden) => save({ garden })} />
-              <ToggleRow sub label="Cottage" note="Mochi's home at the garden's left end" on={settings.garden && settings.cottage} disabled={!settings.garden} onChange={(cottage) => save({ cottage })} />
+              {settings.garden && (
+                <>
+                  <Choice
+                    sub
+                    label="Garden corner"
+                    items={GARDEN_SIDES}
+                    value={settings.garden_side}
+                    onChange={(garden_side) => save({ garden_side })}
+                    hint="Which bottom corner Mochi's cottage and plants sit in"
+                  />
+                  <ToggleRow
+                    sub
+                    label="Compact mode"
+                    note="Up to 3 plants, hides the desktop cottage, visitors, and seasonal effects"
+                    on={settings.garden_compact}
+                    onChange={(garden_compact) => save({ garden_compact })}
+                  />
+                </>
+              )}
+              <ToggleRow
+                sub
+                label="Cottage"
+                note={settings.garden_compact ? "Hidden on the desktop in compact mode (still in the journal)" : "Mochi's home at the garden's corner"}
+                on={settings.garden && !settings.garden_compact && settings.cottage}
+                disabled={!settings.garden || settings.garden_compact}
+                onChange={(cottage) => save({ cottage })}
+              />
               <ToggleRow label="Show trips" note="Walk along with Mochi instead of leaving a signpost. Uses a little more CPU" on={settings.adventure_mode} onChange={(adventure_mode) => save({ adventure_mode })} />
               {platform.fullscreen && (
                 <ToggleRow label="Hide for games and videos" note="Mochi steps aside while something fills the screen" on={settings.hide_fullscreen} onChange={(hide_fullscreen) => save({ hide_fullscreen })} />

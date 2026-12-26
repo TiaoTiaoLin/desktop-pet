@@ -8,8 +8,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::db::{self, Db};
 use crate::season::Season;
+use crate::settings::GardenSide;
 
 pub const MAX_PLANTS: usize = 7;
+/// Maximum number of plants shown on the desktop in compact mode.
+pub const COMPACT_MAX_PLANTS: usize = 3;
 /// Plants keep at least this far apart (logical px).
 pub const SPACING: f64 = 70.0;
 const STATE_KEY: &str = "garden";
@@ -192,9 +195,15 @@ pub struct Garden {
     /// Seeds from adventures, waiting to be planted.
     #[serde(default)]
     pub pouch: Vec<Kind>,
-    /// New plants stay right of this (logical px), clear of Mochi's cottage.
+    /// New plants keep this far clear of Mochi's cottage (logical px).
     #[serde(skip)]
     pub keep_clear: f64,
+    /// Which bottom corner new plants anchor to.
+    #[serde(skip)]
+    pub side: GardenSide,
+    /// Compact desktop mode: caps desktop plants at COMPACT_MAX_PLANTS.
+    #[serde(skip)]
+    pub compact: bool,
 }
 
 impl Garden {
@@ -224,20 +233,61 @@ impl Garden {
     }
 
     pub fn full(&self) -> bool {
-        self.plants.len() >= MAX_PLANTS
+        let limit = if self.compact { COMPACT_MAX_PLANTS } else { MAX_PLANTS };
+        self.plants.len() >= limit
     }
 
-    /// The free spot nearest `x` within `0..width` (logical px), if any.
-    pub fn free_spot(&self, x: f64, width: f64) -> Option<f64> {
+    /// Valid horizontal bounds for plants on a screen of `width` logical px.
+    fn bounds(&self, width: f64) -> Option<(f64, f64)> {
+        let margin = SPACING / 2.0;
+        let clear = margin.max(self.keep_clear);
+        let (min_x, max_x) = match self.side {
+            GardenSide::Left => (clear, width - margin),
+            GardenSide::Right => (margin, width - clear),
+        };
+        (min_x <= max_x).then_some((min_x, max_x))
+    }
+
+    /// The plants visible on the desktop (all of them normally, or the first
+    /// COMPACT_MAX_PLANTS in compact mode).
+    fn visible(&self) -> &[Plant] {
+        if self.compact {
+            &self.plants[..self.plants.len().min(COMPACT_MAX_PLANTS)]
+        } else {
+            &self.plants
+        }
+    }
+
+    /// The free spot nearest the anchored corner within `0..width` (logical px), if any.
+    pub fn free_spot(&self, _x: f64, width: f64) -> Option<f64> {
         if self.full() {
             return None;
         }
-        let margin = SPACING / 2.0;
-        let free = |c: f64| c >= margin.max(self.keep_clear) && c <= width - margin && self.plants.iter().all(|p| (p.x - c).abs() >= SPACING);
-        // Search outward from x in small steps.
-        (0..=(width / 10.0) as i32)
-            .flat_map(|i| [x + i as f64 * 10.0, x - i as f64 * 10.0])
-            .find(|&c| free(c))
+        let (min_x, max_x) = self.bounds(width)?;
+        let free = |c: f64| c >= min_x && c <= max_x && self.plants.iter().all(|p| (p.x - c).abs() >= SPACING);
+        let steps = ((max_x - min_x) / 10.0).ceil() as i32;
+        match self.side {
+            GardenSide::Left => (0..=steps).map(|i| min_x + i as f64 * 10.0).find(|&c| free(c)),
+            GardenSide::Right => (0..=steps).map(|i| max_x - i as f64 * 10.0).find(|&c| free(c)),
+        }
+    }
+
+    /// Re-packs existing plants neatly into the active bottom corner, respecting
+    /// cottage clearance. Returns true if any plant moved.
+    pub fn realign_to_side(&mut self, width: f64) -> bool {
+        let Some((min_x, max_x)) = self.bounds(width) else { return false };
+        let mut changed = false;
+        for (i, plant) in self.plants.iter_mut().enumerate() {
+            let target = match self.side {
+                GardenSide::Left => (min_x + i as f64 * SPACING).min(max_x),
+                GardenSide::Right => (max_x - i as f64 * SPACING).max(min_x),
+            };
+            if (plant.x - target).abs() > 0.5 {
+                plant.x = target;
+                changed = true;
+            }
+        }
+        changed
     }
 
     /// Where a seed of `kind` can go: a free spot, or else the spot of a
@@ -249,11 +299,12 @@ impl Garden {
         if let Some(spot) = self.free_spot(x, width) {
             return Some((spot, None));
         }
+        let pool = self.visible();
         let oldest = |pick: &dyn Fn(&Plant) -> bool| {
-            self.plants.iter().filter(|p| p.kind != kind && pick(p)).min_by_key(|p| p.planted_at)
+            pool.iter().filter(|p| p.kind != kind && pick(p)).min_by_key(|p| p.planted_at)
         };
-        let count = |k: Kind| self.plants.iter().filter(|p| p.kind == k).count();
-        let most = self.plants.iter().filter(|p| p.kind != kind).map(|p| p.kind).max_by_key(|k| count(*k));
+        let count = |k: Kind| pool.iter().filter(|p| p.kind == k).count();
+        let most = pool.iter().filter(|p| p.kind != kind).map(|p| p.kind).max_by_key(|k| count(*k));
         let victim = oldest(&|p| p.dormant(season))
             .or_else(|| oldest(&|p| p.kind == Kind::Strawberry))
             .or_else(|| oldest(&|p| Some(p.kind) == most))?;
@@ -278,9 +329,9 @@ impl Garden {
         self.plants.retain(|p| !ids.contains(&p.id));
     }
 
-    /// The nearest plant with something ripe that `wanted` accepts.
+    /// The nearest visible plant with something ripe that `wanted` accepts.
     pub fn nearest_ripe(&self, x: f64, now: i64, night: bool, season: Season, wanted: impl Fn(Kind) -> bool) -> Option<&Plant> {
-        self.plants
+        self.visible()
             .iter()
             .filter(|p| wanted(p.kind) && p.fruits(now, night, season) > 0)
             .min_by(|a, b| (a.x - x).abs().total_cmp(&(b.x - x).abs()))
@@ -315,6 +366,38 @@ mod tests {
         g.keep_clear = 100.0;
         assert_eq!(g.free_spot(0.0, 1000.0), Some(100.0));
         assert!(g.free_spot(600.0, 1000.0).unwrap() >= 100.0);
+    }
+
+    #[test]
+    fn right_corner_and_realign_anchor_plants_to_the_right() {
+        let mut g = Garden::default();
+        g.side = GardenSide::Right;
+        g.keep_clear = 120.0;
+        assert_eq!(g.free_spot(100.0, 1000.0), Some(880.0));
+        g.plant(120.0, Kind::Strawberry, 0);
+        g.plant(190.0, Kind::Blueberry, 1);
+        assert!(g.realign_to_side(1000.0));
+        assert_eq!(g.plants[0].x, 880.0);
+        assert_eq!(g.plants[1].x, 810.0);
+        g.side = GardenSide::Left;
+        assert!(g.realign_to_side(1000.0));
+        assert_eq!(g.plants[0].x, 120.0);
+        assert_eq!(g.plants[1].x, 190.0);
+    }
+
+    #[test]
+    fn compact_mode_caps_desktop_spots_without_losing_plants() {
+        let mut g = Garden::default();
+        g.compact = true;
+        for i in 0..COMPACT_MAX_PLANTS {
+            g.plant(35.0 + i as f64 * SPACING, Kind::Strawberry, i as i64);
+        }
+        assert!(g.full());
+        assert_eq!(g.free_spot(0.0, 1000.0), None);
+        // Switching back to full mode reopens room for more plants.
+        g.compact = false;
+        assert!(!g.full());
+        assert!(g.free_spot(0.0, 1000.0).is_some());
     }
 
     #[test]
