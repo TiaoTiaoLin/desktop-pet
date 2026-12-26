@@ -12,6 +12,7 @@
     "setup",
     "journal",
     "trail",
+    "play_hud",
     "learn"
   ],
   "permissions": [

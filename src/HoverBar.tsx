@@ -13,6 +13,7 @@ export type BarAction =
   | "memories"
   | "journal"
   | "learn"
+  | "catch"
   | "ball"
   | "strawberry"
   | "slice"
@@ -27,6 +28,7 @@ export type NowPlaying = { title: string; artist: string; playing: boolean };
 
 type Props = {
   focusing: boolean;
+  exploring: boolean;
   focusMinutes: number;
   nowPlaying: NowPlaying | null;
   onAction: (action: BarAction) => void;
@@ -34,9 +36,9 @@ type Props = {
 
 /** The tray that appears when you rest the cursor on Mochi: the everyday
  * things by name, and the menu for the rest. */
-const HoverBar = forwardRef<HTMLDivElement, Props>(function HoverBar({ focusing, focusMinutes, nowPlaying, onAction }, ref) {
-  const button = (action: BarAction, icon: ReactNode, label: string, title?: string) => (
-    <button className="bar-btn" title={title} onClick={() => onAction(action)}>
+const HoverBar = forwardRef<HTMLDivElement, Props>(function HoverBar({ focusing, exploring, focusMinutes, nowPlaying, onAction }, ref) {
+  const button = (action: BarAction, icon: ReactNode, label: string, title?: string, disabled = false) => (
+    <button className="bar-btn" title={title} disabled={disabled} onClick={() => onAction(action)}>
       {icon}
       <span>{label}</span>
     </button>
@@ -64,6 +66,13 @@ const HoverBar = forwardRef<HTMLDivElement, Props>(function HoverBar({ focusing,
           ? button("focus-stop", <Icon name="stop" />, "Stop", "Stop the focus timer")
           : button("focus", <Icon name="tomato" />, "Focus", `Focus for ${focusMinutes} minutes`)}
         {button("journal", <Icon name="map" />, "Trips", "Adventure journal")}
+        {button(
+          "catch",
+          <Icon name="catch" />,
+          "Boing",
+          exploring ? "Mochi is out exploring" : "Boing! Click to catch, hold to squish — miss to end",
+          exploring,
+        )}
         {button("menu", <Icon name="list" />, "Menu", "Everything else (or right-click Mochi)")}
       </Fondant>
     </div>

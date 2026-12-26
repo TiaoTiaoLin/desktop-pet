@@ -74,6 +74,15 @@ impl Mood {
         self.clamp();
     }
 
+    /// A round of Catch me!: happier from playing, a little winded from bouncing.
+    pub fn played(&mut self, score: u32) {
+        let gain = (6.0 + score as f64 * 0.5).min(18.0);
+        let drain = (5.0 + score as f64 * 0.25).min(12.0);
+        self.happiness += gain;
+        self.energy -= drain;
+        self.clamp();
+    }
+
     fn clamp(&mut self) {
         self.energy = self.energy.clamp(0.0, 100.0);
         self.happiness = self.happiness.clamp(0.0, 100.0);

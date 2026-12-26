@@ -21,6 +21,7 @@ use crate::platforms::{self, Platform};
 use crate::screens::{self, Area, Screen, Way};
 use crate::db::Db;
 use crate::garden::{self, Garden, Kind, PlantView};
+use crate::play::{self, EndReason, Phase as PlayPhase, Play, PlayWall, RoundSummary, StepCtx};
 use crate::toy::{self, Bounds, Toy, ToyKind};
 use crate::notice::Notice;
 use crate::settings::{GardenSide, Playful};
@@ -102,9 +103,8 @@ const STRAWBERRY_ENERGY: f64 = 12.0;
 const BLUEBERRY_HAPPINESS: f64 = 12.0;
 /// Window sizes (logical px): the pet (with room above it for the hover bar,
 /// so showing the bar never resizes the window, which flickers), or the pet
-/// with a chat/notice panel above it. Wide enough for the fullest hover bar
-/// (with the "Hi Mochi" button, about 228 px).
-const PET_SIZE: (f64, f64) = (240.0, 190.0);
+/// with a chat/notice panel above it. Wide enough for the 5-button hover bar.
+const PET_SIZE: (f64, f64) = (280.0, 190.0);
 const CHAT_SIZE: (f64, f64) = (300.0, 400.0);
 /// How much of those heights is Mochi itself (logical px).
 const BODY_H: f64 = 100.0;
@@ -181,6 +181,10 @@ pub enum Cmd {
     /// Put the toy away.
     ToyAway,
     ToyPointerDown,
+    /// Start a round of "Catch me!" play mode.
+    PlayStart,
+    /// End an active "Catch me!" round early.
+    PlayStop,
     /// You pulled up a plant (from the journal).
     PullUp(i64),
     /// You chose which seed Mochi plants next.
@@ -372,6 +376,19 @@ pub enum Anim {
     Hide,
     /// Eating a slice of cake you baked with the focus timer.
     Cake,
+    // "Catch me!" play mode.
+    /// Bouncing around the desktop in play mode.
+    PlayBounce,
+    /// Brief elastic stretch right after springing out of a gummy squish.
+    PlayLaunch,
+    /// Squashed on a surface for a beat before leaping again.
+    PlayCharge,
+    /// Cushioned squash-and-rebound touchdown on a screen edge before walking.
+    PlayWallLand,
+    /// Scampering sideways along a wall or upside-down along the ceiling.
+    PlayWallRun,
+    /// Caught & progressively compressed like a gummy candy while held.
+    PlaySquish,
 }
 
 impl Anim {
@@ -463,6 +480,10 @@ struct PetState {
     edge: i8,
     /// The tray and bubbles go under its feet (see Pet::below).
     below: bool,
+    /// Gummy squish compression (0..=100) while held in Catch me!.
+    squish: u8,
+    /// Which screen edge Mochi's feet are planted on during wall/ceiling runs.
+    wall: PlayWall,
 }
 
 /// Tracks the cursor rubbing back and forth over Mochi.
@@ -552,6 +573,8 @@ enum Mode {
     Climbing { side: i8, target: f64, hang_until: Option<Instant> },
     /// Tucked into a screen edge (see `Pet::tuck`).
     Tucked,
+    /// "Catch me!" play mode: bouncing around the active screen to be clicked.
+    Play(Play),
 }
 
 /// Tucked into the left (-1) or right (1) screen edge, with its feet at
@@ -705,6 +728,13 @@ struct Pet {
     carrying: Option<(WordCard, bool)>,
     tucking: Option<WordCard>,
     card_sent: Option<Option<WordCard>>,
+    /// Floating HUD pill window while "Catch me!" play mode is active.
+    play_win: Option<WebviewWindow>,
+    play_geometry: Option<(i32, i32, u32, u32)>,
+    /// Dropping straight to the ground after a miss/stop in Catch me!.
+    play_drop: bool,
+    /// Summary notice queued to show the moment Mochi touches down.
+    pending_play_notice: Option<Notice>,
 }
 
 pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::Result<PetHandle> {
@@ -810,6 +840,10 @@ pub fn spawn(app: &AppHandle, mood: SharedMood, regions: HitRegions) -> tauri::R
         carrying: None,
         tucking: None,
         card_sent: None,
+        play_win: None,
+        play_geometry: None,
+        play_drop: false,
+        pending_play_notice: None,
     };
     // The size Mochi expects, whatever the window was created at.
     let (w, h) = window_size(pet.size, false, false);
@@ -901,6 +935,11 @@ impl Pet {
         self.filled = if self.hide_fullscreen { crate::fullscreen::screens(&self.screens) } else { Vec::new() };
         // Never while you're holding Mochi.
         let mut aside = self.is_filled(self.screen) && !matches!(self.mode, Mode::Dragging(_));
+        // A fullscreen game/video came up during Catch me!: end cleanly.
+        if aside && matches!(self.mode, Mode::Play(_)) {
+            let Mode::Play(play) = std::mem::replace(&mut self.mode, Mode::Airborne) else { unreachable!() };
+            self.mode = self.finish_play(play, EndReason::Stopped);
+        }
         // With another screen free, it goes there instead of hiding.
         if aside && self.roam && self.tuck.is_none() && !self.exploring {
             if let Some(free) = (0..self.screens.len()).find(|&i| !self.is_filled(i)) {
@@ -1129,7 +1168,7 @@ impl Pet {
     /// Notices Mochi has come onto another screen: its feet decide. Tucked,
     /// it's half off the desktop, so it stays where it is.
     fn settle_screen(&mut self) {
-        if self.tuck.is_some() {
+        if self.tuck.is_some() || matches!(self.mode, Mode::Play(_)) {
             return;
         }
         // A Wayland surface that changed screens under the pointer would lose
@@ -1545,7 +1584,24 @@ impl Pet {
             // Nothing to act out while away exploring.
             Cmd::Act(_) | Cmd::WeatherMoment if self.exploring => {}
             Cmd::PointerDown => {
-                if let Some((cx, cy)) = self.cursor() {
+                let feet_x = self.feet_x();
+                let cursor = self.cursor();
+                if let Mode::Play(play) = &mut self.mode {
+                    let now = Instant::now();
+                    if let Some(pop) = play.catch(now, feet_x, self.area, cursor, &mut self.vx, &mut self.vy) {
+                        let _ = self.app.emit_to("main", "play-catch", pop);
+                        let hud = play.hud(now);
+                        if play.last_hud != Some(hud) && self.app.emit_to("play_hud", "play-hud", hud).is_ok() {
+                            play.last_hud = Some(hud);
+                        }
+                    }
+                    return;
+                }
+                self.play_drop = false;
+                if let Some(notice) = self.pending_play_notice.take() {
+                    let _ = self.app.emit("notice", notice);
+                }
+                if let Some((cx, cy)) = cursor {
                     let was_grounded = matches!(self.mode, Mode::Grounded { .. });
                     let from_tuck = matches!(self.mode, Mode::Tucked);
                     self.hard_landing = false;
@@ -1571,6 +1627,10 @@ impl Pet {
                 }
             }
             Cmd::PointerUp => {
+                if let Mode::Play(play) = &mut self.mode {
+                    play.button_down = false;
+                    return;
+                }
                 if let Mode::Dragging(_) = self.mode {
                     let Mode::Dragging(d) = std::mem::replace(&mut self.mode, Mode::Airborne) else {
                         unreachable!()
@@ -1589,6 +1649,9 @@ impl Pet {
                 }
             }
             Cmd::Reset => {
+                if matches!(self.mode, Mode::Play(_)) {
+                    self.cancel_play();
+                }
                 self.untuck();
                 self.place_at_start();
             }
@@ -1596,6 +1659,9 @@ impl Pet {
                 self.garden_sent = None;
                 self.toy_sent = None;
                 self.trail_sent = None;
+                if let Mode::Play(play) = &mut self.mode {
+                    play.last_hud = None;
+                }
                 if let Some(shown) = self.trail_shown {
                     self.tell_trail(shown);
                 }
@@ -1655,6 +1721,13 @@ impl Pet {
                     toy.grab(c);
                 }
             }
+            Cmd::PlayStart => self.start_play(),
+            Cmd::PlayStop => {
+                if matches!(self.mode, Mode::Play(_)) {
+                    let Mode::Play(play) = std::mem::replace(&mut self.mode, Mode::Airborne) else { unreachable!() };
+                    self.mode = self.finish_play(play, EndReason::Stopped);
+                }
+            }
             Cmd::WeatherMoment => {
                 if let Mode::Grounded { .. } = self.mode {
                     if let Some(m) = self.weather_moment() {
@@ -1663,6 +1736,9 @@ impl Pet {
                 }
             }
             Cmd::Explore(true) => {
+                if matches!(self.mode, Mode::Play(_)) {
+                    self.cancel_play();
+                }
                 self.exploring = true;
                 self.put_toy_away();
                 self.task = None;
@@ -1765,6 +1841,10 @@ impl Pet {
     /// Grows the window to make room for the panel, keeping the pet's feet
     /// where they are, and holds the pet still while it is open.
     fn set_expanded(&mut self, open: bool, focus: bool) {
+        if open && focus && matches!(self.mode, Mode::Play(_)) {
+            let Mode::Play(play) = std::mem::replace(&mut self.mode, Mode::Airborne) else { unreachable!() };
+            self.mode = self.finish_play(play, EndReason::Stopped);
+        }
         #[cfg(target_os = "linux")]
         desktop::linux::take_keyboard(&self.win, open && focus);
         if open && focus {
@@ -1788,7 +1868,7 @@ impl Pet {
     /// Sizes the window for what is showing, keeping the pet's feet in place.
     fn resize(&mut self) {
         let (lw, mut lh) = window_size(self.size, self.expanded, self.tuck.is_some());
-        self.below = opens_below(self.y + self.h, lh * self.dpi, self.area);
+        self.below = !matches!(self.mode, Mode::Play(_)) && opens_below(self.y + self.h, lh * self.dpi, self.area);
         if self.below {
             lh += BELOW_GROW;
         }
@@ -1854,6 +1934,7 @@ impl Pet {
             Mode::Grounded { anim, until } => self.step_ground(anim, until, dt),
             Mode::Climbing { side, target, hang_until } => self.step_climb(side, target, hang_until, dt),
             Mode::Tucked => self.step_tucked(dt),
+            Mode::Play(play) => self.step_play(play, dt, cursor),
         };
 
         self.settle_screen();
@@ -2134,7 +2215,7 @@ impl Pet {
         if self.thrown && (self.vy > DIZZY_SPEED * self.scale || self.vx.abs() > 2.0 * DIZZY_SPEED * self.scale) {
             self.hard_landing = true;
         }
-        if self.vy > BOUNCE_MIN * self.scale {
+        if !self.play_drop && self.vy > BOUNCE_MIN * self.scale {
             self.vy = -self.vy * 0.25;
             self.vx *= 0.5;
             return Mode::Airborne;
@@ -2143,6 +2224,10 @@ impl Pet {
         self.vy = 0.0;
         self.thrown = false;
         self.floating = false;
+        self.play_drop = false;
+        if let Some(notice) = self.pending_play_notice.take() {
+            let _ = self.app.emit("notice", notice);
+        }
         if let Some((card, added)) = self.carrying.take() {
             self.jumping = false;
             self.hard_landing = false;
@@ -3000,7 +3085,15 @@ impl Pet {
     /// The webview can't tell this itself: a click-through window gets no
     /// mouse-leave when the cursor slips off it.
     fn update_click_through(&mut self, cursor: Option<(f64, f64)>) {
+        let play_wall = match &self.mode {
+            Mode::Play(p) => Some(p.wall()),
+            _ => None,
+        };
+        let in_play = play_wall.is_some();
         let hovering = cursor.is_some_and(|(cx, cy)| {
+            if let Some(wall) = play_wall {
+                return Play::hits_body(cx, cy, self.x, self.y, self.w, self.h, BODY_W, BODY_H, self.scale, 1.35, wall);
+            }
             let lx = (cx - self.x) / self.dpi;
             let ly = (cy - self.window_top()) / self.dpi;
             self.regions
@@ -3009,10 +3102,13 @@ impl Pet {
                 .unwrap_or(false)
         });
         self.watch_petting(hovering, cursor);
-        if self.hovering != Some(hovering) && self.app.emit("pet-hover", hovering).is_ok() {
-            self.hovering = Some(hovering);
+        // Never show the hover bar while playing Catch me!.
+        let report_hover = hovering && !in_play;
+        if self.hovering != Some(report_hover) && self.app.emit("pet-hover", report_hover).is_ok() {
+            self.hovering = Some(report_hover);
         }
-        let ignore = !(hovering || matches!(self.mode, Mode::Dragging(_)));
+        let squishing = matches!(self.mode, Mode::Play(ref p) if p.is_squishing());
+        let ignore = !(hovering || squishing || matches!(self.mode, Mode::Dragging(_)));
         // On Linux the window's input region does this (see desktop.rs).
         if !cfg!(target_os = "linux") && self.ignoring != Some(ignore) && self.win.set_ignore_cursor_events(ignore).is_ok() {
             self.ignoring = Some(ignore);
@@ -3064,6 +3160,18 @@ impl Pet {
             Mode::Dragging(_) => Anim::Drag,
             Mode::Climbing { hang_until: None, .. } => Anim::Climb,
             Mode::Climbing { .. } => Anim::Hang,
+            Mode::Play(p) => match p.phase {
+                PlayPhase::Hop { launch_until: Some(_) } => Anim::PlayLaunch,
+                PlayPhase::Hop { launch_until: None } => Anim::PlayBounce,
+                PlayPhase::Rest { .. } => Anim::PlayCharge,
+                PlayPhase::WallLand { .. } => Anim::PlayWallLand,
+                PlayPhase::WallRun { .. } => Anim::PlayWallRun,
+                PlayPhase::Squish { .. } => Anim::PlaySquish,
+            },
+        };
+        let (squish, wall) = match &self.mode {
+            Mode::Play(p) => (p.squish_pct(), p.wall()),
+            _ => (0, PlayWall::Floor),
         };
         let (feel, tired) = self
             .mood
@@ -3079,7 +3187,7 @@ impl Pet {
             .unwrap_or((Feel::Content, false));
         let held = self.held.filter(|_| matches!(anim, Anim::Carry | Anim::Eat | Anim::Stash | Anim::Dig));
         let item = self.moment_item.filter(|_| matches!(anim, Anim::GearPlay | Anim::CharmPlay | Anim::HatPlay));
-        let state = PetState { anim, facing: self.facing, feel, tired, held, item, edge: self.edge, below: self.below };
+        let state = PetState { anim, facing: self.facing, feel, tired, held, item, edge: self.edge, below: self.below, squish, wall };
         if self.last_sent.map(|s| s.anim) != Some(anim) {
             #[cfg(debug_assertions)]
             eprintln!("[pet] {anim:?} at ({:.0}, {:.0}) area {:?}", self.x, self.y, (self.area.left, self.area.top, self.area.right, self.area.bottom));
@@ -3151,6 +3259,190 @@ impl Pet {
     fn tell_trail(&self, shown: bool) {
         let _ = self.app.emit_to("trail", "trail-shown", shown);
     }
+
+    // ---- "Catch me!" play mode ----
+
+    /// Starts (or restarts) an endless Catch me! round on the current screen.
+    fn start_play(&mut self) {
+        if self.exploring || self.tuck.is_some() || self.stepped_aside {
+            return;
+        }
+        self.put_toy_away();
+        let _ = self.drop_task();
+        self.crossing = None;
+        self.heading = None;
+        self.hard_landing = false;
+        self.thrown = false;
+        self.jumping = false;
+        self.floating = false;
+        self.play_drop = false;
+        self.pending_play_notice = None;
+        self.surface = Surface::Floor;
+        let best = play::load_stats(&self.app.state::<Arc<Db>>()).best;
+        let now = Instant::now();
+        let mut play = Play::start(now, best, input::left_button_down());
+        let needs_resize = self.expanded || self.below;
+        self.expanded = false;
+        self.bar = false;
+        self.place_play_hud();
+        self.emit_play_hud(&mut play, now);
+        self.mode = Mode::Play(play);
+        if needs_resize {
+            self.resize();
+        }
+        let m = self.side_margin();
+        let min_x = self.area.left - m;
+        let max_x = (self.area.right + m - self.w).max(min_x);
+        self.x = self.x.clamp(min_x, max_x);
+        self.y = self.y.clamp(self.ceiling(), self.ground().max(self.ceiling()));
+        self.vx = 0.0;
+        self.vy = 0.0;
+    }
+
+    /// Cancels an active play round without showing a summary notice.
+    fn cancel_play(&mut self) {
+        if let Some(w) = self.play_win.take() {
+            let _ = w.destroy();
+        }
+        self.play_geometry = None;
+        self.play_drop = false;
+        self.pending_play_notice = None;
+        self.vx = 0.0;
+        self.vy = 0.0;
+        self.mode = Mode::Airborne;
+    }
+
+    /// Whether `cursor` lies over the floating top HUD pill (so clicking its
+    /// Stop button never counts as a miss).
+    fn over_play_hud(&self, cursor: Option<(f64, f64)>) -> bool {
+        let (Some((cx, cy)), Some((x, y, w, h))) = (cursor, self.play_geometry) else {
+            return false;
+        };
+        let (x, y, w, h) = (x as f64, y as f64, w as f64, h as f64);
+        cx >= x - 6.0 && cx <= x + w + 6.0 && cy >= y - 6.0 && cy <= y + h + 6.0
+    }
+
+    /// Runs one tick of Catch me!: hit/miss detection, hold-to-squish, big arcs, and HUD sync.
+    fn step_play(&mut self, mut play: Play, dt: f64, cursor: Option<(f64, f64)>) -> Mode {
+        let now = Instant::now();
+        let down = input::left_button_down();
+        if down && !play.button_down && !play.is_squishing() {
+            let hit = cursor.is_some_and(|(cx, cy)| {
+                Play::hits_body(cx, cy, self.x, self.y, self.w, self.h, BODY_W, BODY_H, self.scale, 1.18, play.wall())
+            });
+            if hit {
+                if let Some(pop) = play.catch(now, self.feet_x(), self.area, cursor, &mut self.vx, &mut self.vy) {
+                    let _ = self.app.emit_to("main", "play-catch", pop);
+                }
+            } else if !self.over_play_hud(cursor) && now >= play.grace_until {
+                return self.finish_play(play, EndReason::Missed);
+            }
+        }
+        play.button_down = down;
+
+        let ctx = StepCtx {
+            dt,
+            now,
+            scale: self.scale,
+            area: self.area,
+            w: self.w,
+            h: self.h,
+            body_h: BODY_H,
+            side_margin: self.side_margin(),
+            platforms: &self.platforms,
+            cursor,
+            left_down: down,
+        };
+        play.step(&ctx, &mut self.x, &mut self.y, &mut self.vx, &mut self.vy, &mut self.facing);
+        self.place_play_hud();
+        self.emit_play_hud(&mut play, now);
+        Mode::Play(play)
+    }
+
+    /// Closes the HUD, records stats & mood, drops Mochi straight to the ground,
+    /// and shows the summary card once it lands.
+    fn finish_play(&mut self, play: Play, reason: EndReason) -> Mode {
+        if let Some(w) = self.play_win.take() {
+            let _ = w.destroy();
+        }
+        self.play_geometry = None;
+
+        let show_summary = reason == EndReason::Missed || play.score > 0;
+        let notice = if show_summary {
+            let (stats, new_best) = play::save_round(&self.app.state::<Arc<Db>>(), play.score);
+            if let Ok(mut mood) = self.mood.lock() {
+                mood.played(play.score);
+            }
+            let summary = RoundSummary {
+                score: play.score,
+                max_combo: play.max_combo,
+                air_catches: play.air_catches,
+                best: stats.best,
+                new_best,
+                reason,
+            };
+            let (icon, text) = play::summary_text(summary);
+            Some(
+                Notice::new("play-result", icon, text)
+                    .button("play:start", "Play again")
+                    .button("dismiss", "Let it rest"),
+            )
+        } else {
+            None
+        };
+
+        self.vx *= 0.15;
+        self.vy = self.vy.max(220.0 * self.scale);
+        let dizzy = play.score >= 5;
+        if self.y < self.ground() - 4.0 {
+            self.thrown = false;
+            self.hard_landing = dizzy;
+            self.play_drop = true;
+            self.pending_play_notice = notice;
+            Mode::Airborne
+        } else {
+            self.vx = 0.0;
+            self.vy = 0.0;
+            self.play_drop = false;
+            self.pending_play_notice = None;
+            if let Some(n) = notice {
+                let _ = self.app.emit("notice", n);
+            }
+            Mode::Grounded {
+                anim: if dizzy { Anim::Dizzy } else { Anim::Sit },
+                until: Instant::now() + Duration::from_millis(if dizzy { 2200 } else { 1400 }),
+            }
+        }
+    }
+
+    /// Creates and positions the floating score/timer HUD at the top-centre of
+    /// the screen Mochi is bouncing on.
+    fn place_play_hud(&mut self) {
+        if self.play_win.is_none() {
+            self.play_win = desktop::overlay(&self.app, "play_hud", "Boing!", play::HUD_SIZE, desktop::Layer::Toy);
+            self.play_geometry = None;
+        }
+        let Some(win) = &self.play_win else { return };
+        let w = (play::HUD_SIZE.0 * self.dpi).round();
+        let h = (play::HUD_SIZE.1 * self.dpi).round();
+        let left = (self.area.left + (self.area.right - self.area.left - w) / 2.0).round();
+        let top = (self.area.top + 12.0 * self.dpi).round();
+        let geo = (left as i32, top as i32, w as u32, h as u32);
+        if self.play_geometry != Some(geo) {
+            self.size_window(win, w, h);
+            self.move_window(win, left, top, h, self.screen);
+            let _ = win.show();
+            self.play_geometry = Some(geo);
+        }
+    }
+
+    /// Sends the score/timer/streak to the floating HUD when anything changes.
+    fn emit_play_hud(&self, play: &mut Play, now: Instant) {
+        let hud = play.hud(now);
+        if play.last_hud != Some(hud) && self.app.emit_to("play_hud", "play-hud", hud).is_ok() {
+            play.last_hud = Some(hud);
+        }
+    }
 }
 
 /// Shows or hides Mochi's window without taking focus from what you're doing.
@@ -3211,7 +3503,7 @@ mod tests {
             assert!(h - BODY_H * size >= PET_SIZE.1 - BODY_H);
             // The panel above Mochi is as tall as ever, and a tucked one as wide.
             let (cw, ch) = window_size(size, true, false);
-            assert!(cw >= CHAT_SIZE.0 && (ch - BODY_H * size - 300.0).abs() < 1e-9);
+            assert!(cw >= CHAT_SIZE.0 && (ch - BODY_H * size - (CHAT_SIZE.1 - BODY_H)).abs() < 1e-9);
             assert_eq!(window_size(size, true, true), (cw * 2.0, ch));
         }
     }

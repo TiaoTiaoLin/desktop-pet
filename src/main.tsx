@@ -25,9 +25,11 @@ const load =
                 ? import("./JournalView")
                 : view === "trail"
                   ? import("./TrailView")
-                  : view === "learn"
-                    ? import("./LearnView")
-                    : import("./App");
+                  : view === "play_hud"
+                    ? import("./PlayHudView")
+                    : view === "learn"
+                      ? import("./LearnView")
+                      : import("./App");
 
 /** Keeps the window's colours in the flavour you picked. */
 function Flavoured({ children }: { children: React.ReactNode }) {
@@ -40,6 +42,10 @@ load.then(({ default: Root }) => {
     <React.StrictMode>
       {["toy", "garden", "trail"].includes(view ?? "") ? (
         <Root />
+      ) : view === "play_hud" ? (
+        <Flavoured>
+          <Root />
+        </Flavoured>
       ) : (
         <Flavoured>
           {view ? (

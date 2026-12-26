@@ -21,6 +21,7 @@ mod notice;
 mod numbers;
 mod pet;
 mod platforms;
+mod play;
 mod screen;
 mod screens;
 mod season;
@@ -78,6 +79,16 @@ fn toy_away(pet: State<PetHandle>) {
 #[tauri::command]
 fn toy_pointer_down(pet: State<PetHandle>) {
     let _ = pet.tx.send(Cmd::ToyPointerDown);
+}
+
+#[tauri::command]
+fn play_start(pet: State<PetHandle>) {
+    let _ = pet.tx.send(Cmd::PlayStart);
+}
+
+#[tauri::command]
+fn play_stop(pet: State<PetHandle>) {
+    let _ = pet.tx.send(Cmd::PlayStop);
 }
 
 #[tauri::command]
@@ -638,6 +649,7 @@ fn notice_action(app: AppHandle, action: String) -> Result<(), String> {
         ["todo", "done", id] => tick(&app, id.parse().map_err(|_| "bad to-do id")?, true)?,
         ["focus", "start", minutes] => app.state::<Focus>().start(&app, minutes.parse().unwrap_or(25)),
         ["focus", "stop"] => app.state::<Focus>().stop(&app),
+        ["play", "start"] => send(&app, Cmd::PlayStart),
         ["journal", "open"] => show_journal_window(&app),
         ["journal", tab] => show_journal_tab(&app, tab),
         ["nudge", "ok"] => app.state::<Focus>().nudge_answer(true),
@@ -1380,6 +1392,8 @@ pub fn run() {
             toy_toggle,
             toy_away,
             toy_pointer_down,
+            play_start,
+            play_stop,
             media_now,
             media_control,
             setup_status,

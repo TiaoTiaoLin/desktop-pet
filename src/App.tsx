@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { usePetSize } from "./petSize";
-import Pet, { type Anim, type Feel, type Gaze, type Outfit, type WordCard } from "./Pet";
+import Pet, { type Anim, type Feel, type Gaze, type Outfit, type PlayWall, type WordCard } from "./Pet";
 import type { Kind } from "./HeldItem";
 import ChatPanel from "./ChatPanel";
 import NoticeCard, { type Notice } from "./NoticeCard";
@@ -27,6 +27,10 @@ type PetState = {
   edge?: number;
   /** Near the top of the screen: the tray and bubbles open under its feet. */
   below?: boolean;
+  /** Gummy squish compression (0..=100) while held in Catch me!. */
+  squish?: number;
+  /** Which screen boundary Mochi's feet are planted on during wall/ceiling runs. */
+  wall?: PlayWall;
 };
 
 /** Notices that show even while Mochi is tucked into an edge: reminders, the
@@ -39,7 +43,10 @@ const BAR_HIDE_MS = 600;
 /** How long a notice or the chat gets smooth frames as it appears. */
 const POP_MS = 800;
 /** Quick moments that need more frames than Mochi's usual sleepy pace. */
-const LIVELY = new Set<Anim>(["drag", "fall", "jump", "loved", "dizzy", "chase", "kick", "zoomies", "spin", "roll", "sneeze", "stretch", "hide", "peekaboo", "cake", "bubblegum", "juggle", "hula", "tea", "plane", "headstand", "float"]);
+const LIVELY = new Set<Anim>(["drag", "fall", "jump", "loved", "dizzy", "chase", "kick", "zoomies", "spin", "roll", "sneeze", "stretch", "hide", "peekaboo", "cake", "bubblegum", "juggle", "hula", "tea", "plane", "headstand", "float", "play_bounce", "play_launch", "play_charge", "play_wall_land", "play_wall_run", "play_squish"]);
+
+/** Pop-up feedback emitted by Rust each time Mochi is caught in Catch me!. */
+type CatchPop = { seq: number; score: number; combo: number; mid_air: boolean; wall: PlayWall };
 
 export default function App() {
   const [state, setState] = useState<PetState>({ anim: "fall", facing: -1, feel: "content", tired: false, held: null });
@@ -73,6 +80,9 @@ export default function App() {
   const [barOpen, setBarOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [focusMinutes, setFocusMinutes] = useState(25);
+  const [catchPop, setCatchPop] = useState<CatchPop | null>(null);
+  const catchTimer = useRef<number | undefined>(undefined);
+  const playing = state.anim === "play_bounce" || state.anim === "play_launch" || state.anim === "play_charge" || state.anim === "play_wall_land" || state.anim === "play_wall_run" || state.anim === "play_squish";
   const platform = usePlatform();
   useReportPointer(platform.pointer);
   const hitRef = useRef<HTMLDivElement>(null);
@@ -117,6 +127,11 @@ export default function App() {
         setHat(e.payload.hat);
         setBadge(e.payload.badge);
       }),
+      listen<CatchPop>("play-catch", (e) => {
+        setCatchPop(e.payload);
+        clearTimeout(catchTimer.current);
+        catchTimer.current = window.setTimeout(() => setCatchPop(null), 700);
+      }),
     ];
     offs[0].then(() => invoke("pet_ready"));
     invoke<Settings>("settings_get").then((s) => setFocusMinutes(s.focus_minutes));
@@ -130,8 +145,25 @@ export default function App() {
     });
     invoke<VoiceStatus>("voice_status").then((v) => setCanTalk(v.listen));
     invoke<WakeState>("wake_state").then(setWake);
-    return () => offs.forEach((off) => off.then((f) => f()));
+    return () => {
+      clearTimeout(catchTimer.current);
+      offs.forEach((off) => off.then((f) => f()));
+    };
   }, [openChat]);
+
+  // Clear menus/old play results while bouncing, and let Esc stop the round.
+  useEffect(() => {
+    if (!playing) return;
+    setMenuOpen(false);
+    setChatOpen(false);
+    setBarOpen(false);
+    setNotices((n) => n.filter((x) => x.id !== "play-result"));
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") invoke("play_stop");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [playing]);
 
   // Keep the newest notice in view when they don't all fit.
   useEffect(() => {
@@ -141,8 +173,8 @@ export default function App() {
 
   // Grow the window while the menu, the chat or a notice is showing. Only the
   // ones you opened take keyboard focus, so a reminder never interrupts your typing.
-  const expanded = menuOpen || chatOpen || notices.length > 0;
-  const typing = chatOpen || menuOpen;
+  const expanded = !playing && (menuOpen || chatOpen || notices.length > 0);
+  const typing = !playing && (chatOpen || menuOpen);
   useEffect(() => {
     invoke("set_panel", { open: expanded, focus: typing });
   }, [expanded, typing]);
@@ -178,7 +210,7 @@ export default function App() {
   }, [tucked, later]);
 
   const barShown =
-    barWanted && !["drag", "fall", "jump", "loved", "peek", "hold_word", "tuck_word", "tucked", "tuck_peek"].includes(state.anim);
+    barWanted && !["drag", "fall", "jump", "loved", "peek", "hold_word", "tuck_word", "tucked", "tuck_peek", "play_bounce", "play_launch", "play_charge", "play_wall_land", "play_wall_run", "play_squish"].includes(state.anim);
 
   // A notice or the chat pops in smoothly, then Mochi goes back to its usual
   // pace: a notice may wait for hours, and a chat may be left open.
@@ -200,7 +232,8 @@ export default function App() {
   const calm = ["sleep", "away", "tucked"].includes(state.anim) ? 6 : ["idle", "sit"].includes(state.anim) ? 10 : 15;
   // The chat has little animations of its own, such as while Mochi thinks.
   const fps = lively ? 30 : chatOpen ? 15 : calm;
-  useEffect(() => lowFpsAnimations(fps), [fps]);
+  // Let Catch me! animations (gummy squish & elastic rebound) run at native refresh rate.
+  useEffect(() => (playing ? undefined : lowFpsAnimations(fps)), [fps, playing]);
 
   function openMenu() {
     if (tucked) return;
@@ -251,6 +284,8 @@ export default function App() {
         return openMenu();
       case "slice":
         return invoke("eat_slice");
+      case "catch":
+        return invoke("play_start");
       case "ball":
       case "strawberry":
         return invoke("toy_toggle", { kind: action });
@@ -289,7 +324,10 @@ export default function App() {
     <div
       className={`stage${tucked ? ` tuck-${state.facing < 0 ? "right" : "left"}` : ""}${state.below ? " below" : ""}`}
       style={{ "--size": size } as CSSProperties}
-      onContextMenu={(e) => e.preventDefault()}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        if (playing) invoke("play_stop");
+      }}
     >
       {expanded && (
         <div className="panel" ref={panelRef}>
@@ -312,18 +350,36 @@ export default function App() {
         </div>
       )}
       {barShown && (
-        <HoverBar ref={barRef} focusing={focus !== null} focusMinutes={focusMinutes} nowPlaying={nowPlaying} onAction={barAction} />
+        <HoverBar
+          ref={barRef}
+          focusing={focus !== null}
+          exploring={focus !== null || ["away", "depart", "trek"].includes(state.anim)}
+          focusMinutes={focusMinutes}
+          nowPlaying={nowPlaying}
+          onAction={barAction}
+        />
       )}
       <div
         ref={hitRef}
-        className="hitbox"
+        className={`hitbox${playing ? " playing" : ""}`}
         onPointerDown={(e) => e.button === 0 && invoke("pointer_down")}
         onPointerUp={(e) => e.button === 0 && invoke("pointer_up")}
-        onDoubleClick={() => openChat()}
-        onContextMenu={() => (menuOpen ? setMenuOpen(false) : openMenu())}
+        onDoubleClick={() => !playing && openChat()}
+        onContextMenu={(e) => {
+          if (playing) return;
+          e.stopPropagation();
+          if (menuOpen) setMenuOpen(false);
+          else openMenu();
+        }}
       >
-        <Pet anim={state.anim} facing={state.facing} feel={state.feel} tired={state.tired} gaze={gaze} outfit={outfit} weapon={weapon} hat={hat} item={state.item ?? null} held={state.held} word={word} badge={badge} listening={!!wake?.on && !wake.paused && wake.listening} heard={heard} />
+        <Pet anim={state.anim} facing={state.facing} feel={state.feel} tired={state.tired} gaze={gaze} outfit={outfit} weapon={weapon} hat={hat} item={state.item ?? null} held={state.held} word={word} badge={badge} listening={!!wake?.on && !wake.paused && wake.listening} heard={heard} squish={state.squish ?? 0} wall={state.wall ?? "floor"} />
         {focus && <FocusTimer session={focus} />}
+        {catchPop && (
+          <div key={catchPop.seq} className={`catch-pop wall-${catchPop.wall}${catchPop.combo >= 3 ? " hot" : ""}`}>
+            <strong>+1{catchPop.mid_air ? " ✦" : ""}</strong>
+            {catchPop.combo >= 2 && <span>×{catchPop.combo}</span>}
+          </div>
+        )}
       </div>
       {!!state.edge && <div className={`tuck-hint ${state.edge < 0 ? "left" : "right"}`}>Let go to tuck in</div>}
     </div>

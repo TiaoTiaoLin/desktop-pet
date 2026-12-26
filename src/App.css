@@ -33,6 +33,10 @@ body,
 .hitbox:active {
   cursor: grabbing;
 }
+.hitbox.playing,
+.hitbox.playing:active {
+  cursor: pointer;
+}
 
 .pet,
 .pet-svg {
@@ -979,7 +983,7 @@ body,
   transition: transform 160ms var(--ease-out);
 }
 .menu-item:hover:not(:disabled) > :first-child,
-.bar-btn:hover > :first-child {
+.bar-btn:hover:not(:disabled) > :first-child {
   transform: translateY(-2px) scale(1.12);
 }
 .menu-item:hover:not(:disabled),
@@ -990,11 +994,13 @@ body,
 .menu-item:active:not(:disabled) {
   border-image: var(--piped-sweet-b-down);
 }
-.menu-item:disabled {
+.menu-item:disabled,
+.bar-btn:disabled {
   color: var(--muted);
   cursor: default;
 }
-.menu-item:disabled > :first-child {
+.menu-item:disabled > :first-child,
+.bar-btn:disabled > :first-child {
   opacity: 0.4;
 }
 
@@ -1359,11 +1365,12 @@ body,
 }
 .bar-body {
   display: grid;
-  grid-template-columns: repeat(4, 50px);
+  grid-template-columns: repeat(5, 50px);
   padding: 1px 6px;
 }
 .bar-btn {
   height: 45px;
+  white-space: nowrap;
 }
 .bar-btn:focus-visible {
   outline: 2.5px solid var(--cherry);
@@ -2326,4 +2333,240 @@ body,
 .stage.below .tuck-hint {
   top: calc(24px + 100px * var(--size, 1) + 2px);
   bottom: auto;
+}
+
+/* ---------- "Catch me!" play mode ---------- */
+/* Smooth flip onto left/right walls or ceiling during the mini-bounce landing. */
+.pet-orient {
+  transform-box: view-box;
+  transform-origin: 60px 50px;
+  transition: transform 180ms cubic-bezier(0.22, 1.25, 0.36, 1);
+}
+.orient-left .pet-orient {
+  transform: rotate(90deg);
+}
+.orient-right .pet-orient {
+  transform: rotate(-90deg);
+}
+.orient-top .pet-orient {
+  transform: rotate(180deg);
+}
+.anim-play_bounce .body-group {
+  transform: scale(0.93, 1.09);
+  animation: play-wobble 0.28s ease-in-out infinite;
+}
+.anim-play_bounce .arm,
+.anim-play_launch .arm {
+  transform: rotate(150deg);
+}
+.anim-play_bounce .sprout,
+.anim-play_launch .sprout {
+  animation: sway 0.4s ease-in-out infinite;
+}
+.anim-play_bounce .blush,
+.anim-play_launch .blush {
+  opacity: 0.85;
+}
+.anim-play_bounce .shadow,
+.anim-play_launch .shadow,
+.anim-play_squish .shadow {
+  opacity: 0;
+}
+.anim-play_launch .body-group {
+  transform-origin: 60px 88px;
+  animation: play-boing 280ms cubic-bezier(0.22, 1.35, 0.36, 1) both;
+}
+.anim-play_charge .arm-l {
+  transform: rotate(-28deg);
+}
+.anim-play_charge .arm-r {
+  transform: rotate(28deg);
+}
+.anim-play_charge .blush {
+  opacity: 0.85;
+}
+/* Soft cushioned touchdown bounce right on the wall/ceiling before walking. */
+.anim-play_wall_land .body-group {
+  transform-origin: 60px 96px;
+  animation: wall-cushion 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.anim-play_wall_land .arm-l {
+  transform: rotate(36deg);
+}
+.anim-play_wall_land .arm-r {
+  transform: rotate(-36deg);
+}
+.anim-play_wall_land .blush {
+  opacity: 0.88;
+}
+@keyframes wall-cushion {
+  0% { transform: scale(0.94, 1.08); }
+  26% { transform: scale(1.22, 0.76); }
+  56% { transform: scale(0.92, 1.09); }
+  80% { transform: scale(1.05, 0.95); }
+  100% { transform: scale(1, 1); }
+}
+/* Cute bouncy waddle sideways along a screen edge or upside-down on the ceiling. */
+.anim-play_wall_run .body-group {
+  animation: wall-waddle 0.56s ease-in-out infinite;
+}
+.anim-play_wall_run .arm-l {
+  animation: wall-arm 0.56s ease-in-out infinite;
+}
+.anim-play_wall_run .arm-r {
+  animation: wall-arm 0.56s ease-in-out infinite reverse;
+}
+.anim-play_wall_run .foot {
+  animation: wall-step 0.56s ease-in-out infinite;
+}
+.anim-play_wall_run .foot-r {
+  animation-delay: -0.28s;
+}
+.anim-play_wall_run .sprout {
+  animation: sway 0.65s ease-in-out infinite;
+}
+.anim-play_wall_run .blush {
+  opacity: 0.85;
+}
+@keyframes wall-waddle {
+  0%, 100% { transform: rotate(-6.5deg) translateY(0) scale(1.03, 0.97); }
+  25%, 75% { transform: rotate(0) translateY(-3px) scale(0.98, 1.02); }
+  50% { transform: rotate(6.5deg) translateY(0) scale(1.03, 0.97); }
+}
+@keyframes wall-arm {
+  0%, 100% { transform: rotate(-22deg); }
+  50% { transform: rotate(22deg); }
+}
+@keyframes wall-step {
+  0%, 100% { transform: translate(0, 0); }
+  35% { transform: translate(-3.5px, -2.5px); }
+  70% { transform: translate(2px, 0); }
+}
+/* Plump mochi squish: the body path itself morphs in Pet.tsx, so arms, sprout
+   and soft jelly wobble stay crisp and adorable instead of stretched. */
+.anim-play_squish .arm-l {
+  transform: rotate(calc(38deg + var(--squish, 0.2) * 58deg));
+}
+.anim-play_squish .arm-r {
+  transform: rotate(calc(-38deg - var(--squish, 0.2) * 58deg));
+}
+.anim-play_squish .sprout {
+  animation: none;
+  transform: rotate(calc(-8deg - var(--squish, 0.2) * 18deg));
+}
+.anim-play_squish .blush {
+  opacity: calc(0.7 + var(--squish, 0.2) * 0.28);
+}
+/* Near max squish: soft plump pudding-jiggle instead of harsh shaking. */
+.anim-play_squish.squish-max .body-group {
+  transform-origin: 60px 96px;
+  animation: mochi-jiggle 240ms ease-in-out infinite;
+}
+.squish-heart {
+  fill: #ff8fb1;
+  stroke: #3b2f4a;
+  stroke-width: 1.3;
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: squish-heart-pop 850ms ease-out infinite;
+}
+.squish-heart:nth-child(2) {
+  animation-delay: 240ms;
+}
+.squish-heart:nth-child(3) {
+  animation-delay: 460ms;
+}
+.boing-lines path {
+  fill: none;
+  stroke: #3b2f4a;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  opacity: 0;
+  animation: boing-pop 280ms ease-out both;
+}
+@keyframes play-wobble {
+  0%, 100% { transform: scale(0.94, 1.07) rotate(-4deg); }
+  50% { transform: scale(0.97, 1.04) rotate(4deg); }
+}
+@keyframes play-boing {
+  0% { transform: scale(1.16, 0.84); }
+  30% { transform: scale(0.86, 1.16); }
+  62% { transform: scale(1.06, 0.94); }
+  84% { transform: scale(0.95, 1.06); }
+  100% { transform: scale(0.94, 1.07); }
+}
+@keyframes mochi-jiggle {
+  0%, 100% { transform: scale(1.025, 0.97); }
+  50% { transform: scale(0.98, 1.025); }
+}
+@keyframes squish-heart-pop {
+  0% { opacity: 0; transform: translateY(8px) scale(0.45); }
+  25% { opacity: 0.95; transform: translateY(0) scale(1.05); }
+  100% { opacity: 0; transform: translateY(-16px) scale(0.9); }
+}
+@keyframes boing-pop {
+  0% { opacity: 0.9; transform: scale(0.8); }
+  100% { opacity: 0; transform: scale(1.2) translateY(5px); }
+}
+
+/* Floating "+1" badge above Mochi on every catch. */
+.catch-pop {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% - 4px);
+  zoom: calc(1 / var(--size, 1));
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px 3px;
+  border-radius: 999px;
+  background: var(--card, #fffdf7);
+  border: 2px solid var(--ink, #1a1212);
+  box-shadow: 0 3px 0 var(--ink, #1a1212);
+  color: var(--cherry, #d9262f);
+  font: 700 16px/1.15 var(--font);
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: catch-pop-up 680ms cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+}
+.catch-pop span {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--frost, #f4a7c3);
+  color: var(--on-frost, #1a1212);
+  font-size: 12px;
+  font-weight: 700;
+}
+.catch-pop.hot {
+  background: #fff3b8;
+  color: #b81d24;
+}
+.catch-pop.hot span {
+  background: var(--cherry, #d9262f);
+  color: var(--on-cherry, #ffffff);
+}
+.catch-pop.wall-top {
+  top: 52px;
+  bottom: auto;
+  animation-name: catch-pop-down;
+}
+.catch-pop.wall-left {
+  left: calc(50% + 22px);
+}
+.catch-pop.wall-right {
+  left: calc(50% - 22px);
+}
+@keyframes catch-pop-up {
+  0% { opacity: 0; transform: translateX(-50%) translateY(10px) scale(0.55); }
+  22% { opacity: 1; transform: translateX(-50%) translateY(-8px) scale(1.14); }
+  45% { opacity: 1; transform: translateX(-50%) translateY(-16px) scale(1); }
+  100% { opacity: 0; transform: translateX(-50%) translateY(-34px) scale(0.95); }
+}
+@keyframes catch-pop-down {
+  0% { opacity: 0; transform: translateX(-50%) translateY(-6px) scale(0.55); }
+  25% { opacity: 1; transform: translateX(-50%) translateY(4px) scale(1.14); }
+  55% { opacity: 1; transform: translateX(-50%) translateY(10px) scale(1); }
+  100% { opacity: 0; transform: translateX(-50%) translateY(20px) scale(0.95); }
 }

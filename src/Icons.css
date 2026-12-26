@@ -116,7 +116,7 @@ html[data-flavour="chocolate"] .icon .bare {
   .icon { transform-origin: 50% 60%; }
   :is(button, a):is(:hover, :focus-visible) > .icon { animation: icon-wiggle 0.5s ease-in-out; }
   :is(button, a):is(:hover, :focus-visible) > .i-cog { animation: icon-turn 0.9s cubic-bezier(0.3, 1.4, 0.5, 1); }
-  :is(button, a):is(:hover, :focus-visible) > :is(.i-ball, .i-strawberry, .i-tomato, .i-cake) { animation: icon-bounce 0.7s ease-out; }
+  :is(button, a):is(:hover, :focus-visible) > :is(.i-ball, .i-catch, .i-strawberry, .i-tomato, .i-cake) { animation: icon-bounce 0.7s ease-out; }
   :is(button, a):is(:hover, :focus-visible) > :is(.i-broom, .i-pencil) { animation: icon-sweep 0.7s ease-in-out; }
   :is(button, a):is(:hover, :focus-visible) > :is(.i-chat, .i-speaker, .i-mic, .i-eye) { animation: icon-pop 0.45s ease-out; }
 }

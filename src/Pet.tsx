@@ -79,7 +79,17 @@ export type Anim =
   /** Hide and seek: half behind the screen's edge, waiting to be found. */
   | "hide"
   /** Eating a slice of cake you baked with the focus timer. */
-  | "cake";
+  | "cake"
+  // "Catch me!" play mode.
+  | "play_bounce"
+  | "play_launch"
+  | "play_charge"
+  | "play_wall_land"
+  | "play_wall_run"
+  | "play_squish";
+
+/** Which screen boundary Mochi's feet are planted on during Catch me!. */
+export type PlayWall = "floor" | "left" | "right" | "top";
 
 /** How Mochi feels, from its mood: shown in its face and sprout. */
 export type Feel = "happy" | "content" | "lonely";
@@ -113,6 +123,10 @@ type Props = {
   heard?: boolean;
   /** The word Mochi picked off the screen, on its card. */
   word?: WordCard | null;
+  /** Gummy squish compression (0..=100) while held in Catch me!. */
+  squish?: number;
+  /** Which screen boundary Mochi's feet are planted on during wall/ceiling runs. */
+  wall?: PlayWall;
 };
 
 /** A word on a little card: the English word and its Chinese meaning. */
@@ -137,6 +151,8 @@ export default function Pet({
   listening = false,
   heard = false,
   word = null,
+  squish = 0,
+  wall = "floor",
 }: Props) {
   const at = bodyAt(useTurn(anim, facing));
   if (anim === "away") return <Signpost />;
@@ -148,22 +164,28 @@ export default function Pet({
   const gearHat = trail ? hat : anim === "hat_play" ? playing : null;
   const gearClass = !playing ? "" : anim === "gear_play" ? ` w-${playing}` : anim === "hat_play" ? ` h-${playing}` : ` c-${playing}`;
   const eyesShut = ["sleep", "yawn", "dizzy", "shake", "melt"].includes(anim);
+  // Real SVG path morph for plump mochi squish: keeps strokes, ears and face crisp & cute!
+  const s = anim === "play_squish" ? Math.max(0, Math.min(1, squish / 100)) : anim === "play_charge" ? 0.32 : 0;
+  const sq = mochiMorph(s);
+  const deepSquish = anim === "play_squish" && squish >= 60;
   // The art is mirrored when facing right, so flip the horizontal gaze to match.
   const style = {
     "--facing": facing,
     "--gx": (-gaze[0] / 10) * facing * 3,
     "--gy": (gaze[1] / 10) * 2,
+    "--squish": s,
   } as CSSProperties;
   return (
     <div
-      className={`pet anim-${anim} feel-${feel}${gearClass}${tired ? " tired" : ""}${listening ? " listening" : ""}${heard ? " heard" : ""}`}
+      className={`pet anim-${anim} feel-${feel} orient-${wall}${gearClass}${tired ? " tired" : ""}${listening ? " listening" : ""}${heard ? " heard" : ""}${anim === "play_squish" && squish >= 70 ? " squish-max" : ""}`}
       style={style}
     >
       <svg viewBox="0 0 120 100" className="pet-svg" aria-hidden>
         <clipPath id="mochi-body">
-          <path d={BODY} />
+          <path d={sq.body} />
         </clipPath>
-        <ellipse className="shadow" cx="60" cy="97" rx="44" ry="4" />
+        <g className="pet-orient">
+        <ellipse className="shadow" cx="60" cy="97" rx={44 + 14 * s} ry="4" />
         <g className="facing">
           {anim === "snowman" && (
             <g className="snowman">
@@ -199,52 +221,54 @@ export default function Pet({
             {anim === "float" && <Parachute />}
             {anim === "hula" && <Hoop back />}
             {/* Leaf sprout */}
-            <g transform={`translate(58 0) scale(${at.leaf} 1) translate(-58 0)`}>
-              <g className="sprout">
-                <path className="stem" d="M58 20 Q 57 12 52 7" />
-                <path className="leaf" d="M52 8 C 44 2, 36 6, 36 10 C 42 14, 50 13, 52 8 Z" />
-                <path className="leaf-vein" d="M49 8.500 Q 44 7.500 40 9" />
+            <g transform={s > 0 ? `translate(0 ${sq.headDy})` : undefined}>
+              <g transform={`translate(58 0) scale(${at.leaf} 1) translate(-58 0)`}>
+                <g className="sprout">
+                  <path className="stem" d="M58 20 Q 57 12 52 7" />
+                  <path className="leaf" d="M52 8 C 44 2, 36 6, 36 10 C 42 14, 50 13, 52 8 Z" />
+                  <path className="leaf-vein" d="M49 8.500 Q 44 7.500 40 9" />
+                </g>
               </g>
             </g>
             {!at.tail.front && <Tail x={at.tail.x} />}
-            {!at.armL.front && <Arm side="l" x={at.armL.x} />}
-            {!at.armR.front && <Arm side="r" x={at.armR.x} />}
+            {!at.armL.front && <Arm side="l" x={at.armL.x - sq.armDx} y={sq.armDy} />}
+            {!at.armR.front && <Arm side="r" x={at.armR.x + sq.armDx} y={sq.armDy} />}
             {/* Ears sit behind the body */}
-            <g transform={`translate(${at.ears[0] - 35} 0)`}>
+            <g transform={`translate(${at.ears[0] - 35 - sq.earDx} ${sq.earDy})`}>
               <circle className="skin ear ear-left" cx="35" cy="28" r="8" />
             </g>
-            <g transform={`translate(${at.ears[1] - 85} 0)`}>
+            <g transform={`translate(${at.ears[1] - 85 + sq.earDx} ${sq.earDy})`}>
               <circle className="skin ear ear-right" cx="85" cy="28" r="8" />
             </g>
             {/* Feet */}
-            <g transform={`translate(${at.feet[0] - 38} 0)`}>
+            <g transform={`translate(${at.feet[0] - 38 - sq.footDx} 0)`}>
               <ellipse className="foot" cx="38" cy="94" rx="12" ry="5" />
             </g>
-            <g transform={`translate(${at.feet[1] - 80} 0)`}>
+            <g transform={`translate(${at.feet[1] - 80 + sq.footDx} 0)`}>
               <ellipse className="foot foot-r" cx="80" cy="94" rx="12" ry="5" />
             </g>
             {/* Body */}
-            <path className="skin" d={BODY} />
+            <path className="skin" d={sq.body} />
             {at.front && (
               <g clipPath="url(#mochi-body)">
-                <ellipse className="belly" cx="58" cy="72" rx="34" ry="20" transform={at.belly} />
+                <ellipse className="belly" cx="58" cy={sq.bellyCy} rx={sq.bellyRx} ry={sq.bellyRy} transform={at.belly} />
               </g>
             )}
             {/* Lit from the screen's top left, whichever way it faces. */}
             <g transform={facing > 0 ? "matrix(-1 0 0 1 120 0)" : undefined}>
-              <Shade d="M101 47 C 111 66, 112 84, 94 91 C 80 96, 42 97, 26 91 C 58 92, 98 86, 101 47 Z" o={0.12} />
-              <Gloss d="M27 47 Q 32 36 41 29.500" w={3.2} o={0.38} />
+              <Shade d={sq.shade} o={0.12} />
+              <Gloss d={sq.gloss} w={3.2} o={0.38} />
             </g>
             {at.tail.front && <Tail x={at.tail.x} />}
             {warm && (
-              <g className="scarf">
+              <g className="scarf" transform={s > 0 ? `translate(60 ${70 + sq.faceDy * 0.7}) scale(${1 + 0.28 * s} 1) translate(-60 -70)` : undefined}>
                 <path d="M82 70 L 86 89 L 95 86 L 89 68 Z" />
                 <path d="M17 63 Q 60 74 103 63 L 103 71 Q 60 82 17 71 Z" />
                 <path className="scarf-stripe" d="M86 77 L 93 75 M 88 83 L 94 81" />
               </g>
             )}
             {badge && (
-              <g className="badge" transform="translate(36 78)">
+              <g className="badge" transform={`translate(${36 - 8 * s} ${78 + 4 * s})`}>
                 <path className="ribbon" d="M-3 -2 L -5 6 L -1 4 L 1 6 Z M 3 -2 L 5 6 L 1 4 L -1 6 Z" />
                 <circle className="medal" r="4.6" />
                 <path className="medal-star" d="M0.00 -3.20 L 0.82 -1.13 L 3.04 -0.99 L 1.33 0.43 L 1.88 2.59 L 0.00 1.40 L -1.88 2.59 L -1.33 0.43 L -3.04 -0.99 L -0.82 -1.13 Z" />
@@ -257,17 +281,19 @@ export default function Pet({
             )}
             {anim === "read" && <Book />}
             {/* Stubby arms */}
-            {at.armL.front && <Arm side="l" x={at.armL.x} />}
-            {at.armR.front && <Arm side="r" x={at.armR.x} />}
+            {at.armL.front && <Arm side="l" x={at.armL.x - sq.armDx} y={sq.armDy} />}
+            {at.armR.front && <Arm side="r" x={at.armR.x + sq.armDx} y={sq.armDy} />}
             {at.front && (
               <g clipPath={at.edge ? "url(#mochi-body)" : undefined}>
-                <g transform={at.face}>
-                  <g className="eyes">
-                    <Eyes anim={momentFace(anim, playing).eyes} />
+                <g transform={s > 0 ? `translate(0 ${sq.faceDy})` : undefined}>
+                  <g transform={at.face}>
+                    <g className="eyes">
+                      <Eyes anim={momentFace(anim, playing).eyes} deepSquish={deepSquish} />
+                    </g>
+                    <ellipse className="blush" cx={32 - 3 * s} cy="54" rx={6 + 2.8 * s} ry={3 + 1.6 * s} />
+                    <ellipse className="blush" cx={78 + 3 * s} cy="54" rx={6 + 2.8 * s} ry={3 + 1.6 * s} />
+                    <Mouth anim={momentFace(anim, playing).mouth} feel={feel} />
                   </g>
-                  <ellipse className="blush" cx="32" cy="54" rx="6" ry="3" />
-                  <ellipse className="blush" cx="78" cy="54" rx="6" ry="3" />
-                  <Mouth anim={momentFace(anim, playing).mouth} feel={feel} />
                 </g>
               </g>
             )}
@@ -298,29 +324,31 @@ export default function Pet({
               </g>
             )}
             {warm && !gearHat && (
-              <g className="beanie">
+              <g className="beanie" transform={s > 0 ? `translate(0 ${sq.headDy})` : undefined}>
                 <path className="knit" d="M33 33 C 36 8, 84 8, 87 33 Z" />
                 <path className="band" d="M31 33 Q 60 26 89 33 L 88 39 Q 60 32 32 39 Z" />
                 <circle className="pompom" cx="70" cy="12" r="5" />
               </g>
             )}
             {outfit === "rain" && !gearHat && (
-              <g className="souwester">
+              <g className="souwester" transform={s > 0 ? `translate(0 ${sq.headDy})` : undefined}>
                 <path d="M38 31 C 40 12, 80 12, 82 31 Z" />
                 <path d="M24 33 Q 60 24 96 33 Q 98 39 90 38 Q 60 30 30 38 Q 22 39 24 33 Z" />
               </g>
             )}
             {outfit === "hot" && !eyesShut && at.front && (
-              <g className="shades" transform={at.face}>
-                <path d="M33 40 H 49 V 45 Q 49 50 44 50 H 38 Q 33 50 33 45 Z" />
-                <path d="M61 40 H 77 V 45 Q 77 50 72 50 H 66 Q 61 50 61 45 Z" />
-                <path className="bridge" d="M49 42 Q 55 39 61 42" />
-                <path className="glint" d="M36 43 L 39 41 M 64 43 L 67 41" />
+              <g transform={s > 0 ? `translate(0 ${sq.faceDy})` : undefined}>
+                <g className="shades" transform={at.face}>
+                  <path d="M33 40 H 49 V 45 Q 49 50 44 50 H 38 Q 33 50 33 45 Z" />
+                  <path d="M61 40 H 77 V 45 Q 77 50 72 50 H 66 Q 61 50 61 45 Z" />
+                  <path className="bridge" d="M49 42 Q 55 39 61 42" />
+                  <path className="glint" d="M36 43 L 39 41 M 64 43 L 67 41" />
+                </g>
               </g>
             )}
-            {outfit === "hot" && <path className="sweat" d="M92 30 Q 95 36 92 38 Q 89 36 92 30 Z" />}
+            {outfit === "hot" && <path className="sweat" d="M92 30 Q 95 36 92 38 Q 89 36 92 30 Z" transform={s > 0 ? `translate(${sq.earDx} ${sq.earDy})` : undefined} />}
             {gearHat && (
-              <g className="gear-hat">
+              <g className="gear-hat" transform={s > 0 ? `translate(0 ${sq.headDy})` : undefined}>
                 <HatArt id={gearHat} />
               </g>
             )}
@@ -444,6 +472,20 @@ export default function Pet({
             <text x="64" y="6">✦</text>
           </g>
         )}
+        {anim === "play_squish" && (
+          <g className="squish-hearts" transform={`translate(0 ${sq.headDy})`}>
+            <path className="squish-heart" d={heart(26, 22)} />
+            <path className="squish-heart" d={heart(94, 20)} />
+            {squish >= 55 && <path className="squish-heart" d={heart(60, 8)} />}
+          </g>
+        )}
+        {anim === "play_launch" && (
+          <g className="boing-lines">
+            <path d="M24 88 L 12 96" />
+            <path d="M96 88 L 108 96" />
+            <path d="M60 95 L 60 105" />
+          </g>
+        )}
         {anim === "wave" && (
           <text className="hello" x="92" y="20">
             !
@@ -465,6 +507,7 @@ export default function Pet({
             </g>
           </g>
         )}
+        </g>
       </svg>
       {/* The word again, big enough to read and above the head, where the
           cursor (which grabs Mochi lower down) never covers it. */}
@@ -581,13 +624,75 @@ function CakeSlice() {
 const BODY = "M60 18 C 90 18, 108 50, 108 72 C 108 90, 90 96, 60 96 C 30 96, 12 90, 12 72 C 12 50, 30 18, 60 18 Z";
 
 /**
+ * Volume-preserving mochi daifuku squish geometry for `s` in `0..1`.
+ * Morphs the actual SVG path so the 3px ink outline, ears, sprout and face
+ * stay plump and crisp instead of getting crushed by affine scaling.
+ */
+function mochiMorph(s: number) {
+  if (s <= 0) {
+    return {
+      body: BODY,
+      shade: "M101 47 C 111 66, 112 84, 94 91 C 80 96, 42 97, 26 91 C 58 92, 98 86, 101 47 Z",
+      gloss: "M27 47 Q 32 36 41 29.500",
+      bellyCy: 72,
+      bellyRx: 34,
+      bellyRy: 20,
+      headDy: 0,
+      faceDy: 0,
+      earDx: 0,
+      earDy: 0,
+      armDx: 0,
+      armDy: 0,
+      footDx: 0,
+    };
+  }
+  const f = (v: number) => Math.round(v * 10) / 10;
+  const topY = f(18 + 25 * s);
+  const topCx = f(30 + 18 * s);
+  const sideX = f(48 + 18 * s);
+  const sideY = f(72 + 7 * s);
+  const upCy = f(50 + 10 * s);
+  const loCy = f(90 + 3 * s);
+  const botCx = f(30 + 18 * s);
+  const rx = f(60 + sideX);
+  const lx = f(60 - sideX);
+  const body =
+    `M60 ${topY} ` +
+    `C ${f(60 + topCx)} ${topY}, ${rx} ${upCy}, ${rx} ${sideY} ` +
+    `C ${rx} ${loCy}, ${f(60 + botCx)} 96, 60 96 ` +
+    `C ${f(60 - botCx)} 96, ${lx} ${loCy}, ${lx} ${sideY} ` +
+    `C ${lx} ${upCy}, ${f(60 - topCx)} ${topY}, 60 ${topY} Z`;
+  const shade =
+    `M${f(101 + 17 * s)} ${f(47 + 15 * s)} ` +
+    `C ${f(111 + 16 * s)} ${f(66 + 10 * s)}, ${f(112 + 16 * s)} ${f(84 + 5 * s)}, ${f(94 + 16 * s)} ${f(91 + 2 * s)} ` +
+    `C ${f(80 + 12 * s)} 96, ${f(42 - 12 * s)} 97, ${f(26 - 16 * s)} ${f(91 + 2 * s)} ` +
+    `C ${f(58 + 4 * s)} 92, ${f(98 + 15 * s)} ${f(86 + 3 * s)}, ${f(101 + 17 * s)} ${f(47 + 15 * s)} Z`;
+  const gloss = `M${f(27 - 15 * s)} ${f(47 + 16 * s)} Q ${f(32 - 12 * s)} ${f(36 + 16 * s)} ${f(41 - 7 * s)} ${f(29.5 + 18.5 * s)}`;
+  return {
+    body,
+    shade,
+    gloss,
+    bellyCy: f(72 + 8 * s),
+    bellyRx: f(34 + 12 * s),
+    bellyRy: f(20 - 5 * s),
+    headDy: f(25 * s),
+    faceDy: f(17 * s),
+    earDx: f(13 * s),
+    earDy: f(22 * s),
+    armDx: f(17 * s),
+    armDy: f(13 * s),
+    footDx: f(12 * s),
+  };
+}
+
+/**
  * An arm, `x` along. Moved by a group around it, never by its own `cx`: the
  * browser loses a shape that changes while a CSS animation runs on it.
  */
-function Arm({ side, x }: { side: "l" | "r"; x: number }) {
+function Arm({ side, x, y = 0 }: { side: "l" | "r"; x: number; y?: number }) {
   const cx = side === "l" ? 15 : 105;
   return (
-    <g transform={`translate(${x - cx} 0)`}>
+    <g transform={`translate(${x - cx} ${y})`}>
       <ellipse className={`skin arm arm-${side}`} cx={cx} cy="64" rx="7" ry="11" />
     </g>
   );
@@ -635,7 +740,7 @@ function momentFace(anim: Anim, item: string | null): { eyes: Anim; mouth: Anim 
   }
 }
 
-function Eyes({ anim }: { anim: Anim }) {
+function Eyes({ anim, deepSquish = false }: { anim: Anim; deepSquish?: boolean }) {
   switch (anim) {
     case "read":
       // Drowsy as ever, looking down at the page.
@@ -662,6 +767,19 @@ function Eyes({ anim }: { anim: Anim }) {
           <path d="M63 46 Q 69 50 75 46" />
         </g>
       );
+    case "play_squish":
+      // Cute happy arcs on light squish, dainty giggling > < when squished deep!
+      return deepSquish ? (
+        <g className="line">
+          <path d="M36 43.5 Q 42 46 36 48.5" />
+          <path d="M74 43.5 Q 68 46 74 48.5" />
+        </g>
+      ) : (
+        <g className="line">
+          <path d="M35 48 Q 41 42 47 48" />
+          <path d="M63 48 Q 69 42 75 48" />
+        </g>
+      );
     case "yawn":
     case "shake":
     case "sneeze":
@@ -672,6 +790,9 @@ function Eyes({ anim }: { anim: Anim }) {
           <path d="M75 43 L 64 46 L 75 49" />
         </g>
       );
+    case "play_charge":
+    case "play_wall_land":
+    case "play_wall_run":
     case "happy":
     case "spin":
     case "roll":
@@ -745,7 +866,9 @@ function Eyes({ anim }: { anim: Anim }) {
       );
     case "fall":
     case "drag":
-      // Woken up and surprised.
+    case "play_bounce":
+    case "play_launch":
+      // Woken up and surprised (or bright-eyed and bouncing!).
       return (
         <g>
           <circle className="ink" cx="41" cy="45" r="5" />
@@ -823,6 +946,14 @@ function Mouth({ anim, feel }: { anim: Anim; feel: Feel }) {
     case "return":
     case "stash":
     case "cook":
+    case "play_squish":
+      // Adorable tiny puffy "ω" mochi smile!
+      return <path className="line-path" d="M49 56 Q 52 60.5 55 56.5 Q 58 60.5 61 56" />;
+    case "play_bounce":
+    case "play_launch":
+    case "play_charge":
+    case "play_wall_land":
+    case "play_wall_run":
       // Open, beaming smile.
       return <path className="mouth-open" d="M49 55 Q 55 55 61 55 Q 60 62 55 62 Q 50 62 49 55 Z" />;
   }
