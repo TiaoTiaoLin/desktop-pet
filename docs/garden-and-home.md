@@ -21,6 +21,8 @@ Plants grow along the bottom of your screen in real time, even while Mochi is cl
 
 Season-only plants rest out of their season.
 
+In Settings → Mochi you can choose the garden's corner, bottom-left or bottom-right. **Compact mode** keeps it small: up to 3 plants on the desktop, and no cottage, visitors or seasonal decorations there. Plants you already have aren't lost.
+
 ## The seasons 🍂
 
 The trails and the garden change with the real calendar: blossoms in spring, falling leaves in autumn, snow in winter. They're flipped below the equator if you set a weather city.
@@ -30,7 +32,7 @@ The trails and the garden change with the real calendar: blossoms in spring, fal
 
 ## Mochi's home 🏠
 
-A cottage stands at the end of the garden, and Mochi sometimes naps by its door. Inside is a room you furnish from the journal: pick a bed, a lamp, a rug, a table, something for the wall, the window and the corner.
+A cottage stands in the garden's corner, and Mochi sometimes naps by its door. Inside is a room you furnish from the journal: pick a bed, a lamp, a rug, a table, something for the wall, the window and the corner.
 
 - **Where furniture comes from:** pieces are made from extra treasures, traded from Shelby, or inspired by the season's and holidays' keepsakes, which sit on the shelf.
 - **From outside:** the cottage's window shows your curtains and glows with your lamp in the evening.

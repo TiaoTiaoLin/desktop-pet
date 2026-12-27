@@ -34,7 +34,7 @@ Measured with v0.9.1 on a laptop with an Intel i7-14650HX, an RTX 5070 and a 240
 
 ## The hover bar and the menu
 
-Hover over Mochi for its tray: **Chat**, **Focus**, **Trips** and **Menu**. Right-click Mochi to open the menu straight away. It has:
+Hover over Mochi for its tray: **Chat**, **Focus**, **Trips**, **Boing** and **Menu**. Right-click Mochi to open the menu straight away. It has:
 - how happy and energetic Mochi is
 - the focus timer, with its length: 15, 25, 45 or 60 minutes
 - **Talk**, **My screen** (ask about it), **Fix a text** (check or translate text you copied), **English** and **Memories**
@@ -85,6 +85,14 @@ Mochi picks up facts about you from what you type, never from your screen. Choos
 
 ## Play 🎵
 
+**Boing** is a game of catch: press it in the tray and Mochi bounces all over your screen.
+- **Click Mochi** to score. Hold to squish it, then let go to launch it. Quick catches in a row build a streak.
+- **Miss once** and the round is over. Your best score is kept.
+- **Leave it alone for 15 seconds** and it goes into a frenzy: much faster, with sudden slow-motion moments. The round then ends on your third miss instead, and catching Mochi calms it down.
+- **To stop,** press the ✕ on the score, or right-click Mochi.
+
+Mochi can't play while it's out on a trip or during a focus session.
+
 Mochi dances to your music, chases a ⚽ and eats the strawberries you give it.
 
 It also dresses for the weather (☔ 🧣 😎) if you let it check the forecast. That's off by default; see [privacy](privacy.md).
@@ -108,7 +116,7 @@ See [Adventures](adventures.md) and [The garden and home](garden-and-home.md).
 - **Mochi**
   - its size, from 70% to 150%. Its toys, garden, cottage and trips follow, while chat and bubbles stay the same.
   - its energy (how playful it is), and the strawberry (light) or chocolate (dark) flavour
-  - what shows on your desktop: the garden, its cottage, and trips on the taskbar. Turn them off for just Mochi.
+  - what shows on your desktop: the garden, its corner and compact mode, its cottage, and trips on the taskbar. Turn them off for just Mochi.
   - stepping aside for fullscreen games, videos and presentations, visiting other screens, and tips
 - **Voice:** language, voices, how cute (high) and how fast Mochi speaks, and "Hi Mochi" with how easily it hears you.
 - **Weather:** your city for the forecast.
