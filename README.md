@@ -27,7 +27,7 @@ No account, no cloud, nothing sent anywhere unless you choose. And it's light: a
 
 You need Windows 10 or 11 (64-bit) and about 5 GB of disk space for the AI files.
 
-**On a Mac or Linux,** Mochi runs too, but there's no download yet: [build it from source](docs/development.md#build-from-source). See [what differs there](docs/using-mochi.md#on-a-mac-or-linux).
+**On a Mac or Linux,** try the [beta](https://github.com/TiaoTiaoLin/desktop-pet/releases/tag/v0.11.0-beta.mac-linux). It's new and barely tested, and can't update itself yet. You can also [build it from source](docs/development.md#build-from-source). See [what differs there](docs/using-mochi.md#on-a-mac-or-linux).
 
 1. Download `Mochi_0.11.0_x64-setup.exe` from [Releases](https://github.com/TiaoTiaoLin/desktop-pet/releases) and run it. It doesn't need admin rights. If SmartScreen warns you, choose **More info → Run anyway** (the installer isn't code-signed).
 2. Mochi asks before downloading its AI files:
