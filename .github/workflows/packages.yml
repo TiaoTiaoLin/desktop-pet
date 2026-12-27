@@ -1,0 +1,68 @@
+name: Packages
+
+# Mac and Linux packages for testing, started by hand. Nothing is published:
+# they're kept with the run. Windows releases are made with npm run release.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macos-arm64
+            os: macos-latest
+            bundles: dmg
+          - name: macos-x64
+            os: macos-15-intel
+            bundles: dmg
+          # The oldest Ubuntu with WebKitGTK 4.1, so they run on older systems too.
+          - name: linux-x64
+            os: ubuntu-22.04
+            bundles: deb,rpm,appimage
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: ${{ matrix.name }}
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libasound2-dev libssl-dev libgtk-layer-shell-dev libclang-dev patchelf file rpm xdg-utils
+      - run: npm ci
+      # The update key stays off GitHub, so no update files here. "-" signs the
+      # Mac app without an Apple account (ad hoc): Apple silicon runs nothing unsigned.
+      - name: Build the packages
+        run: npx tauri build --bundles ${{ matrix.bundles }} --config '{"bundle":{"createUpdaterArtifacts":false,"macOS":{"signingIdentity":"-"}}}'
+        env:
+          # AppImage's tools are AppImages themselves, and runners have no FUSE.
+          APPIMAGE_EXTRACT_AND_RUN: 1
+      - name: Check the Mac app's signature
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach -nobrowse -mountpoint /tmp/mochi src-tauri/target/release/bundle/dmg/*.dmg
+          codesign --verify --deep --strict --verbose=2 /tmp/mochi/Mochi.app
+          hdiutil detach /tmp/mochi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mochi-${{ matrix.name }}
+          path: |
+            src-tauri/target/release/bundle/dmg/*.dmg
+            src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/rpm/*.rpm
+            src-tauri/target/release/bundle/appimage/*.AppImage
+          if-no-files-found: error
+          retention-days: 14

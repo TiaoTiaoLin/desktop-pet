@@ -11,16 +11,31 @@ body,
   -webkit-user-select: none;
 }
 
+.hud-window {
+  width: 100%;
+  height: 100%;
+}
+
+/* The pill's own size and place: HUD_SIZE and place_play_hud in Rust. */
 .hud-stage {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 100%;
-  height: 100%;
+  width: 252px;
+  height: 56px;
+  margin: 0 auto;
   padding: 4px 6px;
   box-sizing: border-box;
   font-family: var(--font);
   color: var(--text);
+}
+
+/* On Wayland the window covers the screen. */
+@media (min-height: 100px) {
+  .hud-window {
+    box-sizing: border-box;
+    padding-top: 12px;
+  }
 }
 
 .hud-pill {

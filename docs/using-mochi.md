@@ -90,6 +90,7 @@ Mochi picks up facts about you from what you type, never from your screen. Choos
 - **Miss once** and the round is over. Your best score is kept.
 - **Leave it alone for 15 seconds** and it goes into a frenzy: much faster, with sudden slow-motion moments. The round then ends on your third miss instead, and catching Mochi calms it down.
 - **To stop,** press the ✕ on the score, or right-click Mochi.
+- **On Linux with Wayland,** clicks during a round go to the game, not to the apps behind it. A right-click anywhere stops it.
 
 Mochi can't play while it's out on a trip or during a focus session.
 

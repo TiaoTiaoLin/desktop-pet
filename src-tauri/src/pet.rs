@@ -3322,12 +3322,19 @@ impl Pet {
         self.vy = 0.0;
     }
 
-    /// Cancels an active play round without showing a summary notice.
-    fn cancel_play(&mut self) {
+    fn close_play_hud(&mut self) {
         if let Some(w) = self.play_win.take() {
+            #[cfg(target_os = "linux")]
+            desktop::linux::close(w);
+            #[cfg(not(target_os = "linux"))]
             let _ = w.destroy();
         }
         self.play_geometry = None;
+    }
+
+    /// Cancels an active play round without showing a summary notice.
+    fn cancel_play(&mut self) {
+        self.close_play_hud();
         self.play_drop = false;
         self.play_pout = false;
         self.pending_play_notice = None;
@@ -3350,6 +3357,8 @@ impl Pet {
     fn step_play(&mut self, mut play: Play, dt: f64, cursor: Option<(f64, f64)>) -> Mode {
         let now = Instant::now();
         let down = input::left_button_down();
+        // On Wayland a press brings its place with it, newer than `cursor`.
+        let cursor = if cfg!(target_os = "linux") { self.cursor() } else { cursor };
         if down && !play.button_down && !play.is_squishing() {
             let hit = cursor.is_some_and(|(cx, cy)| {
                 let expand = if play.frenzy { 1.28 } else { 1.18 };
@@ -3389,10 +3398,7 @@ impl Pet {
     /// Closes the HUD, records stats & mood, drops Mochi straight to the ground,
     /// and shows the summary card once it lands.
     fn finish_play(&mut self, play: Play, reason: EndReason) -> Mode {
-        if let Some(w) = self.play_win.take() {
-            let _ = w.destroy();
-        }
-        self.play_geometry = None;
+        self.close_play_hud();
 
         let show_summary = reason == EndReason::Missed || play.score > 0 || play.frenzy;
         let notice = if show_summary {
@@ -3453,7 +3459,9 @@ impl Pet {
     }
 
     /// Creates and positions the floating score/timer HUD at the top-centre of
-    /// the screen Mochi is bouncing on.
+    /// the screen Mochi is bouncing on. Wayland doesn't say when you click
+    /// another app's window, so there the HUD's window covers the screen, clear
+    /// but for the pill, and the misses land on it (see PlayHud.css).
     fn place_play_hud(&mut self) {
         if self.play_win.is_none() {
             self.play_win = desktop::overlay(&self.app, "play_hud", "Boing!", play::HUD_SIZE, desktop::Layer::Toy);
@@ -3466,8 +3474,18 @@ impl Pet {
         let top = (self.area.top + 12.0 * self.dpi).round();
         let geo = (left as i32, top as i32, w as u32, h as u32);
         if self.play_geometry != Some(geo) {
-            self.size_window(win, w, h);
-            self.move_window(win, left, top, h, self.screen);
+            #[cfg(target_os = "linux")]
+            let covers = desktop::linux::kind() != desktop::linux::Kind::X11;
+            #[cfg(not(target_os = "linux"))]
+            let covers = false;
+            if covers {
+                let a = self.area;
+                self.size_window(win, a.right - a.left, a.bottom - a.top);
+                self.move_window(win, a.left, a.top, a.bottom - a.top, self.screen);
+            } else {
+                self.size_window(win, w, h);
+                self.move_window(win, left, top, h, self.screen);
+            }
             let _ = win.show();
             self.play_geometry = Some(geo);
         }

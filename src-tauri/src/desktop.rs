@@ -378,17 +378,21 @@ pub mod linux {
         });
     }
 
-    /// Where each layer surface is, in physical px on the desktop.
-    static PLACED: Mutex<Option<HashMap<String, (f64, f64)>>> = Mutex::new(None);
+    /// Where each layer surface is, in physical px on the desktop, and when it
+    /// was last moved.
+    static PLACED: Mutex<Option<HashMap<String, ((f64, f64), Instant)>>> = Mutex::new(None);
 
     /// Puts a layer surface's top left at `at` on the desktop, where the
     /// output `on` has its usable area's bottom left at `floor`, and the
     /// surface is `height` high (physical px).
     pub fn place(win: &WebviewWindow, at: (f64, f64), height: f64, on: usize, floor: (f64, f64), dpi: f64) {
         static OUTPUT: Mutex<Option<HashMap<String, usize>>> = Mutex::new(None);
-        let was = PLACED.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().insert(win.label().into(), at);
-        if was != Some(at) {
-            POINTER.lock().unwrap_or_else(|e| e.into_inner()).moved = Some(Instant::now());
+        {
+            let mut placed = PLACED.lock().unwrap_or_else(|e| e.into_inner());
+            let placed = placed.get_or_insert_default();
+            if placed.get(win.label()).map(|p| p.0) != Some(at) {
+                placed.insert(win.label().into(), (at, Instant::now()));
+            }
         }
         let moved = OUTPUT.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().insert(win.label().into(), on) != Some(on);
         let l = ((at.0 - floor.0) / dpi).round() as i32;
@@ -423,8 +427,8 @@ pub mod linux {
         /// Where it is on the screen (physical px).
         at: Option<(f64, f64)>,
         down: bool,
-        /// When a surface was last moved.
-        moved: Option<Instant>,
+        /// The window it was last seen over.
+        over: Option<String>,
         /// Where the surface was, and where in it the pointer was, when pressed.
         pressed: Option<((f64, f64), (f64, f64))>,
     }
@@ -432,7 +436,7 @@ pub mod linux {
     /// How long a moved surface takes to show in its new place, and more.
     const SETTLE: Duration = Duration::from_millis(45);
 
-    static POINTER: Mutex<Pointer> = Mutex::new(Pointer { at: None, down: false, moved: None, pressed: None });
+    static POINTER: Mutex<Pointer> = Mutex::new(Pointer { at: None, down: false, over: None, pressed: None });
     static INSIDE: AtomicBool = AtomicBool::new(false);
 
     /// While you hold a surface, some compositors (Sway) keep measuring the
@@ -444,17 +448,21 @@ pub mod linux {
     }
 
     pub fn pointer_at(label: &str, at: Option<(f64, f64)>, down: bool) {
-        INSIDE.store(at.is_some(), Ordering::Relaxed);
         let mut p = POINTER.lock().unwrap_or_else(|e| e.into_inner());
+        if !still_counts(p.over.as_deref(), label, at.is_some()) {
+            return;
+        }
+        p.over = at.is_some().then(|| label.to_owned());
+        INSIDE.store(at.is_some(), Ordering::Relaxed);
         let dragging = p.down && down;
         p.down = down;
         let dpi = crate::input::scale();
         let origin = PLACED.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(label).copied());
         let at = at.map(|(x, y)| (x * dpi, y * dpi));
         if !dragging {
-            p.pressed = origin.zip(at).filter(|_| down);
+            p.pressed = origin.map(|o| o.0).zip(at).filter(|_| down);
         }
-        let Some(((x, y), now)) = at.zip(origin) else {
+        let Some(((x, y), (now, moved))) = at.zip(origin) else {
             p.at = None;
             return;
         };
@@ -462,10 +470,30 @@ pub mod linux {
             Some((then, grip)) if measured_from_press((x - grip.0, y - grip.1), (now.0 - then.0, now.1 - then.1)) => then,
             // The surface is still on its way to where we put it: until it's
             // there, the pointer's place in it says nothing.
-            _ if dragging && p.moved.is_some_and(|t| t.elapsed() < SETTLE) => return,
+            _ if dragging && moved.elapsed() < SETTLE => return,
             _ => now,
         };
         p.at = Some((from.0 + x, from.1 + y));
+    }
+
+    /// Whether to believe a window about the pointer. Each window reports for
+    /// itself, so the one it left may speak up after the one it's now over.
+    fn still_counts(over: Option<&str>, label: &str, inside: bool) -> bool {
+        inside || over.is_none_or(|o| o == label)
+    }
+
+    /// Closes a window that takes the pointer. It may go while the button is
+    /// down on it, and then it never says the button came up.
+    pub fn close(win: WebviewWindow) {
+        let app = win.app_handle().clone();
+        let _ = win.destroy();
+        let _ = app.run_on_main_thread(move || {
+            let mut p = POINTER.lock().unwrap_or_else(|e| e.into_inner());
+            if p.over.as_deref() == Some(win.label()) {
+                *p = Pointer::default();
+                INSIDE.store(false, Ordering::Relaxed);
+            }
+        });
     }
 
     /// The X server's pointer: its place and whether the left button is down.
@@ -529,7 +557,16 @@ pub mod linux {
 
     #[cfg(test)]
     mod tests {
-        use super::{lacks_layer_shell, measured_from_press};
+        use super::{lacks_layer_shell, measured_from_press, still_counts};
+
+        #[test]
+        fn a_window_the_pointer_left_cant_speak_for_the_next_one() {
+            // Off the score window and onto Mochi, with the news out of order.
+            assert!(still_counts(Some("play_hud"), "main", true));
+            assert!(!still_counts(Some("main"), "play_hud", false));
+            assert!(still_counts(Some("main"), "main", false));
+            assert!(still_counts(None, "main", false));
+        }
 
         #[test]
         fn tells_how_a_held_pointer_is_measured() {

@@ -22,6 +22,8 @@ On a Mac or Linux, skip the script: Mochi downloads its AI files itself, from it
 npx tauri build --bundles app --config '{"bundle":{"createUpdaterArtifacts":false}}'   # macOS; on Linux: deb, rpm or appimage
 ```
 
+To get both without a Mac or a Linux PC, start [packages.yml](../.github/workflows/packages.yml) on GitHub: **Actions → Packages → Run workflow**, or `gh workflow run packages.yml`. It builds the packages and keeps them with the run for 14 days, but publishes nothing. They aren't signed for updates, and the Mac ones aren't notarized by Apple, so a Mac asks you to allow Mochi in **System Settings → Privacy & Security**.
+
 Linux also needs `libgtk-layer-shell` when it runs on Wayland; without it, Mochi goes through XWayland.
 
 ## Releases
